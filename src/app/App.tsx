@@ -6,6 +6,7 @@
  *  - ErpDataProvider:  datos de negocio del ERP (órdenes, inventario, proveedores...).
  *  - RouterProvider:   enrutador de React Router con todas las rutas de la app.
  *  - Toaster:          contenedor global de notificaciones emergentes (sonner).
+ *  - ConfirmarHost:    diálogo de confirmación con el diseño del sistema (components/Confirmar.tsx).
  *
  * El orden importa: ErpDataProvider está dentro de AuthProvider para poder
  * acceder al usuario autenticado cuando carga o modifica datos.
@@ -15,6 +16,7 @@ import { router } from "./routes";
 import { AuthProvider } from "./context/AuthContext";
 import { ErpDataProvider } from "./context/ErpDataContext";
 import { Toaster } from "./components/ui/sonner";
+import { ConfirmarHost } from "./components/Confirmar";
 import { ThemeProvider } from "next-themes";
 
 export default function App() {
@@ -27,6 +29,8 @@ export default function App() {
         <ErpDataProvider><RouterProvider router={router} /></ErpDataProvider>
         {/* Notificaciones tipo "toast" (toast.success / toast.error) */}
         <Toaster />
+        {/* Diálogo de confirmación del sistema (confirmar() en lugar de window.confirm) */}
+        <ConfirmarHost />
       </AuthProvider>
     </ThemeProvider>
   );

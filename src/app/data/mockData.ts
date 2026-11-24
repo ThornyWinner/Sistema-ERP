@@ -142,6 +142,8 @@ export interface ProductoOrden {
   progreso: Partial<Record<Taller, TallerEstado>>;
   /** Cuándo empezó y terminó cada taller (ISO), para saber desde cuándo va en él. */
   fechasTaller?: Partial<Record<Taller, { inicio?: string; fin?: string }>>;
+  /** Usuario asignado en cada taller (p. ej. el diseñador responsable). */
+  responsables?: Partial<Record<Taller, string>>;
   /** Proveedor, cuando el producto es de comercialización. */
   proveedorId?: string;
   proveedorNombre?: string;

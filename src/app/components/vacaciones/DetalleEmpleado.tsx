@@ -30,6 +30,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import IncidenciaDialog from "./IncidenciaDialog";
 import DocumentoDialog from "./DocumentoDialog";
 import FiniquitoPanel from "./FiniquitoPanel";
+import { confirmar } from "../Confirmar";
 
 type Pestana = "vacaciones" | "incidencias" | "expediente" | "terminacion";
 
@@ -69,7 +70,7 @@ export default function DetalleEmpleado(props: DetalleEmpleadoProps) {
   const riesgosAltos = riesgos.filter((r) => r.nivel === "alto").length;
 
   const eliminar = async (tabla: "vacaciones" | "incidencias", id: string, texto: string) => {
-    if (!confirm(`¿Eliminar ${texto}?`)) return;
+    if (!(await confirmar({ titulo: `¿Eliminar ${texto}?`, mensaje: "No se puede deshacer.", peligro: true }))) return;
     const { error } = await supabase.from(tabla).delete().eq("id", id);
     if (error) return toast.error("No se pudo eliminar", { description: error.message });
     toast.success("Registro eliminado");
@@ -83,7 +84,7 @@ export default function DetalleEmpleado(props: DetalleEmpleadoProps) {
   };
 
   const eliminarDocumento = async (d: Documento) => {
-    if (!confirm(`¿Eliminar "${tipoDocumentoInfo[d.tipo].texto}" del expediente?`)) return;
+    if (!(await confirmar({ titulo: `¿Eliminar "${tipoDocumentoInfo[d.tipo].texto}" del expediente?`, mensaje: "No se puede deshacer.", peligro: true }))) return;
     if (d.archivo_path) await supabase.storage.from("expedientes").remove([d.archivo_path]);
     const { error } = await supabase.from("documentos").delete().eq("id", d.id);
     if (error) return toast.error("No se pudo eliminar", { description: error.message });

@@ -117,6 +117,21 @@ const getRoutePermissions = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Logos de cada cliente (medidas, hilos, Corel/Illustrator, ponchado): Diseño y el
+      // primario los editan; vendedores y el secundario consultan.
+      route: '/disenos/logos',
+      label: 'Biblioteca de logos',
+      icon: 'Library',
+      permission: noPermission,
+    },
+    {
+      // Rondas de aprobación del boceto y tiempos de respuesta del cliente.
+      route: '/disenos/estadisticas',
+      label: 'Estadísticas de diseño',
+      icon: 'BarChart3',
+      permission: noPermission,
+    },
+    {
       route: '/talleres/sublimacion',
       label: 'Sublimación',
       icon: 'Droplet',
@@ -290,6 +305,8 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
         ) {
           return { ...r, permission: fullPermission };
         }
+        // Diseño: consulta la biblioteca de logos y las estadísticas de sus órdenes.
+        if (r.route === '/disenos/logos' || r.route === '/disenos/estadisticas') return { ...r, permission: readOnlyPermission };
         if (r.route.startsWith('/inventario')) {
           return { ...r, permission: readOnlyPermission };
         }
@@ -301,9 +318,10 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
     // Roles de taller: solo el Dashboard y el tablero de su propio taller.
     case 'disenador':
       return routes.map(r => {
-        if (r.route === '/' || r.route === '/talleres/diseno') {
+        if (r.route === '/' || r.route === '/talleres/diseno' || r.route === '/disenos/logos') {
           return { ...r, permission: fullPermission };
         }
+        if (r.route === '/disenos/estadisticas') return { ...r, permission: readOnlyPermission };
         return r;
       });
     

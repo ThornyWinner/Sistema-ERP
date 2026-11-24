@@ -203,7 +203,7 @@ const SELECT_ORDENES =
   'orden_detalles(id,producto_id,variante_id,cantidad,cantidad_devuelta,precio_unitario,tipo_produccion,notas,' +
   'descripcion,tipo_prenda,talla,color,marca,' +
   'productos(nombre,tipo_prenda),variantes_producto(corte,manga,talla,color),' +
-  'produccion_taller(estado,fecha_inicio,fecha_fin,talleres(nombre)),' +
+  'produccion_taller(estado,fecha_inicio,fecha_fin,usuario_id,talleres(nombre)),' +
   'personalizaciones(lugar_bordado,logo_url,notas,personalizacion_hilos(color_hilo)))';
 // Misma consulta sin las columnas nuevas, por si aún no se aplican esos scripts.
 const SELECT_ORDENES_BASE =
@@ -388,6 +388,12 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
                 .filter((x: any) => x.talleres?.nombre)
                 .map((x: any) => [x.talleres.nombre, { inicio: x.fecha_inicio ?? undefined, fin: x.fecha_fin ?? undefined }])
             );
+            // Quién tiene asignado el producto en cada taller (p. ej. el diseñador).
+            const responsables = Object.fromEntries(
+              (d.produccion_taller ?? [])
+                .filter((x: any) => x.talleres?.nombre && x.usuario_id)
+                .map((x: any) => [x.talleres.nombre, x.usuario_id])
+            );
             // Solo se usa la primera personalización registrada del producto.
             const personalizacionRaw = d.personalizaciones?.[0];
             const devuelta = Number(d.cantidad_devuelta ?? 0);
@@ -405,6 +411,7 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
               cantidadPedida: devuelta > 0 ? d.cantidad : undefined,
               cantidadDevuelta: devuelta > 0 ? devuelta : undefined,
               fechasTaller,
+              responsables,
               precioUnitario: Number(d.precio_unitario ?? 0),
               // Usa el tipo de producción guardado en el detalle si es válido; si no,
               // lo deduce del tipo de venta de la orden.

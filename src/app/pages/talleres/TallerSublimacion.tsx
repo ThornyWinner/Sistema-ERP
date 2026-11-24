@@ -7,9 +7,12 @@
  */
 import TallerKanban from "../../components/TallerKanban";
 import { useErpData } from "../../context/ErpDataContext";
+import { useFichaTaller } from "../../components/disenos/useFichaTaller";
 
 export default function TallerSublimacion() {
   const { ordenes, actualizarProgresoTaller } = useErpData();
+  // Ficha técnica de Diseño (colores, medidas e indicaciones de sublimación).
+  const ficha = useFichaTaller();
 
   // Una tarjeta por cada producto (de cualquier orden) que pasa por Sublimación.
   const ordenesTaller = ordenes
@@ -40,6 +43,7 @@ export default function TallerSublimacion() {
                   className="w-16 px-2 py-1 bg-input-background border border-border rounded text-center"
                 />
               </div>
+              <div className="pt-2">{ficha.boton(orden, producto)}</div>
             </div>
           ),
           ordenId: orden.id,
@@ -54,11 +58,14 @@ export default function TallerSublimacion() {
   };
 
   return (
-    <TallerKanban
-      titulo="Taller de Sublimación"
-      descripcion="Proceso de sublimación de telas y materiales"
-      ordenes={ordenesTaller}
-      onChangeEstado={handleChangeEstado}
-    />
+    <>
+      <TallerKanban
+        titulo="Taller de Sublimación"
+        descripcion="Proceso de sublimación de telas y materiales"
+        ordenes={ordenesTaller}
+        onChangeEstado={handleChangeEstado}
+      />
+      {ficha.dialogo}
+    </>
   );
 }

@@ -37,6 +37,7 @@ import {
   type Mantenimiento,
   type MotivoBaja,
 } from "../../lib/activoFijo";
+import { confirmar } from "../Confirmar";
 
 export interface Opcion {
   id: string;
@@ -243,7 +244,7 @@ export default function ActivoDialog({
   };
 
   const eliminarMantenimiento = async (m: Mantenimiento) => {
-    if (!window.confirm("¿Eliminar este registro de mantenimiento?")) return;
+    if (!(await confirmar({ titulo: "¿Eliminar este registro de mantenimiento?", mensaje: "Se quita de la bitácora del activo.", peligro: true }))) return;
     const { error: e } = await supabase.from("activo_mantenimientos").delete().eq("id", m.id);
     if (e) return toast.error(e.message);
     if (activo) cargarMantenimientos(activo.id);
@@ -252,7 +253,15 @@ export default function ActivoDialog({
   const darDeBaja = async () => {
     if (!activo) return;
     if (baja.fecha < activo.fecha_adquisicion) return toast.error("La baja no puede ser antes de la compra");
-    if (!window.confirm(`¿Dar de baja ${activo.codigo} · ${activo.nombre}? Deja de depreciarse desde ese mes.`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Dar de baja ${activo.codigo} · ${activo.nombre}?`,
+        mensaje: "Deja de depreciarse desde ese mes. Puedes revertir la baja después.",
+        confirmar: "Dar de baja",
+        peligro: true,
+      }))
+    )
+      return;
     const { error: e } = await supabase
       .from("activos")
       .update({
@@ -270,7 +279,8 @@ export default function ActivoDialog({
   };
 
   const reactivar = async () => {
-    if (!activo || !window.confirm("¿Revertir la baja de este activo?")) return;
+    if (!activo) return;
+    if (!(await confirmar({ titulo: "¿Revertir la baja de este activo?", mensaje: "Vuelve a quedar activo y a depreciarse.", confirmar: "Revertir baja" }))) return;
     const { error: e } = await supabase
       .from("activos")
       .update({ estado: "activo", fecha_baja: null, motivo_baja: null, valor_baja: null, updated_at: new Date().toISOString() })

@@ -31,6 +31,7 @@ import {
 } from "../lib/autorizacionesVenta";
 import { formatFecha } from "../lib/fechas";
 import { formatMonto } from "../lib/pagos";
+import { confirmar } from "../components/Confirmar";
 
 type Pestana = "pendientes" | "aprobadas" | "historial";
 
@@ -74,7 +75,16 @@ export default function Autorizaciones() {
   const visibles = grupos[pestana];
 
   const retirar = async (a: AutorizacionVenta) => {
-    if (!window.confirm(`¿Retirar la solicitud de ${a.clienteNombre}?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Retirar la solicitud de ${a.clienteNombre}?`,
+        mensaje: "El administrador ya no la verá. Si la necesitas, puedes pedirla de nuevo.",
+        confirmar: "Retirar",
+        cancelar: "Conservar",
+        peligro: true,
+      }))
+    )
+      return;
     try {
       await cancelarAutorizacion(a.id);
       toast.success("Solicitud retirada");

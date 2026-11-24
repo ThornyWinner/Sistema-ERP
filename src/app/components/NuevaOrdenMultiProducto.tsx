@@ -34,6 +34,8 @@ import SolicitarAutorizacionDialog from "./autorizaciones/SolicitarAutorizacionD
 import { autorizacionQueCubre, solicitarAutorizacion, useAutorizacionesAprobadas } from "../lib/autorizacionesVenta";
 import { piezasMayoreo, precioSugerido, useListasPrecios, type PrecioCalculado } from "../lib/listasPrecios";
 import { formatMonto } from "../lib/pagos";
+import SelectorHilos from "./disenos/SelectorHilos";
+import { useCatalogoHilos } from "../lib/hilos";
 import {
   X,
   User,
@@ -221,6 +223,8 @@ export default function NuevaOrdenMultiProducto({
   // Proveedores reales de Supabase (se conserva el alias mockProveedores del prototipo).
   // `catalogo`: productos del inventario con sus variantes y stock (para venta directa).
   const { proveedores: mockProveedores, productos: catalogo } = useErpData();
+  // Catálogo de hilos (sql/diseno_organizacion.sql): sugiere hilos estandarizados y avisa si están agotados.
+  const catalogoHilos = useCatalogoHilos();
   const { user } = useAuth();
   // Datos generales de la orden.
   const [formData, setFormData] = useState(formVacio);
@@ -343,7 +347,7 @@ export default function NuevaOrdenMultiProducto({
    */
   const eliminarProducto = (index: number) => {
     if (productos.length === 1) {
-      alert("Debe haber al menos un producto");
+      toast.error("La orden debe tener al menos un producto");
       return;
     }
     // Al quitar piezas de un producto puede cambiar su mayoreo.
@@ -1275,6 +1279,13 @@ export default function NuevaOrdenMultiProducto({
                                     placeholder="Ej: Azul, Blanco"
                                     className="w-full px-3 py-2 bg-secondary rounded-lg text-sm"
                                   />
+                                  <div className="mt-1.5">
+                                    <SelectorHilos
+                                      valor={producto.bordadoColores}
+                                      onChange={(v) => actualizarProducto(index, "bordadoColores", v)}
+                                      catalogo={catalogoHilos.hilos}
+                                    />
+                                  </div>
                                 </div>
                                 <div className="md:col-span-1">
                                   <label className="block text-sm mb-1">Notas</label>

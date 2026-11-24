@@ -26,12 +26,14 @@ import DesgloseImportes from "../components/DesgloseImportes";
 import EditarOrdenDialog from "../components/EditarOrdenDialog";
 import ContactarClienteDialog from "../components/ContactarClienteDialog";
 import AprobacionDisenoCard from "../components/disenos/AprobacionDisenoCard";
+import MuestraBordadoCard from "../components/disenos/MuestraBordadoCard";
 import FacturaOrdenCard from "../components/facturacion/FacturaOrdenCard";
 import DevolucionesCard from "../components/devoluciones/DevolucionesCard";
 import EntregarOrdenDialog from "../components/EntregarOrdenDialog";
 import NuevaOrdenMultiProducto, { type CapturaInicial } from "../components/NuevaOrdenMultiProducto";
 import { avanceOrden, claseEtapa, textoEtapa } from "../lib/avanceProduccion";
 import { capturaDesdeOrden } from "../lib/clientesCrm";
+import { copiarLogosAlRepetir } from "../lib/logosCliente";
 import { hasPermission } from "../utils/permissions";
 import type { Orden } from "../data/mockData";
 import { imprimirNotaOrden, plantillasMensaje, progresoOrden } from "../lib/notaOrden";
@@ -160,6 +162,8 @@ export default function OrdenDetalle() {
     try {
       const { id: nuevaId, folio } = await crearOrden(nueva);
       toast.success("Orden creada", { description: `${folio} - ${nueva.cliente}` });
+      // Mismos logos de la biblioteca que la orden original.
+      await copiarLogosAlRepetir(orden.id, nuevaId, (t, e) => (e ? toast.error(t) : toast.info(t)));
       setRepetir(null);
       navigate(`/ordenes/${nuevaId}`);
       return true;
@@ -518,6 +522,7 @@ export default function OrdenDetalle() {
 
       {/* Bocetos y aprobación del diseño por el cliente (productos que pasan por Diseño) */}
       <AprobacionDisenoCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
+      <MuestraBordadoCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
 
       {/* El cliente requiere factura: el vendedor la solicita; el admin la emite */}
       <FacturaOrdenCard orden={orden} puedeSolicitar={puedeModificar} />

@@ -64,6 +64,7 @@ import {
   type Cfdi,
   type ConceptoCfdi,
 } from "../../lib/facturacion";
+import { confirmar } from "../../components/Confirmar";
 
 const CLASE_SELECT =
   "h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-60";
@@ -498,7 +499,8 @@ export default function FacturaForm() {
   };
 
   const eliminar = async () => {
-    if (!cfdi || !window.confirm("¿Eliminar este borrador? No se puede deshacer.")) return;
+    if (!cfdi) return;
+    if (!(await confirmar({ titulo: "¿Eliminar este borrador?", mensaje: "No se puede deshacer.", peligro: true }))) return;
     const { error } = await supabase.rpc("eliminar_borrador_cfdi", { p_id: cfdi.id });
     if (error) {
       toast.error(error.message);

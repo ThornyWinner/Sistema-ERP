@@ -1,0 +1,336 @@
+/**
+ * EstadisticasDiseno.tsx — Rondas de aprobación del diseño (ruta /disenos/estadisticas).
+ *
+ * Del periodo elegido (por fecha en que se aprobó): productos aprobados, rondas
+ * promedio hasta la aprobación (cada versión que vio el cliente es una ronda), % aprobado
+ * a la primera, días desde el primer boceto hasta la aprobación y horas que tarda el
+ * cliente en responder. Desglose por diseñador, vendedor y cliente, los cambios que
+ * más se piden y los bocetos que esperan respuesta (en rojo los de más de 48 h).
+ * Cada usuario ve lo de las órdenes que puede ver; el admin primario puede mandar los
+ * avisos de 48 h en ese momento (también salen solos cada hora).
+ */
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { toast } from "sonner";
+import { AlarmClock, BellRing, CheckCircle2, Clock, Repeat, Timer } from "lucide-react";
+import StatCard from "../../components/StatCard";
+import Esqueleto from "../../components/Esqueleto";
+import { Card, CardContent, CardHeader, CardTitle } from "../../components/Card";
+import { Button } from "../../components/ui/button";
+import { useAuth } from "../../context/AuthContext";
+import { supabase } from "../../lib/supabase";
+import { fechaISO, hoyISO } from "../../lib/fechas";
+import { tiempoRelativo } from "../../lib/notificaciones";
+import {
+  HORAS_SIN_RESPUESTA,
+  cargarEstadisticasDiseno,
+  textoEspera,
+  type EstadisticasDiseno as Datos,
+} from "../../lib/estadisticasDiseno";
+
+type Periodo = "mes" | "mes_pasado" | "90" | "anio" | "personalizado";
+
+function rango(p: Periodo): [string, string] {
+  const hoy = new Date();
+  if (p === "mes") return [fechaISO(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), hoyISO()];
+  if (p === "mes_pasado")
+    return [fechaISO(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)), fechaISO(new Date(hoy.getFullYear(), hoy.getMonth(), 0))];
+  if (p === "anio") return [fechaISO(new Date(hoy.getFullYear(), 0, 1)), hoyISO()];
+  const d = new Date(hoy);
+  d.setDate(d.getDate() - 89);
+  return [fechaISO(d), hoyISO()];
+}
+
+const n = (v: number | null | undefined, sufijo = "") => (v === null || v === undefined ? "—" : `${v.toLocaleString("es-MX")}${sufijo}`);
+const control = "px-3 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none text-sm";
+
+export default function EstadisticasDiseno() {
+  const { user } = useAuth();
+  const [periodo, setPeriodo] = useState<Periodo>("90");
+  const [[desde, hasta], setRango] = useState<[string, string]>(rango("90"));
+  const [datos, setDatos] = useState<Datos | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    if (periodo !== "personalizado") setRango(rango(periodo));
+  }, [periodo]);
+
+  const cargar = async () => {
+    if (!desde || !hasta || hasta < desde) return;
+    setCargando(true);
+    try {
+      setDatos(await cargarEstadisticasDiseno(desde, hasta));
+      setError(null);
+    } catch (err: any) {
+      setError(
+        ["PGRST202", "42883"].includes(err?.code)
+          ? "Falta aplicar el script sql/diseno_biblioteca_fichas.sql en la base de datos."
+          : err?.message ?? "Error desconocido"
+      );
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  useEffect(() => {
+    void cargar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [desde, hasta]);
+
+  const enviarAvisos = async () => {
+    setEnviando(true);
+    try {
+      const { data, error } = await supabase.rpc("enviar_recordatorios_bocetos");
+      if (error) throw error;
+      toast.success(Number(data) ? `Se mandaron ${data} aviso(s) a los vendedores` : "No había avisos pendientes");
+    } catch (err: any) {
+      toast.error("No se pudieron mandar los avisos", { description: err?.message });
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const r = datos?.resumen;
+  const dist = [1, 2, 3, 4].map((k) => ({ k, v: datos?.distribucion?.find((d) => d.rondas === k)?.productos ?? 0 }));
+  const maxDist = Math.max(1, ...dist.map((d) => d.v));
+  const esperando = datos?.esperando ?? [];
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1>Estadísticas de diseño</h1>
+          <p className="text-muted-foreground mt-1">
+            Cuántas rondas de boceto necesita cada diseño hasta que el cliente lo aprueba y cuánto tarda en responder.
+          </p>
+        </div>
+        {user?.rol === "admin_primario" && (
+          <Button variant="outline" className="gap-2" onClick={enviarAvisos} disabled={enviando}>
+            <BellRing className="w-4 h-4" /> {enviando ? "Enviando…" : "Mandar avisos de 48 h ahora"}
+          </Button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <select aria-label="Periodo" value={periodo} onChange={(e) => setPeriodo(e.target.value as Periodo)} className={control}>
+          <option value="mes">Este mes</option>
+          <option value="mes_pasado">Mes pasado</option>
+          <option value="90">Últimos 90 días</option>
+          <option value="anio">Este año</option>
+          <option value="personalizado">Personalizado</option>
+        </select>
+        {periodo === "personalizado" && (
+          <>
+            <input type="date" aria-label="Desde" value={desde} max={hasta} onChange={(e) => setRango([e.target.value, hasta])} className={control} />
+            <span className="text-muted-foreground text-sm">a</span>
+            <input type="date" aria-label="Hasta" value={hasta} min={desde} max={hoyISO()} onChange={(e) => setRango([desde, e.target.value])} className={control} />
+          </>
+        )}
+        <span className="text-xs text-muted-foreground">Por fecha de aprobación. Ronda = cada versión que vio el cliente.</span>
+      </div>
+
+      {error ? (
+        <Card>
+          <CardContent className="py-10 text-center text-muted-foreground">{error}</CardContent>
+        </Card>
+      ) : (
+        <Esqueleto activo={cargando && !datos}>
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <StatCard
+                title="Diseños aprobados"
+                value={n(r?.aprobados)}
+                icon={CheckCircle2}
+                color="success"
+                footer={<span className="text-xs text-muted-foreground">{n(r?.versiones_subidas)} versiones subidas en el periodo</span>}
+              />
+              <StatCard
+                title="Rondas promedio hasta aprobar"
+                value={n(r?.rondas_promedio)}
+                icon={Repeat}
+                footer={<span className="text-xs text-muted-foreground">{n(r?.primera_ronda_pct, " %")} aprobados a la primera</span>}
+              />
+              <StatCard
+                title="Respuesta del cliente"
+                value={r?.horas_respuesta_cliente == null ? "—" : textoEspera(Math.round(r.horas_respuesta_cliente))}
+                icon={Timer}
+                color="warning"
+                footer={
+                  <span className="text-xs text-muted-foreground">
+                    promedio desde que se le envía · {n(r?.cambios_pedidos)} veces pidió cambios
+                  </span>
+                }
+              />
+              <StatCard
+                title="Del primer boceto a la aprobación"
+                value={r?.dias_hasta_aprobacion == null ? "—" : `${r.dias_hasta_aprobacion} días`}
+                icon={Clock}
+                footer={
+                  <span className="text-xs text-muted-foreground">
+                    {n(r?.esperando)} esperando respuesta · {n(r?.esperando_48h)} con más de {HORAS_SIN_RESPUESTA} h
+                  </span>
+                }
+              />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Rondas hasta la aprobación</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {(r?.aprobados ?? 0) === 0 ? (
+                    <p className="text-sm text-muted-foreground">Sin diseños aprobados en el periodo.</p>
+                  ) : (
+                    dist.map(({ k, v }) => {
+                      const pct = r?.aprobados ? Math.round((100 * v) / r.aprobados) : 0;
+                      return (
+                        <div key={k} className="grid grid-cols-[6.5rem_1fr_5.5rem] items-center gap-3 text-sm" title={`${v} producto(s) · ${pct} %`}>
+                          <span className="text-muted-foreground">{k === 4 ? "4 o más" : `${k} ronda${k > 1 ? "s" : ""}`}</span>
+                          <div className="h-5 rounded-sm bg-secondary/60">
+                            <div className="h-full rounded-r bg-primary transition-[width]" style={{ width: `${(100 * v) / maxDist}%`, minWidth: v ? 4 : 0 }} />
+                          </div>
+                          <span className="tabular-nums text-right">
+                            {v} <span className="text-muted-foreground">({pct} %)</span>
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <AlarmClock className="w-5 h-5 text-primary" /> Esperando respuesta del cliente
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {esperando.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Ningún boceto pendiente de respuesta.</p>
+                  ) : (
+                    <ul className="divide-y divide-border">
+                      {esperando.slice(0, 12).map((e) => {
+                        const tarde = e.horas >= HORAS_SIN_RESPUESTA;
+                        return (
+                          <li key={e.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <div className="min-w-0">
+                              <Link to={`/ordenes/${e.orden_id}`} className="font-medium hover:underline">
+                                {e.folio}
+                              </Link>{" "}
+                              · {e.cliente}
+                              <p className="text-xs text-muted-foreground truncate">
+                                {e.producto} · v{e.version}
+                                {e.vendedor ? ` · ${e.vendedor}` : ""}
+                              </p>
+                            </div>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                                tarde ? "bg-status-pending-bg text-status-pending-text" : "bg-secondary text-muted-foreground"
+                              }`}
+                            >
+                              {tarde && <AlarmClock className="inline w-3 h-3 mr-1 -mt-0.5" />}
+                              {textoEspera(e.horas)}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {esperando.length > 12 && <p className="text-xs text-muted-foreground mt-2">y {esperando.length - 12} más.</p>}
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+              <Tabla
+                titulo="Por diseñador"
+                columnas={["Diseñador", "Aprobados", "Rondas prom.", "A la primera", "Versiones"]}
+                filas={(datos?.por_disenador ?? []).map((d) => [d.nombre, n(d.aprobados), n(d.rondas_promedio), n(d.primera_ronda_pct, " %"), n(d.versiones_subidas)])}
+              />
+              <Tabla
+                titulo="Por vendedor"
+                columnas={["Vendedor", "Respuestas", "Tarda el cliente", `+${HORAS_SIN_RESPUESTA} h hoy`]}
+                filas={(datos?.por_vendedor ?? []).map((v) => [
+                  v.nombre,
+                  n(v.respuestas),
+                  v.horas_respuesta == null ? "—" : textoEspera(Math.round(v.horas_respuesta)),
+                  n(v.esperando_48h),
+                ])}
+              />
+              <Tabla
+                titulo="Clientes con más rondas"
+                columnas={["Cliente", "Aprobados", "Rondas prom.", "Máx."]}
+                filas={(datos?.por_cliente ?? []).map((c) => [c.cliente, n(c.aprobados), n(c.rondas_promedio), n(c.max_rondas)])}
+              />
+            </div>
+
+            {(datos?.ultimos_cambios?.length ?? 0) > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Cambios que pidieron los clientes</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ul className="divide-y divide-border">
+                    {datos!.ultimos_cambios!.map((c, i) => (
+                      <li key={i} className="py-2 text-sm">
+                        <p>
+                          <span className="font-medium">{c.folio}</span> · {c.cliente} · v{c.version}{" "}
+                          <span className="text-xs text-muted-foreground">{tiempoRelativo(c.fecha)}</span>
+                        </p>
+                        <p className="text-muted-foreground whitespace-pre-line">“{c.cambios}”</p>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </Esqueleto>
+      )}
+    </div>
+  );
+}
+
+function Tabla({ titulo, columnas, filas }: { titulo: string; columnas: string[]; filas: string[][] }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{titulo}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {filas.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Sin datos en el periodo.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-muted-foreground">
+                  {columnas.map((c, i) => (
+                    <th key={c} className={`pb-2 font-medium ${i ? "text-right" : ""}`}>
+                      {c}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filas.map((f, i) => (
+                  <tr key={i}>
+                    {f.map((v, j) => (
+                      <td key={j} className={`py-2 ${j ? "text-right tabular-nums" : ""}`}>
+                        {v}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

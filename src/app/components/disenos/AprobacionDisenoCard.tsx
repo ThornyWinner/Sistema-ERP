@@ -7,12 +7,36 @@
  *  - Quien puede editar la orden (vendedor dueño, admin primario): enviar al cliente
  *    (WhatsApp/correo con enlace de 7 días, u hoja de aprobación impresa) y registrar
  *    su respuesta (aprobado, o cambios solicitados).
+ *  - El mensaje lleva el enlace /aprobar-diseno/<token>: el cliente aprueba o pide
+ *    cambios él mismo y la respuesta se registra sola (sql/aprobacion_enlace_revision.sql).
+ *    Se muestra si ya abrió el enlace.
+ *  - Si el cliente no responde en 48 h se marca en rojo (y el vendedor recibe aviso).
+ *  - Logos de la biblioteca del cliente ligados al producto y ficha técnica en PDF
+ *    (sql/diseno_biblioteca_fichas.sql).
  */
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, History, Palette, Send, Upload, XCircle } from "lucide-react";
+import {
+  AlarmClock,
+  CheckCircle2,
+  CircleDollarSign,
+  FileQuestion,
+  FileText,
+  History,
+  Palette,
+  Send,
+  Shapes,
+  Upload,
+  UserRound,
+  XCircle,
+} from "lucide-react";
 import type { Orden, ProductoOrden } from "../../data/mockData";
 import { useAuth } from "../../context/AuthContext";
+import { useErpData } from "../../context/ErpDataContext";
+import SolicitudDisenoDialog, { type DatosSolicitud } from "./SolicitudDisenoDialog";
+import { FALTANTES, useSolicitudesDiseno } from "../../lib/solicitudDiseno";
+import { useDisenadores } from "../../lib/asignacionDiseno";
+import { CONCEPTOS_DESARROLLO, agregarCargoDesarrollo, cargoPendiente } from "../../lib/logosCliente";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -28,6 +52,11 @@ import {
 import ContactarClienteDialog from "../ContactarClienteDialog";
 import BocetoMiniatura from "./BocetoMiniatura";
 import SubirBocetoDialog from "./SubirBocetoDialog";
+import LogosProductoDialog from "./LogosProductoDialog";
+import FichaTecnicaDialog from "./FichaTecnicaDialog";
+import { useLogosOrden } from "../../lib/logosCliente";
+import { HORAS_SIN_RESPUESTA, horasEsperando, textoEspera } from "../../lib/estadisticasDiseno";
+import { DIAS_ENLACE, prepararEnlaceAprobacion, useEnlacesAprobacion } from "../../lib/aprobacionPublica";
 import { detallePartida, type PlantillaMensaje } from "../../lib/notaOrden";
 import { NOMBRE_EMPRESA } from "../../lib/documentoVenta";
 import { fechaISO, formatFecha, hoyISO } from "../../lib/fechas";
@@ -50,9 +79,11 @@ interface Envio {
   propuesta: PropuestaDiseno;
   producto: ProductoOrden;
   url: string;
+  /** Página para que el cliente apruebe él mismo (null si la BD aún no la tiene). */
+  aprobacion: string | null;
 }
 
-function plantillasEnvio(orden: Orden, producto: ProductoOrden, p: PropuestaDiseno, url: string): PlantillaMensaje[] {
+function plantillasEnvio(orden: Orden, producto: ProductoOrden, p: PropuestaDiseno, url: string, aprobacion: string | null): PlantillaMensaje[] {
   const det = detallePartida(producto);
   const firma = `Quedamos a sus órdenes.\n${orden.vendedor}\n${NOMBRE_EMPRESA}`;
   return [
@@ -65,10 +96,20 @@ function plantillasEnvio(orden: Orden, producto: ProductoOrden, p: PropuestaDise
         `Le compartimos el diseño de su pedido ${orden.numero} para su revisión:`,
         `• ${producto.cantidad} × ${producto.nombre}${det ? ` (${det})` : ""}${p.version > 1 ? ` — versión ${p.version}` : ""}`,
         "",
-        `Ver diseño: ${url}`,
-        "(el enlace está disponible 7 días)",
-        "",
-        "Por favor revise colores, logotipo, textos y ubicación. Si está de acuerdo, respóndanos «Aprobado» con su nombre para pasarlo a producción; si necesita algún ajuste, indíquenos qué cambiar.",
+        ...(aprobacion
+          ? [
+              "Revíselo y apruébelo (o pídanos cambios) desde aquí:",
+              aprobacion,
+              `(el enlace está disponible ${DIAS_ENLACE} días)`,
+              "",
+              "Por favor revise colores, logotipo, textos y ubicación antes de aprobar. En cuanto lo apruebe lo pasamos a producción.",
+            ]
+          : [
+              `Ver diseño: ${url}`,
+              "(el enlace está disponible 7 días)",
+              "",
+              "Por favor revise colores, logotipo, textos y ubicación. Si está de acuerdo, respóndanos «Aprobado» con su nombre para pasarlo a producción; si necesita algún ajuste, indíquenos qué cambiar.",
+            ]),
         "",
         firma,
       ].join("\n"),
@@ -81,18 +122,51 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
   const productos = (orden.productos ?? []).filter((p) => p.talleres.includes("diseno"));
   const { porDetalle, disponible, recargar } = usePropuestasDiseno(orden.id, productos.length > 0);
   const puedeSubir = user?.rol === "admin_primario" || user?.rol === "disenador";
+  const logosOrden = useLogosOrden(orden.id, productos.length > 0);
+  const enlaces = useEnlacesAprobacion(orden.id, puedeEditar && productos.length > 0);
+  const [logosDe, setLogosDe] = useState<ProductoOrden | null>(null);
+  const [fichaDe, setFichaDe] = useState<ProductoOrden | null>(null);
 
   const [subiendo, setSubiendo] = useState<{ producto: ProductoOrden; ultima?: PropuestaDiseno } | null>(null);
   const [envio, setEnvio] = useState<Envio | null>(null);
   const [respondiendo, setRespondiendo] = useState<{ propuesta: PropuestaDiseno; producto: ProductoOrden } | null>(null);
   const [historial, setHistorial] = useState<Set<string>>(new Set());
+  const { refresh } = useErpData();
+  const solicitudes = useSolicitudesDiseno(orden.id, productos.length > 0);
+  const { disenadores } = useDisenadores(productos.length > 0);
+  const [solicitud, setSolicitud] = useState<DatosSolicitud | null>(null);
+  const [cobrando, setCobrando] = useState<string | null>(null);
 
   if (productos.length === 0 || !disponible) return null;
 
+  // Cargos únicos de desarrollo (vectorizado / ponchado) de los logos ligados que aún no se cobran.
+  const pendientesCobro = [
+    ...new Map(
+      productos.flatMap((p) => (logosOrden.porDetalle.get(p.id) ?? []).filter(cargoPendiente)).map((l) => [l.id, l] as const)
+    ).values(),
+  ];
+  const cerrada = orden.estadoNombre === "Entregada" || orden.estadoNombre === "Cancelada";
+  const cobrar = async (logoId: string) => {
+    setCobrando(logoId);
+    try {
+      await agregarCargoDesarrollo(logoId, orden.id);
+      toast.success("Cargo agregado a la orden; el total se recalculó");
+      await Promise.all([logosOrden.recargar(), refresh()]);
+    } catch (err: any) {
+      toast.error("No se pudo agregar el cargo", { description: err?.message });
+    } finally {
+      setCobrando(null);
+    }
+  };
+
   const abrirEnvio = async (propuesta: PropuestaDiseno, producto: ProductoOrden) => {
     try {
-      const url = await enlaceArchivo(propuesta.archivoPath);
-      setEnvio({ propuesta, producto, url });
+      const [url, aprobacion] = await Promise.all([
+        enlaceArchivo(propuesta.archivoPath),
+        prepararEnlaceAprobacion(propuesta),
+      ]);
+      setEnvio({ propuesta, producto, url, aprobacion });
+      void enlaces.recargar();
     } catch (err: any) {
       toast.error("No se pudo generar el enlace del boceto", { description: err?.message });
     }
@@ -120,11 +194,41 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {pendientesCobro.length > 0 && (
+          <div className="rounded-lg border border-status-pending-bg bg-status-pending-bg/40 p-3 space-y-2">
+            <p className="flex items-center gap-2 text-sm font-medium text-status-pending-text">
+              <CircleDollarSign className="w-4 h-4" /> Cargo único de desarrollo pendiente de cobro
+            </p>
+            {pendientesCobro.map((l) => (
+              <div key={l.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="flex-1 min-w-[200px]">
+                  {CONCEPTOS_DESARROLLO[l.conceptoDesarrollo ?? "vectorizado"]} del logo «{l.nombre}»: $
+                  {(l.cargoDesarrollo ?? 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })} + IVA
+                </span>
+                {puedeEditar && !cerrada && (
+                  <Button size="sm" variant="outline" disabled={!!cobrando} onClick={() => cobrar(l.id)}>
+                    {cobrando === l.id ? "Agregando…" : "Agregar a esta orden"}
+                  </Button>
+                )}
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">
+              Se cobra una sola vez: al repetir el pedido, el sistema recuerda que ya se pagó.
+            </p>
+          </div>
+        )}
         {productos.map((producto) => {
           const versiones = porDetalle.get(producto.id) ?? [];
           const ultima = versiones[0];
           const pendiente = ultima && (ultima.estado === "por_enviar" || ultima.estado === "enviada");
+          const espera = ultima?.estado === "enviada" ? horasEsperando(ultima.enviadaAt) : null;
+          const atrasado = espera !== null && espera >= HORAS_SIN_RESPUESTA;
+          const ligados = logosOrden.porDetalle.get(producto.id) ?? [];
+          const enlace = ultima ? enlaces.porPropuesta.get(ultima.id) : undefined;
           const verHistorial = historial.has(producto.id);
+          const sol = solicitudes.porDetalle.get(producto.id);
+          const asignado = producto.responsables?.diseno;
+          const nombreAsignado = asignado ? disenadores.find((d) => d.id === asignado)?.nombre : undefined;
           return (
             <div key={producto.id} className="rounded-lg border border-border p-4 space-y-3">
               <div className="flex flex-wrap items-start gap-4">
@@ -139,6 +243,21 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                   <p className="font-medium">
                     {producto.cantidad} × {producto.nombre}
                   </p>
+                  {asignado && (
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <UserRound className="w-3 h-3" /> Diseña: {nombreAsignado ?? "diseñador asignado"}
+                    </p>
+                  )}
+                  {solicitudes.disponible && producto.progreso.diseno !== "completed" && (
+                    <p className={`flex items-start gap-1 text-xs ${sol?.faltantes.length ? "text-status-pending-text font-medium" : "text-muted-foreground"}`}>
+                      <FileQuestion className="w-3 h-3 mt-0.5 shrink-0" />
+                      {!sol
+                        ? "Falta la solicitud de diseño: anota qué pidió el cliente y sube sus archivos."
+                        : sol.faltantes.length
+                        ? `Esperando del cliente: ${sol.faltantes.map((f) => FALTANTES[f].toLowerCase()).join(", ")}`
+                        : "Solicitud completa: Diseño tiene lo necesario."}
+                    </p>
+                  )}
                   {ultima ? (
                     <>
                       <div className="flex flex-wrap items-center gap-2">
@@ -150,6 +269,19 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                           {ultima.enviadaAt && ultima.estado === "enviada" && ` · enviada ${tiempoRelativo(ultima.enviadaAt)}`}
                         </span>
                       </div>
+                      {atrasado && (
+                        <p className="flex items-center gap-1 text-sm font-medium text-status-pending-text">
+                          <AlarmClock className="w-4 h-4" /> El cliente no ha respondido en {textoEspera(espera!)}: llámale o reenvíaselo.
+                        </p>
+                      )}
+                      {ultima.estado === "enviada" && enlace && (
+                        <p className="text-xs text-muted-foreground">
+                          {enlace.abiertoAt
+                            ? `El cliente abrió el enlace ${tiempoRelativo(enlace.abiertoAt)}${enlace.vecesAbierto > 1 ? ` (${enlace.vecesAbierto} veces)` : ""}`
+                            : "El cliente aún no abre el enlace de aprobación"}
+                          {new Date(enlace.urlExpira) < new Date() && " · el enlace venció: reenvíalo"}
+                        </p>
+                      )}
                       {textoRespuesta(ultima) && <p className="text-sm">{textoRespuesta(ultima)}</p>}
                       {ultima.respuestaComentarios && (
                         <p className="text-sm text-muted-foreground whitespace-pre-line">“{ultima.respuestaComentarios}”</p>
@@ -178,6 +310,32 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                       <Upload className="w-4 h-4" /> {ultima ? "Nueva versión" : "Subir boceto"}
                     </Button>
                   )}
+                  {solicitudes.disponible && (
+                    <Button
+                      size="sm"
+                      variant={!sol && puedeEditar && producto.progreso.diseno !== "completed" ? "outline" : "ghost"}
+                      className="gap-2"
+                      onClick={() =>
+                        setSolicitud({
+                          ordenId: orden.id,
+                          detalleId: producto.id,
+                          titulo: `${orden.numero} · ${producto.cantidad} × ${producto.nombre} · ${orden.cliente}`,
+                          solicitud: sol,
+                          editable: (puedeEditar || puedeSubir) && !cerrada,
+                        })
+                      }
+                    >
+                      <FileQuestion className="w-4 h-4" /> Solicitud
+                    </Button>
+                  )}
+                  {logosOrden.disponible && (
+                    <Button size="sm" variant="ghost" className="gap-2" onClick={() => setLogosDe(producto)}>
+                      <Shapes className="w-4 h-4" /> Logos{ligados.length ? ` (${ligados.length})` : ""}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" className="gap-2" onClick={() => setFichaDe(producto)}>
+                    <FileText className="w-4 h-4" /> Ficha técnica
+                  </Button>
                   {versiones.length > 1 && (
                     <Button
                       size="sm"
@@ -245,7 +403,7 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
           cliente={orden.cliente}
           telefono={orden.clienteTelefono}
           email={orden.clienteEmail}
-          plantillas={plantillasEnvio(orden, envio.producto, envio.propuesta, envio.url)}
+          plantillas={plantillasEnvio(orden, envio.producto, envio.propuesta, envio.url, envio.aprobacion)}
           folio={`Diseño ${orden.numero}`}
           onGuardarPdf={() => hojaAprobacion(envio)}
           textoPdf="Hoja de aprobación (imprimir)"
@@ -256,6 +414,54 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
           }}
         />
       )}
+
+      <LogosProductoDialog
+        datos={
+          logosDe
+            ? {
+                orden,
+                producto: logosDe,
+                ligados: logosOrden.porDetalle.get(logosDe.id) ?? [],
+                aprobada: (porDetalle.get(logosDe.id) ?? []).find((v) => v.estado === "aprobada"),
+                editaLogos: puedeSubir,
+                puedeLigar: puedeSubir || puedeEditar,
+                puedeSubirBoceto: puedeSubir && logosDe.progreso.diseno !== "completed",
+                puedeCobrar: puedeEditar && !cerrada,
+              }
+            : null
+        }
+        onClose={() => setLogosDe(null)}
+        onCambio={() => {
+          void logosOrden.recargar();
+          recargar();
+          // Un cargo de desarrollo cambia las partidas y el total de la orden.
+          void refresh();
+        }}
+      />
+
+      <SolicitudDisenoDialog
+        datos={solicitud}
+        onClose={() => setSolicitud(null)}
+        onGuardado={() => {
+          setSolicitud(null);
+          void solicitudes.recargar();
+        }}
+      />
+
+      <FichaTecnicaDialog
+        datos={
+          fichaDe
+            ? {
+                orden,
+                producto: fichaDe,
+                versiones: porDetalle.get(fichaDe.id) ?? [],
+                logos: logosOrden.porDetalle.get(fichaDe.id) ?? [],
+                editable: puedeSubir,
+              }
+            : null
+        }
+        onClose={() => setFichaDe(null)}
+      />
 
       <RespuestaDialog
         datos={respondiendo}
@@ -382,7 +588,7 @@ function RespuestaDialog({
                 onChange={(e) => setCanal(e.target.value as CanalRespuesta)}
                 className="h-9 w-full rounded-md border border-border bg-card px-3 text-sm"
               >
-                {CANALES.map((c) => (
+                {CANALES.filter((c) => c.valor !== "enlace").map((c) => (
                   <option key={c.valor} value={c.valor}>
                     {c.texto}
                   </option>

@@ -4,8 +4,9 @@
  * Estructura:
  *  - "/login": página pública de inicio de sesión.
  *  - "/checar": reloj checador (QR de cada sede), con sesión pero sin menú lateral.
- *  - "/pedido/:token" y "/captura-tallas/:token": páginas públicas para el cliente
- *    (avance de su pedido y captura de tallas), SIN sesión; los datos salen de funciones
+ *  - "/pedido/:token", "/captura-tallas/:token" y "/aprobar-diseno/:token": páginas
+ *    públicas para el cliente (avance de su pedido, captura de tallas y aprobación del
+ *    boceto), SIN sesión; los datos salen de funciones
  *    de la BD que solo entregan lo necesario.
  *  - "/":      ruta protegida (requiere sesión). Renderiza RootLayout (sidebar +
  *              header) y, dentro de su <Outlet />, la página hija que coincida.
@@ -54,6 +55,7 @@ export const router = createBrowserRouter([
   // Públicas para el cliente (sin sesión ni menú).
   { path: "/pedido/:token", lazy: pagina(() => import("./pages/publico/SeguimientoPedido")) },
   { path: "/captura-tallas/:token", lazy: pagina(() => import("./pages/publico/CapturaTallas")) },
+  { path: "/aprobar-diseno/:token", lazy: pagina(() => import("./pages/publico/AprobarDiseno")) },
   // Ruta raíz protegida: si no hay sesión, ProtectedRoute redirige a /login.
   {
     path: "/",
@@ -99,6 +101,9 @@ export const router = createBrowserRouter([
       { path: "talleres/corte", lazy: pagina(() => import("./pages/talleres/TallerCorte")) },
       { path: "talleres/costura", lazy: pagina(() => import("./pages/talleres/TallerCostura")) },
       { path: "talleres/bordado", lazy: pagina(() => import("./pages/talleres/TallerBordado")) },
+      // Diseño: biblioteca de logos por cliente y estadísticas de rondas de aprobación.
+      { path: "disenos/logos", lazy: pagina(() => import("./pages/disenos/BibliotecaLogos")) },
+      { path: "disenos/estadisticas", lazy: pagina(() => import("./pages/disenos/EstadisticasDiseno")) },
       // Secciones de seguimiento y administración.
       { path: "seguimiento", lazy: pagina(() => import("./pages/Seguimiento")) },
       { path: "proveedores", lazy: pagina(() => import("./pages/Proveedores")) },

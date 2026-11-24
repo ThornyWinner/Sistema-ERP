@@ -22,7 +22,7 @@ La autenticación y los usuarios viven en **Supabase**:
 | Administrador Primario | `admin_primario` | Todos (control total) |
 | Administrador Secundario | `admin_secundario` | Todos en solo lectura, excepto Gestión de Usuarios, Permisos Vacacionales y Activo Fijo |
 | Vendedor | `vendedor` | Dashboard, Órdenes, Inventario (lectura) |
-| Diseñador | `disenador` | Dashboard, Taller de Diseño |
+| Diseñador | `disenador` | Dashboard, Taller de Diseño, Biblioteca de logos, Estadísticas de diseño |
 | Sublimador | `sublimador` | Dashboard, Taller de Sublimación |
 | Cortador | `cortador` | Dashboard, Taller de Corte |
 | Costurera | `costurera` | Dashboard, Taller de Costura |
@@ -103,7 +103,7 @@ Cada rol operativo ve únicamente su **Dashboard de taller** (cola FIFO, pendien
 
 | Rol | Clave | Módulo | Tareas principales |
 |-----|-------|--------|--------------------|
-| Diseñador | `disenador` | `/talleres/diseno` | Revisar especificaciones, subir los bocetos (versiones) y avanzar el diseño. No puede completar Diseño hasta que el vendedor registre la aprobación del cliente (`sql/aprobacion_disenos.sql`) |
+| Diseñador | `disenador` | `/talleres/diseno` | Revisar especificaciones, subir los bocetos (versiones) y avanzar el diseño. No puede completar Diseño hasta que el cliente apruebe (el vendedor la registra o el cliente responde desde el enlace) y haga la revisión técnica del archivo final (`sql/aprobacion_disenos.sql`, `sql/aprobacion_enlace_revision.sql`). Mantiene la biblioteca de logos por cliente (medidas, posición, colores, hilos, puntadas, editable de Corel/Illustrator y ponchado), los liga a los productos, usa un logo guardado como boceto en pedidos repetidos y llena la ficha técnica para Corte, Sublimación y Bordado (`sql/diseno_biblioteca_fichas.sql`) |
 | Sublimador | `sublimador` | `/talleres/sublimacion` | Procesar órdenes listas para sublimar y marcarlas completadas |
 | Cortador | `cortador` | `/talleres/corte` | Confirmar cortes y cantidad de piezas |
 | Costurera | `costurera` | `/talleres/costura` | Registrar avances, marcar piezas terminadas |
@@ -167,6 +167,18 @@ Resumen; el detalle tabla por tabla está en [Políticas.txt](Pol%C3%ADticas.txt
 | Pagos e historial de órdenes | CRUD | Lectura | De sus órdenes | — |
 | Cartera por cobrar (`cartera_por_cobrar`) y recordatorios | Toda; puede correr los recordatorios | Toda (lectura) | Solo sus órdenes | — |
 | Bocetos y aprobación del diseño (`propuestas_diseno`, bucket `disenos`) | Todo; puede completar Diseño sin aprobación | Lectura | Los de sus órdenes; envía y registra la respuesta del cliente | Diseñador: sube versiones de las órdenes de su taller; los demás talleres ven el diseño de sus órdenes |
+| Biblioteca de logos (`logos_cliente`, `orden_detalle_logos`, bucket `logos_clientes`) | Todo (también borra) | Lectura y descarga | Lectura y descarga; liga logos a sus órdenes; al repetir un pedido se copian solos | Diseñador: alta, edición, archivar y ligar. Los demás talleres ven solo los logos de sus órdenes (Bordado descarga el ponchado) |
+| Ficha técnica (`fichas_tecnicas`) | Edita y genera PDF | Genera PDF | Genera PDF de sus órdenes | Diseñador edita; Corte, Sublimación y Bordado generan el PDF desde su tablero |
+| Aprobación por enlace (`enlaces_aprobacion`, página pública `/aprobar-diseno/:token`) | Crea el enlace al enviar | — | Crea el enlace al enviar el boceto y ve si el cliente ya lo abrió | El cliente (sin sesión) aprueba o pide cambios una vez por versión; los talleres no ven el token |
+| Revisión técnica del archivo final (`revisiones_diseno`) | Marca; puede completar Diseño sin ella | Consulta | Consulta | Diseñador: la marca con el diseño aprobado; sin ella no completa Diseño. Una versión nueva obliga a revisar otra vez |
+| Aviso de boceto sin respuesta (`avisos_boceto`, cron cada hora) | Recibe el de 96 h; puede mandarlos a mano | — | Recibe el aviso a las 48 h | — |
+| Estadísticas de diseño (`estadisticas_diseno`) | Todas | Todas | Las de sus órdenes | Diseñador: todas las de Diseño |
+| Catálogo de hilos (`hilos_catalogo`, `catalogo_hilos()`) | Todo (también borra) | Consulta | Consulta y elige hilos al capturar la orden | Diseñador: alta, edición y liga al inventario. Diseño y Bordado ven si un hilo está agotado o bajo (sin abrir el inventario) |
+| Solicitud de diseño y archivos del cliente (`solicitudes_diseno`, `referencias_diseno`) | Todo | Consulta | En sus órdenes: describe, sube archivos y marca lo que falta | Diseñador: edita y pide archivos (avisa al vendedor). Mientras falte algo, el producto queda en «Esperando archivos del cliente» |
+| Diseñador asignado (`produccion_taller.usuario_id`, `asignar_disenador`) | Asigna | Consulta | Ve quién diseña | Diseñador: asigna o se asigna; el asignado recibe aviso. Tablero por fecha de entrega con semáforo y carga por diseñador |
+| Cargo único de desarrollo (vectorizado / ponchado en `logos_cliente`) | Captura, cobra y bonifica | Consulta | Lo agrega a su orden una sola vez (`agregar_cargo_desarrollo`); al repetir ya no se cobra | Diseñador: captura el costo en el logo; nadie lo marca como cobrado a mano |
+| Kit de marca (`kits_marca`, `archivos_marca`, `logos_clientes/<cliente>/marca/`) | Todo | Consulta y descarga | Consulta y descarga | Diseñador: edita colores, tipografías, reglas y archivos. Otros talleres: sin acceso |
+| Muestra física de bordado (`muestras_bordado`, 50+ piezas iguales) | Sube, aprueba y puede completar Bordado sin ella | Consulta | Registra el visto bueno del cliente en sus órdenes | Bordador (y Diseñador): sube la foto; sin la aprobación no completa Bordado |
 | Mayoreo y precios por cliente | CRUD | Lectura | Lectura | — |
 | Devoluciones y reembolsos (`devoluciones`, `devolucion_partidas`) | Todo (solo con `registrar_devolucion`) | Lectura; registra en sus órdenes | Las de sus órdenes (solo con `registrar_devolucion`) | — |
 | Seguimiento de clientes (`contactos_cliente`, `resumen_clientes`) | Todo | Todo; registra a su nombre | Lo que él registró; resumen de sus clientes y órdenes | — |

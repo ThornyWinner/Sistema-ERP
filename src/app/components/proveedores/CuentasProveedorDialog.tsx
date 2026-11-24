@@ -29,6 +29,7 @@ import {
   type CuentaProveedor,
   type TipoCuenta,
 } from "../../lib/proveedoresCuentas";
+import { confirmar } from "../Confirmar";
 
 const claseCampo =
   "w-full px-3 py-2 bg-input-background border border-border rounded-lg focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 text-sm";
@@ -193,7 +194,15 @@ export default function CuentasProveedorDialog({ proveedor, cuentas, puedeEditar
   };
 
   const borrar = async (c: CuentaProveedor) => {
-    if (!window.confirm(`¿Borrar la ${TIPO_CUENTA[c.tipo].toLowerCase()} terminación ${c.numero.slice(-4)}?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Borrar la ${TIPO_CUENTA[c.tipo].toLowerCase()} terminación ${c.numero.slice(-4)}?`,
+        mensaje: c.banco ? `${c.banco}${c.titular ? ` · ${c.titular}` : ""}` : undefined,
+        confirmar: "Borrar",
+        peligro: true,
+      }))
+    )
+      return;
     try {
       await eliminarCuentaProveedor(c.id);
       toast.success("Cuenta borrada");

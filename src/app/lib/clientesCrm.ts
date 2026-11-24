@@ -270,7 +270,8 @@ export function capturaDesdeOrden(o: Orden, catalogo: Producto[]): CapturaInicia
     descuento: 0,
     notas: `Repite la orden ${o.numero} del ${formatFecha(o.fechaCreacion, FECHA_LARGA)}.`,
     productos: o.productos
-      .filter((p) => p.cantidad > 0)
+      // El cargo único de vectorizado/ponchado (sql/diseno_organizacion.sql) no se repite.
+      .filter((p) => p.cantidad > 0 && p.tipoPrenda !== "servicio_diseno")
       .map((p) => {
         const directa = p.tipoProduccion === "directa";
         const variante = directa && p.varianteId ? variantes.get(p.varianteId) : undefined;

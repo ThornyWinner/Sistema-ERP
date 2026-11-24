@@ -187,7 +187,7 @@ export default function VentaRapidaDialog({
     if (guardando) return;
 
     if (carrito.length === 0) {
-      alert("Debe agregar al menos un producto");
+      toast.error("Agrega al menos un producto");
       return;
     }
     if (politicas.bloqueo) {

@@ -9,9 +9,12 @@
 import TallerKanban from "../../components/TallerKanban";
 import { useErpData } from "../../context/ErpDataContext";
 import { Ruler } from "lucide-react";
+import { useFichaTaller } from "../../components/disenos/useFichaTaller";
 
 export default function TallerCorte() {
   const { ordenes, actualizarProgresoTaller } = useErpData();
+  // Ficha técnica de Diseño (tela, tallas, indicaciones de corte).
+  const ficha = useFichaTaller();
 
   // Una tarjeta por cada producto (de cualquier orden) que pasa por Corte.
   const ordenesTaller = ordenes
@@ -50,6 +53,7 @@ export default function TallerCorte() {
                   <span className="text-muted-foreground">Material verificado</span>
                 </label>
               </div>
+              {ficha.boton(orden, producto)}
             </div>
           ),
           ordenId: orden.id,
@@ -64,11 +68,14 @@ export default function TallerCorte() {
   };
 
   return (
-    <TallerKanban
-      titulo="Taller de Corte"
-      descripcion="Corte de piezas según patrones y especificaciones"
-      ordenes={ordenesTaller}
-      onChangeEstado={handleChangeEstado}
-    />
+    <>
+      <TallerKanban
+        titulo="Taller de Corte"
+        descripcion="Corte de piezas según patrones y especificaciones"
+        ordenes={ordenesTaller}
+        onChangeEstado={handleChangeEstado}
+      />
+      {ficha.dialogo}
+    </>
   );
 }

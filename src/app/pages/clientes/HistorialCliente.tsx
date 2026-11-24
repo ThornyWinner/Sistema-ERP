@@ -23,6 +23,7 @@ import {
   Repeat,
   ShoppingBag,
   Trash2,
+  Library,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../context/AuthContext";
@@ -53,6 +54,8 @@ import { formatFecha } from "../../lib/fechas";
 import { formatMonto } from "../../lib/pagos";
 import { hasPermission } from "../../utils/permissions";
 import type { Orden } from "../../data/mockData";
+import { confirmar } from "../../components/Confirmar";
+import { copiarLogosAlRepetir } from "../../lib/logosCliente";
 
 interface ClienteBasico {
   id: string;
@@ -76,6 +79,8 @@ export default function HistorialCliente() {
   const [contactar, setContactar] = useState(false);
   const [registrar, setRegistrar] = useState<{ canal?: CanalContacto } | null>(null);
   const [repetir, setRepetir] = useState<CapturaInicial | null>(null);
+  // Orden que se está repitiendo (para copiar sus logos a la nueva).
+  const [origenRepetir, setOrigenRepetir] = useState<string | null>(null);
 
   const puedeCrearOrden = !!user && hasPermission(user.rol, "/ordenes", "canCreate");
   const puedeRegistrar = !!user && hasPermission(user.rol, "/clientes/historial", "canCreate");
@@ -128,6 +133,7 @@ export default function HistorialCliente() {
   const situacion = resumen ? situacionCliente(resumen, 90) : null;
 
   const abrirRepetir = (o: Orden) => {
+    setOrigenRepetir(o.id);
     setRepetir(capturaDesdeOrden(o, productos));
   };
 
@@ -135,6 +141,7 @@ export default function HistorialCliente() {
     try {
       const { id: nueva, folio } = await crearOrden(orden);
       toast.success("Orden creada", { description: `${folio} - ${orden.cliente}` });
+      if (origenRepetir) await copiarLogosAlRepetir(origenRepetir, nueva, (t, e) => (e ? toast.error(t) : toast.info(t)));
       setRepetir(null);
       navigate(`/ordenes/${nueva}`);
       return true;
@@ -145,7 +152,7 @@ export default function HistorialCliente() {
   };
 
   const borrarContacto = async (c: ContactoCliente) => {
-    if (!window.confirm("¿Borrar este seguimiento?")) return;
+    if (!(await confirmar({ titulo: "¿Borrar este seguimiento?", mensaje: "Se quita de la bitácora del cliente.", confirmar: "Borrar", peligro: true }))) return;
     try {
       await eliminarContacto(c.id);
       await cargarSeguimiento();
@@ -212,6 +219,13 @@ export default function HistorialCliente() {
           <Button variant="outline" onClick={() => setRegistrar({})}>
             <NotebookPen className="w-4 h-4" />
             Registrar seguimiento
+          </Button>
+        )}
+        {/* Sus logos guardados por Diseño (medidas, hilos, ponchado) */}
+        {user && hasPermission(user.rol, "/disenos/logos", "canView") && (
+          <Button variant="outline" onClick={() => navigate(`/disenos/logos?cliente=${id}`)}>
+            <Library className="w-4 h-4" />
+            Logos
           </Button>
         )}
       </div>

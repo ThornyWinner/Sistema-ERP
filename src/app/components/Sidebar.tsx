@@ -47,6 +47,7 @@ import {
   History,
   Ruler,
   ShieldCheck,
+  Library,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
@@ -82,6 +83,8 @@ export default function Sidebar() {
     autorizaciones: accessibleRoutes.find(r => r.route === '/autorizaciones'),
     talleres: {
       diseno: accessibleRoutes.find(r => r.route === '/talleres/diseno'),
+      logos: accessibleRoutes.find(r => r.route === '/disenos/logos'),
+      estadisticasDiseno: accessibleRoutes.find(r => r.route === '/disenos/estadisticas'),
       sublimacion: accessibleRoutes.find(r => r.route === '/talleres/sublimacion'),
       corte: accessibleRoutes.find(r => r.route === '/talleres/corte'),
       costura: accessibleRoutes.find(r => r.route === '/talleres/costura'),
@@ -123,6 +126,7 @@ export default function Sidebar() {
     History,
     Ruler,
     ShieldCheck,
+    Library,
     Palette,
     Droplet,
     Scissors,
@@ -304,7 +308,7 @@ export default function Sidebar() {
 
         {/* Talleres: se muestra si el rol puede ver al menos un taller
             (los roles de taller solo verán el suyo) */}
-        {(menuStructure.talleres.diseno || menuStructure.talleres.sublimacion || 
+        {(menuStructure.talleres.diseno || menuStructure.talleres.logos || menuStructure.talleres.sublimacion || 
           menuStructure.talleres.corte || menuStructure.talleres.costura || 
           menuStructure.talleres.bordado) && (
           <div>
@@ -336,6 +340,26 @@ export default function Sidebar() {
                     <Palette className="w-4 h-4" />
                     <span>Diseño</span>
                   </Link>
+                )}
+                {/* Biblioteca de logos y estadísticas: complementos del área de Diseño */}
+                {[
+                  { ruta: menuStructure.talleres.logos, Icon: Library },
+                  { ruta: menuStructure.talleres.estadisticasDiseno, Icon: BarChart3 },
+                ].map(({ ruta, Icon }) =>
+                  ruta ? (
+                    <Link
+                      key={ruta.route}
+                      to={ruta.route}
+                      className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
+                        isActive(ruta.route)
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span>{ruta.label}</span>
+                    </Link>
+                  ) : null
                 )}
                 {menuStructure.talleres.sublimacion && (
                   <Link

@@ -17,6 +17,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
+import { confirmar } from "../Confirmar";
 
 interface FiniquitoPanelProps {
   empleado: Empleado;
@@ -89,7 +90,7 @@ export default function FiniquitoPanel({ empleado, vacaciones, finiquitos, onSav
   };
 
   const eliminar = async (f: Finiquito) => {
-    if (!confirm(`¿Eliminar el cálculo del ${formatFecha(f.fecha_terminacion)}?`)) return;
+    if (!(await confirmar({ titulo: `¿Eliminar el cálculo del ${formatFecha(f.fecha_terminacion)}?`, mensaje: "No se puede deshacer.", peligro: true }))) return;
     const { error } = await supabase.from("finiquitos").delete().eq("id", f.id);
     if (error) return toast.error("No se pudo eliminar", { description: error.message });
     toast.success("Cálculo eliminado");
@@ -97,7 +98,7 @@ export default function FiniquitoPanel({ empleado, vacaciones, finiquitos, onSav
   };
 
   const revertirBaja = async () => {
-    if (!confirm(`¿Revertir la baja de ${empleado.nombre}? Volverá a figurar como activo.`)) return;
+    if (!(await confirmar({ titulo: `¿Revertir la baja de ${empleado.nombre}?`, mensaje: "Volverá a figurar como activo.", confirmar: "Revertir baja" }))) return;
     const { error } = await supabase.from("empleados").update({ fecha_baja: null, causa_baja: null, activo: true }).eq("id", empleado.id);
     if (error) return toast.error("No se pudo revertir la baja", { description: error.message });
     toast.success("Baja revertida");

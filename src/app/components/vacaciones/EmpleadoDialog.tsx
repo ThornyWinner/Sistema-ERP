@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { confirmar } from "../Confirmar";
 
 interface EmpleadoDialogProps {
   /** Empleado a editar, "nuevo" para dar de alta, o null si el diálogo está cerrado. */
@@ -104,7 +105,14 @@ export default function EmpleadoDialog({ empleado, usuarios, usuariosOcupados, o
 
   const eliminar = async () => {
     if (!editando) return;
-    if (!confirm(`¿Eliminar a ${editando.nombre} y todo su historial de vacaciones? Si ya no labora, es preferible marcarlo como inactivo.`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Eliminar a ${editando.nombre}?`,
+        mensaje: "Se borra también todo su historial de vacaciones. Si ya no labora, es preferible marcarlo como inactivo.",
+        peligro: true,
+      }))
+    )
+      return;
     const { error } = await supabase.from("empleados").delete().eq("id", editando.id);
     if (error) {
       toast.error("No se pudo eliminar el empleado", { description: error.message });

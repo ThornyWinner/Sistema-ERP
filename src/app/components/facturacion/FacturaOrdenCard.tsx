@@ -21,6 +21,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import { Button } from "../ui/button";
 import SolicitarFacturaDialog from "./SolicitarFacturaDialog";
+import { confirmar } from "../Confirmar";
 
 const fechaHora = (iso?: string) =>
   iso ? new Date(iso).toLocaleString("es-MX", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -53,7 +54,16 @@ export default function FacturaOrdenCard({ orden, puedeSolicitar }: { orden: Ord
   if (!actual && !puedePedir) return null;
 
   const cancelar = async (s: SolicitudFactura) => {
-    if (!window.confirm("¿Cancelar la solicitud de factura?")) return;
+    if (
+      !(await confirmar({
+        titulo: "¿Cancelar la solicitud de factura?",
+        mensaje: "Administración ya no la verá como pendiente. Puedes pedirla otra vez.",
+        confirmar: "Cancelar solicitud",
+        cancelar: "Conservar",
+        peligro: true,
+      }))
+    )
+      return;
     try {
       await cancelarSolicitud(s.id);
       toast.success("Solicitud cancelada");

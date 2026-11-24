@@ -16,7 +16,7 @@ import { FECHA_LARGA } from "./notaOrden";
 import { NOMBRE_EMPRESA } from "./documentoVenta";
 
 export type EstadoPropuesta = "por_enviar" | "enviada" | "aprobada" | "rechazada" | "reemplazada";
-export type CanalRespuesta = "whatsapp" | "correo" | "telefono" | "presencial" | "otro";
+export type CanalRespuesta = "whatsapp" | "correo" | "telefono" | "presencial" | "enlace" | "otro";
 
 export const ESTADO_PROPUESTA: Record<EstadoPropuesta, { texto: string; clase: string }> = {
   por_enviar: { texto: "Por enviar al cliente", clase: "bg-secondary text-foreground" },
@@ -31,6 +31,8 @@ export const CANALES: { valor: CanalRespuesta; texto: string }[] = [
   { valor: "correo", texto: "Correo" },
   { valor: "telefono", texto: "Teléfono" },
   { valor: "presencial", texto: "En persona (hoja firmada)" },
+  // Lo registra el propio cliente desde /aprobar-diseno/:token (no se elige a mano).
+  { valor: "enlace", texto: "Enlace de aprobación" },
   { valor: "otro", texto: "Otro" },
 ];
 
@@ -47,6 +49,9 @@ export interface PropuestaDiseno {
   estado: EstadoPropuesta;
   subidaAt: string;
   enviadaAt: string | null;
+  /** Primer envío al cliente y cuántas veces se le ha mandado (sql/diseno_biblioteca_fichas.sql). */
+  primerEnvioAt: string | null;
+  vecesEnviada: number;
   respuestaFecha: string | null;
   respuestaQuien: string | null;
   respuestaCanal: CanalRespuesta | null;
@@ -65,6 +70,8 @@ const desdeFila = (r: any): PropuestaDiseno => ({
   estado: r.estado,
   subidaAt: r.subida_at,
   enviadaAt: r.enviada_at,
+  primerEnvioAt: r.primer_envio_at ?? r.enviada_at ?? null,
+  vecesEnviada: Number(r.veces_enviada ?? (r.enviada_at ? 1 : 0)),
   respuestaFecha: r.respuesta_fecha,
   respuestaQuien: r.respuesta_quien,
   respuestaCanal: r.respuesta_canal,
@@ -72,18 +79,21 @@ const desdeFila = (r: any): PropuestaDiseno => ({
 });
 
 /** Propuestas visibles (de una orden, o todas las que el usuario puede ver), versión más nueva primero. */
+const COLUMNAS_PROPUESTA =
+  "id,orden_id,orden_detalle_id,version,archivo_path,notas,estado,subida_at,enviada_at," +
+  "respuesta_fecha,respuesta_quien,respuesta_canal,respuesta_comentarios";
+
 export async function cargarPropuestas(ordenId?: string): Promise<PropuestaDiseno[]> {
-  let q = supabase
-    .from("propuestas_diseno")
-    .select(
-      "id,orden_id,orden_detalle_id,version,archivo_path,notas,estado,subida_at,enviada_at," +
-        "respuesta_fecha,respuesta_quien,respuesta_canal,respuesta_comentarios"
-    )
-    .order("version", { ascending: false });
-  if (ordenId) q = q.eq("orden_id", ordenId);
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []).map(desdeFila);
+  const consulta = (columnas: string) => {
+    let q = supabase.from("propuestas_diseno").select(columnas).order("version", { ascending: false });
+    if (ordenId) q = q.eq("orden_id", ordenId);
+    return q;
+  };
+  let r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada");
+  // Sin sql/diseno_biblioteca_fichas.sql aún no existen primer_envio_at / veces_enviada.
+  if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA);
+  if (r.error) throw r.error;
+  return ((r.data as any[]) ?? []).map(desdeFila);
 }
 
 /** Propuestas agrupadas por producto (orden_detalle), más nueva primero; recargables. */

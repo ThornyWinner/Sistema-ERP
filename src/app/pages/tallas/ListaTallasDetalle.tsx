@@ -47,6 +47,7 @@ import {
   type ListaTallas,
   type RespuestaTallas,
 } from "../../lib/listasTallas";
+import { confirmar } from "../../components/Confirmar";
 
 export default function ListaTallasDetalle() {
   const { id = "" } = useParams();
@@ -122,7 +123,15 @@ export default function ListaTallasDetalle() {
   };
 
   const borrarLista = async () => {
-    if (!window.confirm(`¿Borrar la lista "${lista.titulo}" con sus ${respuestas.length} respuestas?`)) return;
+    if (
+      !(await confirmar({
+        titulo: `¿Borrar la lista "${lista.titulo}"?`,
+        mensaje: `Se borran también sus ${respuestas.length} respuestas y el enlace deja de funcionar. No se puede deshacer.`,
+        confirmar: "Borrar lista",
+        peligro: true,
+      }))
+    )
+      return;
     try {
       await eliminarLista(lista.id);
       toast.success("Lista borrada");
@@ -133,7 +142,7 @@ export default function ListaTallasDetalle() {
   };
 
   const borrarRespuesta = async (r: RespuestaTallas) => {
-    if (!window.confirm(`¿Quitar a ${r.nombre} de la lista?`)) return;
+    if (!(await confirmar({ titulo: `¿Quitar a ${r.nombre} de la lista?`, mensaje: "Se borran las tallas que capturó.", confirmar: "Quitar", peligro: true }))) return;
     try {
       await eliminarRespuesta(r.id);
       await cargar();
