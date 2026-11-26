@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import { Camera, Scissors } from "lucide-react";
-import type { Orden } from "../../data/mockData";
+import type { Orden } from "../../data/modelo";
 import { useAuth } from "../../context/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import { Button } from "../ui/button";

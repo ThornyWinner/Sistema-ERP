@@ -9,7 +9,7 @@
  * Los datos de la empresa van fijos (logo y nombre): el vendedor no tiene acceso a
  * la configuración fiscal (`empresa_fiscal` solo la leen los administradores).
  */
-import type { Orden } from "../data/mockData";
+import type { Orden } from "../data/modelo";
 import { formatFecha, hoyISO } from "./fechas";
 import { METODO_PAGO_LABEL, formatMonto, redondearCentavos, saldoPendiente, totalPagado } from "./pagos";
 import { escaparHtml, imprimirHtml } from "./impresion";

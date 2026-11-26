@@ -13,7 +13,7 @@ import { Info } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useErpData } from "../context/ErpDataContext";
 import { roleLabels } from "../utils/permissions";
-import type { Taller } from "../data/mockData";
+import type { Taller } from "../data/modelo";
 import type { UserRole } from "../types/auth";
 import UserGuide from "../components/UserGuide";
 import { Button } from "../components/ui/button";
@@ -67,7 +67,7 @@ export default function Dashboard() {
         <div>
           <h1>{titulo}</h1>
           <p className="text-muted-foreground mt-1">
-            Bienvenido, {user.nombre} - {roleLabels[user.rol]}
+            Bienvenid@, {user.nombre} - {roleLabels[user.rol]}
           </p>
         </div>
         <Button

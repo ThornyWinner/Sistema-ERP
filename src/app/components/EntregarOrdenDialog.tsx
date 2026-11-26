@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { PackageCheck } from "lucide-react";
-import type { Orden } from "../data/mockData";
+import type { Orden } from "../data/modelo";
 import { formatMonto, saldoPendiente } from "../lib/pagos";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";

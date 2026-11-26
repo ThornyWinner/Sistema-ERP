@@ -21,7 +21,7 @@ import { useErpData } from "../context/ErpDataContext";
 import { useAuth } from "../context/AuthContext";
 import { hasPermission } from "../utils/permissions";
 import { supabase } from "../lib/supabase";
-import type { Material } from "../data/mockData";
+import type { Material } from "../data/modelo";
 
 // Unidad sugerida para cada tipo de material (se puede cambiar manualmente).
 const UNIDAD_POR_TIPO: Record<Material["tipo"], Material["unidad"]> = {

@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Banknote } from "lucide-react";
-import type { MetodoPago, Orden } from "../data/mockData";
+import type { MetodoPago, Orden } from "../data/modelo";
 import { useErpData } from "../context/ErpDataContext";
 import { hoyISO } from "../lib/fechas";
 import {

@@ -29,7 +29,7 @@ import ListaTallasDialog from "../../components/tallas/ListaTallasDialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { useAuth } from "../../context/AuthContext";
 import { useErpData } from "../../context/ErpDataContext";
-import type { Orden } from "../../data/mockData";
+import type { Orden } from "../../data/modelo";
 import { hasPermission } from "../../utils/permissions";
 import { copiarTexto } from "../../lib/contacto";
 import { formatFecha, hoyISO } from "../../lib/fechas";

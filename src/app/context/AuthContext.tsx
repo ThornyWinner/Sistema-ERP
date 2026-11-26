@@ -199,8 +199,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * Si el usuario editado es el que tiene la sesión, también se actualiza `user`.
    * Nota: esto modifica el perfil, no el email/contraseña de Supabase Auth.
    */
+  /**
+   * Actualiza el perfil de un usuario. Si cambia el correo, se cambia con la RPC
+   * `cambiar_email_usuario` (sql/cambiar_email_usuario.sql), que actualiza también la
+   * cuenta de acceso de Supabase Auth; así el usuario inicia sesión con el correo nuevo.
+   */
   const updateUser = async (id: string, updates: Partial<User>) => {
-    const row: Record<string, unknown> = { nombre: updates.nombre, username: updates.username, email: updates.email, estado: updates.estado };
+    const actual = users.find((u) => u.id === id);
+    const emailNuevo = updates.email?.trim().toLowerCase();
+    if (emailNuevo && emailNuevo !== actual?.email?.trim().toLowerCase()) {
+      const { error: emailError } = await supabase.rpc('cambiar_email_usuario', { p_usuario: id, p_email: emailNuevo });
+      if (emailError) {
+        if (emailError.code === 'PGRST202') throw new Error('Falta instalar la función cambiar_email_usuario en Supabase (sql/cambiar_email_usuario.sql).');
+        throw new Error(emailError.code === '23505' ? `El email ${emailNuevo} ya está registrado` : emailError.message);
+      }
+    }
+    // El correo ya lo guardó la RPC (no se manda aquí para no dejar perfil y acceso distintos).
+    const row: Record<string, unknown> = { nombre: updates.nombre, username: updates.username, estado: updates.estado };
     if (updates.rol) row.rol_id = await getRoleId(updates.rol);
     const { data, error } = await supabase.from('usuarios').update(row).eq('id', id).select(USER_FIELDS).single();
     if (error) throw new Error(error.code === '23505' ? 'El usuario o el email ya existen' : error.message);

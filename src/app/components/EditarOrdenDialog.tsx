@@ -22,7 +22,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Lock, Pencil, Plus, Trash2 } from "lucide-react";
-import { describirVariante, type Orden, type ProductoOrden, type Taller } from "../data/mockData";
+import { describirVariante, type Orden, type ProductoOrden, type Taller } from "../data/modelo";
 import { useErpData, type CambiosOrden, type PartidaEditada } from "../context/ErpDataContext";
 import { formatMonto, redondearCentavos, totalPagado } from "../lib/pagos";
 import { calcularImportes } from "../lib/impuestos";

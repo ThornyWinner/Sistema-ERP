@@ -8,7 +8,7 @@
 
     import { createRoot } from "react-dom/client";
     import App from "./app/App.tsx";
-    // Hoja de estilos principal: a su vez importa fonts.css, tailwind.css y theme.css.
+    // Hoja de estilos principal: a su vez importa tailwind.css, theme.css y esqueleto.css.
     import "./styles/index.css";
 
     // createRoot (API de React 18) crea la raíz y renderiza la aplicación.

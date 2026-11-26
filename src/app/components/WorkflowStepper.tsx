@@ -8,7 +8,7 @@
  *  - verde:      completado     (muestra una palomita ✓)
  * La línea que sale de un taller completado también se pinta de verde.
  */
-import { Taller, TallerEstado } from "../data/mockData";
+import { Taller, TallerEstado } from "../data/modelo";
 import { Check, Clock, Circle, Palette, Scissors, Shirt, Sparkles, Layers } from "lucide-react";
 
 interface WorkflowStepperProps {

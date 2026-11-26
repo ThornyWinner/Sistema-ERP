@@ -10,7 +10,7 @@
  * Es la misma regla con la que la BD actualiza el estado de la orden
  * (sql/avance_produccion.sql), así que pantalla y estado coinciden.
  */
-import type { Orden, ProductoOrden, Taller, TallerEstado } from "../data/mockData";
+import type { Orden, ProductoOrden, Taller, TallerEstado } from "../data/modelo";
 import { diasRestantes } from "./fechas";
 
 export const FLUJO_TALLERES: Taller[] = ["diseno", "sublimacion", "corte", "costura", "bordado"];

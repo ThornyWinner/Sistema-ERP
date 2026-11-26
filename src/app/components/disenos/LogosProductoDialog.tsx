@@ -13,7 +13,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { BookmarkPlus, CircleDollarSign, Download, Link2, Palette, Pencil, Plus, Unlink, Upload } from "lucide-react";
 import KitMarcaDialog, { type DestinoKit } from "./KitMarcaDialog";
-import type { Orden, ProductoOrden } from "../../data/mockData";
+import type { Orden, ProductoOrden } from "../../data/modelo";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import LogoMiniatura from "./LogoMiniatura";

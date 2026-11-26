@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { FileDown, Save } from "lucide-react";
-import type { Orden, ProductoOrden } from "../../data/mockData";
+import type { Orden, ProductoOrden } from "../../data/modelo";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";

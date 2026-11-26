@@ -11,7 +11,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { useErpData } from "../../context/ErpDataContext";
 import { supabase } from "../../lib/supabase";
-import { TIPOS_PRENDA } from "../../data/mockData";
+import { TIPOS_PRENDA } from "../../data/modelo";
 import {
   PRESETS_TALLAS,
   nuevaClave,

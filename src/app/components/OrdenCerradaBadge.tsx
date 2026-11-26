@@ -6,7 +6,7 @@
  * Ejemplo: <OrdenCerradaBadge orden={orden} size="sm" />
  */
 import { CircleCheckBig } from "lucide-react";
-import type { Orden } from "../data/mockData";
+import type { Orden } from "../data/modelo";
 
 interface OrdenCerradaBadgeProps {
   orden: Pick<Orden, "estado" | "estadoPago">;

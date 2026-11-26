@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ReceiptText, X } from "lucide-react";
-import type { Orden } from "../../data/mockData";
+import type { Orden } from "../../data/modelo";
 import { describirSat, FORMAS_PAGO, USOS_CFDI } from "../../lib/sat";
 import {
   ESTADO_SOLICITUD,

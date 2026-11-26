@@ -53,7 +53,7 @@ import {
 import { formatFecha } from "../../lib/fechas";
 import { formatMonto } from "../../lib/pagos";
 import { hasPermission } from "../../utils/permissions";
-import type { Orden } from "../../data/mockData";
+import type { Orden } from "../../data/modelo";
 import { confirmar } from "../../components/Confirmar";
 import { copiarLogosAlRepetir } from "../../lib/logosCliente";
 

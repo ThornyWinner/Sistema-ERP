@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ReceiptText } from "lucide-react";
-import type { Orden } from "../../data/mockData";
+import type { Orden } from "../../data/modelo";
 import { CP_REGEX, FORMAS_PAGO, METODOS_PAGO, REGIMENES_FISCALES, RFC_REGEX, USOS_CFDI, etiquetaSat } from "../../lib/sat";
 import { datosFiscalesCliente, pagoSugerido, solicitarFactura, type DatosSolicitud } from "../../lib/solicitudesFactura";
 import { formatMonto } from "../../lib/pagos";

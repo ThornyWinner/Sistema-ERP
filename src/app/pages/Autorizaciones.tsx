@@ -20,7 +20,7 @@ import NuevaOrdenMultiProducto from "../components/NuevaOrdenMultiProducto";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { useAuth } from "../context/AuthContext";
 import { useErpData } from "../context/ErpDataContext";
-import type { Orden } from "../data/mockData";
+import type { Orden } from "../data/modelo";
 import {
   ESTADO_AUTORIZACION,
   cancelarAutorizacion,

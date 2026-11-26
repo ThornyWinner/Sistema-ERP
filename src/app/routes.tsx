@@ -11,8 +11,10 @@
  *  - "/":      ruta protegida (requiere sesión). Renderiza RootLayout (sidebar +
  *              header) y, dentro de su <Outlet />, la página hija que coincida.
  *
- * Nota: ProtectedRoute solo verifica que exista sesión; los permisos por rol
- * se aplican en el menú y dentro de las páginas (ver utils/permissions.ts).
+ * Nota: ProtectedRoute verifica la sesión y que el rol pueda abrir la URL
+ * (puedeAbrirRuta en utils/permissions.ts); si no, lo manda a su página de inicio.
+ * Al agregar una ruta nueva, regístrala también en getRoutePermissions (o en
+ * RUTAS_ESPECIALES) o quedará bloqueada para todos los roles.
  */
 import type { ComponentType } from "react";
 import { createBrowserRouter } from "react-router";
@@ -47,6 +49,21 @@ export const router = createBrowserRouter([
         Component: () => (
           <ProtectedRoute>
             <Checar />
+          </ProtectedRoute>
+        ),
+      };
+    },
+  },
+  // Tableta del taller (reporte diario por persona con PIN): con la sesión de la cuenta
+  // del taller, a pantalla completa y sin menú lateral.
+  {
+    path: "/tableta",
+    lazy: async () => {
+      const { default: Tableta } = await import("./pages/Tableta");
+      return {
+        Component: () => (
+          <ProtectedRoute>
+            <Tableta />
           </ProtectedRoute>
         ),
       };
@@ -101,6 +118,8 @@ export const router = createBrowserRouter([
       { path: "talleres/corte", lazy: pagina(() => import("./pages/talleres/TallerCorte")) },
       { path: "talleres/costura", lazy: pagina(() => import("./pages/talleres/TallerCostura")) },
       { path: "talleres/bordado", lazy: pagina(() => import("./pages/talleres/TallerBordado")) },
+      // Lo que cada persona reporta en la tableta de su taller; personal, PIN y máquinas.
+      { path: "produccion/personal", lazy: pagina(() => import("./pages/ProduccionPersonal")) },
       // Diseño: biblioteca de logos por cliente y estadísticas de rondas de aprobación.
       { path: "disenos/logos", lazy: pagina(() => import("./pages/disenos/BibliotecaLogos")) },
       { path: "disenos/estadisticas", lazy: pagina(() => import("./pages/disenos/EstadisticasDiseno")) },

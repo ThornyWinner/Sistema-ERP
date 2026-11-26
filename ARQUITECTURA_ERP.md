@@ -78,7 +78,7 @@ El módulo laboral consulta sus tablas directamente desde sus componentes (`comp
 
 ### Tipos del modelo de UI
 
-`src/app/data/mockData.ts` ya no contiene datos: solo las interfaces (`Orden`, `Producto`, `Material`, `Proveedor`…) que usa la interfaz. El nombre se conserva por historia.
+`src/app/data/modelo.ts` contiene las interfaces (`Orden`, `Producto`, `Material`, `Proveedor`…) que usa la interfaz (antes se llamaba `mockData.ts`; ya no hay datos de prueba).
 
 ### Capa de persistencia
 
@@ -343,7 +343,7 @@ Este orden es orientativo; cualquier dependencia existente en la base de datos t
 | Dominio | Estado | Qué hay | Qué falta |
 |---|---|---|---|
 | Autenticación | INTEGRADO | Supabase Auth, perfil en `usuarios`, sesión persistente | — |
-| Roles y permisos | INTEGRADO | Menú por rol + RLS por rol | Validar el rol en las rutas |
+| Roles y permisos | INTEGRADO | Menú por rol, validación del rol en cada ruta (`puedeAbrirRuta`) y RLS por rol | — |
 | Usuarios | INTEGRADO | Alta, edición, desactivación y eliminación (perfil + cuenta de Auth con la RPC `eliminar_usuario`) | Cambiar la contraseña o el correo de Auth desde la app |
 | Clientes | PARCIAL | Se crean/actualizan al capturar una orden | Pantalla propia de clientes; datos fiscales |
 | Proveedores | PARCIAL | Directorio, alta, contacto, reabastecimiento e historial | Edición; "Órdenes de Compra" es un valor fijo |

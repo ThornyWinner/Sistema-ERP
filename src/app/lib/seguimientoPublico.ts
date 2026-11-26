@@ -9,7 +9,7 @@
  *    reglas que el resto del sistema (lib/avanceProduccion.ts).
  */
 import { supabase } from "./supabase";
-import type { Orden, ProductoOrden, Taller, TallerEstado } from "../data/mockData";
+import type { Orden, ProductoOrden, Taller, TallerEstado } from "../data/modelo";
 
 /** URL pública de seguimiento de la orden. */
 export const enlaceSeguimiento = (token: string) => `${window.location.origin}/pedido/${token}`;

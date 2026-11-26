@@ -10,7 +10,7 @@ import { FileText } from "lucide-react";
 import FichaTecnicaDialog from "./FichaTecnicaDialog";
 import { usePropuestasDiseno } from "../../lib/disenos";
 import { useLogosOrden } from "../../lib/logosCliente";
-import type { Orden, ProductoOrden } from "../../data/mockData";
+import type { Orden, ProductoOrden } from "../../data/modelo";
 
 export function useFichaTaller() {
   const { porDetalle } = usePropuestasDiseno();

@@ -384,9 +384,6 @@ const BUSCADORES: Buscador[] = [
   },
 ];
 
-/** Rutas de los módulos que se buscan en la base (para saber si hay algo que consultar). */
-export const RUTAS_REMOTAS = BUSCADORES.map((b) => b.ruta);
-
 /**
  * Busca en todos los módulos a los que el rol tiene acceso. Si un módulo falla (p. ej.
  * una tabla que aún no existe), se omite sin tumbar a los demás.

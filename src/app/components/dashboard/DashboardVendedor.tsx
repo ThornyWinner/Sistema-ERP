@@ -13,7 +13,7 @@ import StatusBadge from "../StatusBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import { useErpData } from "../../context/ErpDataContext";
 import { useAuth } from "../../context/AuthContext";
-import type { Orden } from "../../data/mockData";
+import type { Orden } from "../../data/modelo";
 import {
   claseDiasRestantes,
   diasRestantes,

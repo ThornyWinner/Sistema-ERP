@@ -15,7 +15,7 @@ Reglas para quien genere o modifique código en este repositorio (personas o IA)
 * Todo en español: nombres de variables, funciones, componentes, comentarios y textos de la interfaz (`crearOrden`, `actualizarProgresoTaller`, `DashboardTaller`).
 * Cada archivo empieza con un comentario `/** Archivo.tsx — qué es. ... */` que explica su propósito, sus secciones y sus reglas. Mantenlo al día cuando cambies el archivo.
 * Componentes de la app en `src/app/components/` (agrupados por dominio: `dashboard/`, `notificaciones/`, `proveedores/`, `vacaciones/`); pantallas en `src/app/pages/`; acceso a datos y reglas en `src/app/lib/`. No edites `components/ui/` salvo para corregir un componente base de shadcn.
-* Los datos del ERP se leen con `useErpData()` (`ErpDataContext`) y la sesión con `useAuth()`. Los tipos de la UI están en `src/app/data/mockData.ts` (solo tipos, el nombre es histórico).
+* Los datos del ERP se leen con `useErpData()` (`ErpDataContext`) y la sesión con `useAuth()`. Los tipos de la UI están en `src/app/data/modelo.ts` (solo tipos).
 * Fechas de columnas `date`: usa las utilidades de `src/app/lib/fechas.ts`; `new Date("AAAA-MM-DD")` muestra el día anterior en México.
 * Resultados de operaciones y errores: `toast.success` / `toast.error` (sonner), con mensajes claros en español.
 

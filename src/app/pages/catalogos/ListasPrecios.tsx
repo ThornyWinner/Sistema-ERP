@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { Calculator, Layers, Pencil, Plus, Search, Tag, Trash2, Users, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useErpData } from "../../context/ErpDataContext";
-import type { Producto } from "../../data/mockData";
+import type { Producto } from "../../data/modelo";
 import { supabase } from "../../lib/supabase";
 import { formatMonto } from "../../lib/pagos";
 import { formatFecha, hoyISO } from "../../lib/fechas";

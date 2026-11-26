@@ -24,7 +24,7 @@ import { useErpData } from "../context/ErpDataContext";
 import { useAuth } from "../context/AuthContext";
 import { hasPermission } from "../utils/permissions";
 import ImagenProductoInput from "../components/ImagenProductoInput";
-import { CORTES, MANGAS, TIPOS_PRENDA } from "../data/mockData";
+import { CORTES, MANGAS, TIPOS_PRENDA } from "../data/modelo";
 import {
   cargarCategorias,
   cargarFiscalProducto,

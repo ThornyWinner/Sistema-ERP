@@ -116,6 +116,17 @@ En la base de datos, un rol de taller:
 
 Cuando marca un trabajo como terminado, los usuarios del **siguiente taller** del flujo reciben un aviso automático "listo para <taller>".
 
+#### Tableta del taller (reporte diario por persona)
+
+Sublimación, Corte, Costura y Bordado tienen además **`/tableta`** (`sql/reporte_produccion.sql`): una tableta fija en el taller con la sesión abierta con la cuenta del rol. Cada persona (registro de `empleados` con `taller_id`, **sin usuario del ERP**) toca su nombre, escribe su PIN de 4 números y reporta cuántas piezas terminó de cada trabajo. La BD suma lo reportado en `produccion_taller.piezas_hechas` y mueve el paso a "en proceso" / "completado".
+
+- Modo **sencillo** (letra grande, solo cantidades) o **detallado** (máquina, logos digitalizados y notas; Bordado por omisión), por taller.
+- PIN con hash bcrypt en `empleado_pin` (sin acceso por la API); 5 intentos fallidos bloquean 5 minutos.
+- No deja reportar más piezas de las que faltan ni bordar una serie sin muestra aprobada.
+- **Producción por persona** (`/produccion/personal`): el admin primario asigna taller y PIN, administra máquinas, cambia el modo y corrige reportes; el secundario solo consulta. El primario también abre la tableta de cualquier taller y puede capturar a nombre de alguien sin PIN (queda marcado como "captura").
+- Al iniciar sesión, las cuentas de Sublimación, Corte, Costura y Bordado entran directo a `/tableta`.
+- Los tableros `/talleres/sublimacion`, `/corte`, `/costura` y `/bordado` quedan **de supervisión**: cada tarjeta muestra "piezas hechas / total" y quién las hizo (el reparto por persona solo lo ve el admin primario, que es quien lee `empleados`). Solo el **admin primario** tiene Iniciar / Completar, para corregir; si completa con piezas faltantes, el sistema pide confirmación. Los roles de taller los ven en solo lectura (ficha técnica, ponchado, muestra física de Bordado). Diseño sigue trabajando en su tablero como antes.
+
 ---
 
 ## Tabla de Permisos por Módulo (interfaz)
@@ -218,7 +229,8 @@ Reglas generales:
 
 ### 🎯 Control de Acceso en la Interfaz
 - Sidebar dinámico: solo muestra los módulos con `canView` para el rol
-- `ProtectedRoute` exige sesión iniciada; sin sesión redirige a `/login`
+- `ProtectedRoute` exige sesión iniciada (sin sesión redirige a `/login`) y que el rol pueda abrir la URL (`puedeAbrirRuta`); si no, lo regresa a su página de inicio (`/tableta` para Sublimación, Corte, Costura y Bordado; `/` para los demás) con el aviso «No tienes acceso a esa sección». La verificación se repite en cada cambio de página, así que escribir otra URL en la barra de direcciones no salta la restricción
+- Al iniciar sesión se vuelve a la página de origen solo si el rol puede abrirla; la tableta solo es página de entrada para las cuentas de taller
 - `PermissionButton` y `hasPermission` deshabilitan las altas en materiales, productos y proveedores
 - El buscador global solo busca en los módulos visibles para el rol
 
@@ -289,7 +301,7 @@ src/app/
 │   └── permissions.ts          # roleLabels, getRoutePermissions, hasPermission, getAccessibleRoutes
 ├── routes.tsx                  # Definición de rutas
 ├── components/
-│   ├── ProtectedRoute.tsx      # Exige sesión iniciada
+│   ├── ProtectedRoute.tsx      # Exige sesión y permiso del rol sobre la URL
 │   ├── PermissionButton.tsx    # Botón habilitado/deshabilitado según permiso
 │   ├── Sidebar.tsx             # Menú filtrado por rol
 │   ├── Header.tsx              # Badge de rol, buscador y notificaciones
@@ -332,7 +344,7 @@ La ruta debe coincidir exactamente con una de las definidas en `getRoutePermissi
 
 ## Limitaciones Conocidas
 
-- **Rutas sin validación de rol:** `ProtectedRoute` solo comprueba la sesión. Un usuario puede abrir una ruta que no está en su menú escribiendo la URL (p. ej. un cortador en `/reportes`); la pantalla carga, pero RLS solo le entrega los datos de su rol, así que la verá vacía o incompleta.
+- **Rutas nuevas:** toda ruta del router debe estar registrada en `getRoutePermissions` (o, si no coincide por prefijo con un módulo, en `RUTAS_ESPECIALES` de `permissions.ts`); de lo contrario `puedeAbrirRuta` la niega a todos los roles. La guarda de rutas es solo de interfaz: la protección real de los datos sigue siendo RLS.
 - **Botones no restringidos en todas las pantallas:** fuera de las altas de materiales, productos y proveedores, del Taller de Diseño y de Gestión de Usuarios, la interfaz no deshabilita las acciones por rol (p. ej. "Iniciar"/"Completar" en el Kanban para el admin secundario). RLS impide el cambio: en el Kanban el UPDATE no afecta ninguna fila, así que la tarjeta no se mueve y no aparece ningún mensaje de error.
 
 ---
@@ -348,4 +360,4 @@ La ruta debe coincidir exactamente con una de las definidas en `getRoutePermissi
 
 ---
 
-**Última actualización:** 5 de noviembre de 2026
+**Última actualización:** 26 de noviembre de 2026

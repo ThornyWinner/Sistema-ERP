@@ -39,7 +39,21 @@ const clientesPermission: Permission = { canView: true, canCreate: true, canEdit
  * Devuelve la lista completa de módulos del sistema con los permisos que tiene el rol
  * indicado en cada uno. El orden de la lista es el orden en que aparecen en el menú.
  */
+// Los permisos de un rol no cambian durante la sesión: se calculan una vez por rol y se
+// reutilizan (el menú, el buscador, los botones y la guarda de rutas los consultan en
+// cada render). Quien los recibe solo debe leerlos, nunca modificarlos.
+const cachePermisos = new Map<UserRole, RoutePermission[]>();
+
 const getRoutePermissions = (role: UserRole): RoutePermission[] => {
+  let permisos = cachePermisos.get(role);
+  if (!permisos) {
+    permisos = calcularPermisos(role);
+    cachePermisos.set(role, permisos);
+  }
+  return permisos;
+};
+
+const calcularPermisos = (role: UserRole): RoutePermission[] => {
   // Catálogo de módulos; todos empiezan sin permisos y luego se habilitan según el rol.
   // `icon` es el nombre de un icono de lucide-react (lo traduce el Sidebar).
   const routes: RoutePermission[] = [
@@ -153,6 +167,20 @@ const getRoutePermissions = (role: UserRole): RoutePermission[] => {
       route: '/talleres/bordado',
       label: 'Bordado',
       icon: 'Sparkles',
+      permission: noPermission,
+    },
+    {
+      // Reporte diario por persona (tableta del taller): admins. El secundario solo consulta.
+      route: '/produccion/personal',
+      label: 'Producción por persona',
+      icon: 'Users',
+      permission: noPermission,
+    },
+    {
+      // Tableta del taller: la abre la cuenta de cada taller (y el primario, para cualquiera).
+      route: '/tableta',
+      label: 'Tableta del taller',
+      icon: 'Tablet',
       permission: noPermission,
     },
     {
@@ -284,7 +312,7 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
     //    exclusivos del primario.
     case 'admin_secundario':
       return routes.map(r => {
-        if (r.route === '/vacaciones' || r.route === '/asistencia' || r.route === '/activo-fijo') return r;
+        if (r.route === '/vacaciones' || r.route === '/asistencia' || r.route === '/activo-fijo' || r.route === '/tableta') return r;
         if (r.route === '/ordenes' || r.route === '/cotizaciones') return { ...r, permission: ordenesPropiasPermission };
         if (r.route === '/catalogos/clientes' || r.route === '/clientes/historial') return { ...r, permission: clientesPermission };
         if (r.route === '/devoluciones') return { ...r, permission: ordenesPropiasPermission };
@@ -315,7 +343,8 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
         return r;
       });
     
-    // Roles de taller: solo el Dashboard y el tablero de su propio taller.
+    // Roles de taller: el Dashboard, la tableta (los que reportan ahí) y el tablero de su
+    // propio taller (Diseño lo usa para trabajar; los demás, solo de consulta).
     case 'disenador':
       return routes.map(r => {
         if (r.route === '/' || r.route === '/talleres/diseno' || r.route === '/disenos/logos') {
@@ -327,33 +356,41 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
     
     case 'sublimador':
       return routes.map(r => {
-        if (r.route === '/' || r.route === '/talleres/sublimacion') {
+        if (r.route === '/' || r.route === '/tableta') {
           return { ...r, permission: fullPermission };
         }
+        // Su tablero queda de consulta (fichas y detalles): el avance se reporta en la tableta.
+        if (r.route === '/talleres/sublimacion') return { ...r, permission: readOnlyPermission };
         return r;
       });
     
     case 'cortador':
       return routes.map(r => {
-        if (r.route === '/' || r.route === '/talleres/corte') {
+        if (r.route === '/' || r.route === '/tableta') {
           return { ...r, permission: fullPermission };
         }
+        // Su tablero queda de consulta (fichas y detalles): el avance se reporta en la tableta.
+        if (r.route === '/talleres/corte') return { ...r, permission: readOnlyPermission };
         return r;
       });
     
     case 'costurera':
       return routes.map(r => {
-        if (r.route === '/' || r.route === '/talleres/costura') {
+        if (r.route === '/' || r.route === '/tableta') {
           return { ...r, permission: fullPermission };
         }
+        // Su tablero queda de consulta (fichas y detalles): el avance se reporta en la tableta.
+        if (r.route === '/talleres/costura') return { ...r, permission: readOnlyPermission };
         return r;
       });
     
     case 'bordador':
       return routes.map(r => {
-        if (r.route === '/' || r.route === '/talleres/bordado') {
+        if (r.route === '/' || r.route === '/tableta') {
           return { ...r, permission: fullPermission };
         }
+        // Su tablero queda de consulta (fichas y detalles): el avance se reporta en la tableta.
+        if (r.route === '/talleres/bordado') return { ...r, permission: readOnlyPermission };
         return r;
       });
     
@@ -381,4 +418,40 @@ export const hasPermission = (role: UserRole, route: string, action: keyof Permi
 export const getAccessibleRoutes = (role: UserRole): RoutePermission[] => {
   const permissions = getRoutePermissions(role);
   return permissions.filter(p => p.permission.canView);
+};
+
+/** Roles de taller que reportan en la tableta: su página de inicio es /tableta. */
+export const ROLES_TABLETA: UserRole[] = ['sublimador', 'cortador', 'costurera', 'bordador'];
+
+/** Página a la que entra cada rol al iniciar sesión (o al intentar abrir algo que no le toca). */
+export const rutaInicio = (role: UserRole): string =>
+  ROLES_TABLETA.includes(role) ? '/tableta' : '/';
+
+/**
+ * Rutas del router que no coinciden por prefijo con un módulo del menú: indican a qué
+ * módulo pertenecen y qué acción exigen (los formularios de alta piden `canCreate`).
+ */
+const RUTAS_ESPECIALES: { patron: RegExp; modulo: string; accion: keyof Permission }[] = [
+  { patron: /^\/materiales\/nuevo$/, modulo: '/inventario/materiales', accion: 'canCreate' },
+  { patron: /^\/productos\/nuevo$/, modulo: '/inventario/productos', accion: 'canCreate' },
+  { patron: /^\/productos\/editar\/[^/]+$/, modulo: '/inventario/productos', accion: 'canEdit' },
+  { patron: /^\/proveedores\/nuevo$/, modulo: '/proveedores', accion: 'canCreate' },
+  { patron: /^\/facturacion\/facturas\/nueva$/, modulo: '/facturacion/facturas', accion: 'canCreate' },
+];
+
+/**
+ * Indica si un rol puede abrir una URL (pathname) del sistema. La URL se asocia al módulo
+ * cuyo `route` sea el prefijo más largo (p. ej. /ordenes/123 → /ordenes) y se exige
+ * `canView`, o la acción de RUTAS_ESPECIALES. Cualquier ruta que no pertenezca a un
+ * módulo conocido se niega (denegar por defecto).
+ */
+export const puedeAbrirRuta = (role: UserRole, pathname: string): boolean => {
+  const ruta = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const especial = RUTAS_ESPECIALES.find(e => e.patron.test(ruta));
+  if (especial) return hasPermission(role, especial.modulo, especial.accion);
+
+  const modulo = getRoutePermissions(role)
+    .filter(p => (p.route === '/' ? ruta === '/' : ruta === p.route || ruta.startsWith(p.route + '/')))
+    .sort((a, b) => b.route.length - a.route.length)[0];
+  return !!modulo && modulo.permission.canView;
 };

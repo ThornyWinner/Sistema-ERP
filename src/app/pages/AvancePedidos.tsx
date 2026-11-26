@@ -34,7 +34,7 @@ import {
 } from "../lib/avanceProduccion";
 import { claseDiasRestantes, formatFecha, textoDiasRestantes } from "../lib/fechas";
 import { imprimirNotaOrden, plantillasMensaje } from "../lib/notaOrden";
-import type { Orden } from "../data/mockData";
+import type { Orden } from "../data/modelo";
 import { enlaceSeguimiento, obtenerTokenSeguimiento } from "../lib/seguimientoPublico";
 
 export default function AvancePedidos() {

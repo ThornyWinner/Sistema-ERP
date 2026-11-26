@@ -17,7 +17,7 @@
  *  - Si cambió el precio, se aplica a las variantes con el precio anterior o sin precio.
  */
 import { supabase } from "./supabase";
-import type { Producto, VarianteProducto } from "../data/mockData";
+import type { Producto, VarianteProducto } from "../data/modelo";
 
 export const BUCKET_PRODUCTOS = "productos";
 export const TIPOS_IMAGEN = ["image/png", "image/jpeg", "image/webp"];

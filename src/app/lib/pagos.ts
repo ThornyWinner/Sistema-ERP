@@ -5,7 +5,7 @@
  * no del campo `anticipo`, que solo guarda el adelanto inicial. Así una orden
  * pagada a plazos refleja cada abono hasta su liquidación.
  */
-import type { MetodoPago, Orden } from "../data/mockData";
+import type { MetodoPago, Orden } from "../data/modelo";
 
 /** Redondea a centavos para evitar residuos de punto flotante (0.1 + 0.2). */
 export const redondearCentavos = (n: number) => Math.round(n * 100) / 100;

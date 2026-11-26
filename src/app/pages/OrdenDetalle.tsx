@@ -35,7 +35,7 @@ import { avanceOrden, claseEtapa, textoEtapa } from "../lib/avanceProduccion";
 import { capturaDesdeOrden } from "../lib/clientesCrm";
 import { copiarLogosAlRepetir } from "../lib/logosCliente";
 import { hasPermission } from "../utils/permissions";
-import type { Orden } from "../data/mockData";
+import type { Orden } from "../data/modelo";
 import { imprimirNotaOrden, plantillasMensaje, progresoOrden } from "../lib/notaOrden";
 import { copiarTexto, enlaceWhatsApp } from "../lib/contacto";
 import { enlaceSeguimiento, obtenerTokenSeguimiento } from "../lib/seguimientoPublico";

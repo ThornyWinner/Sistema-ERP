@@ -3,13 +3,16 @@
  * panel de ventas (vendedor). Cada bloque recibe la lista de órdenes que debe resumir,
  * así el mismo componente sirve para "todas las órdenes" o "solo las mías".
  */
+import { lazy, Suspense } from "react";
 import { Link } from "react-router";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { CheckCircle2, Clock, DollarSign, Package, ShoppingCart, Shirt, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import StatusBadge from "../StatusBadge";
-import type { Orden } from "../../data/mockData";
+import type { Orden } from "../../data/modelo";
 import { saldoPendiente, totalPagado } from "../../lib/pagos";
+
+// recharts se descarga solo cuando se muestra la gráfica (ver GraficaDona.tsx).
+const GraficaDona = lazy(() => import("./GraficaDona"));
 
 /** Totales de dinero de un conjunto de órdenes. */
 export function resumenFinanciero(ordenes: Orden[]) {
@@ -68,16 +71,12 @@ export function GraficaTiposVenta({ ordenes }: { ordenes: Orden[] }) {
       </CardHeader>
       <CardContent>
         <div className="flex items-center justify-between">
-          <ResponsiveContainer width="60%" height={250}>
-            <PieChart>
-              <Pie data={datos} cx="50%" cy="50%" innerRadius={60} outerRadius={90} paddingAngle={5} dataKey="value">
-                {datos.map((entry) => (
-                  <Cell key={entry.tipo} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
+          {/* Mismo alto que la gráfica para que no salte el diseño mientras carga. */}
+          <div className="w-[60%] h-[250px]">
+            <Suspense fallback={null}>
+              <GraficaDona datos={datos} />
+            </Suspense>
+          </div>
           <div className="space-y-3">
             {datos.map((item) => (
               <div key={item.tipo} className="flex items-center gap-3">

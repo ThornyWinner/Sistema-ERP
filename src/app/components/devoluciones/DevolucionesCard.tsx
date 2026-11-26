@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeftRight, Undo2 } from "lucide-react";
-import type { Orden } from "../../data/mockData";
+import type { Orden } from "../../data/modelo";
 import { MOTIVO_DEVOLUCION, cargarDevoluciones, partidaDevolvible, type Devolucion } from "../../lib/devoluciones";
 import { formatFecha } from "../../lib/fechas";
 import { formatMonto } from "../../lib/pagos";

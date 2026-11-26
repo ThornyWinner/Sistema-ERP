@@ -1,5 +1,5 @@
 /**
- * mockData.ts — Modelo de datos del ERP (tipos TypeScript).
+ * modelo.ts — Modelo de datos del ERP (tipos TypeScript).
  *
  * Interfaces y tipos (Material, Producto, Orden, Proveedor...) que usa toda la UI.
  * ErpDataContext convierte las filas de Supabase a estos tipos.
@@ -140,6 +140,8 @@ export interface ProductoOrden {
   talleres: Taller[];
   /** Estado del producto en cada uno de sus talleres. */
   progreso: Partial<Record<Taller, TallerEstado>>;
+  /** Piezas reportadas en la tableta en cada taller (sql/reporte_produccion.sql). */
+  piezasTaller?: Partial<Record<Taller, number>>;
   /** Cuándo empezó y terminó cada taller (ISO), para saber desde cuándo va en él. */
   fechasTaller?: Partial<Record<Taller, { inicio?: string; fin?: string }>>;
   /** Usuario asignado en cada taller (p. ej. el diseñador responsable). */

@@ -1,509 +1,424 @@
 /**
  * Sidebar.tsx — Menú lateral de navegación (parte de RootLayout).
  *
- * Construye el menú a partir de los módulos que el rol del usuario puede ver
- * (getAccessibleRoutes). Estructura:
- *  - Dashboard
- *  - Inventario ▸ (Materiales, Productos)         — sección desplegable
- *  - Órdenes de Producción
- *  - Talleres ▸ (Diseño, Sublimación, Corte, Costura, Bordado) — sección desplegable
- *  - Seguimiento Global, Proveedores, Reportes, Gestión de Usuarios, Permisos Vacacionales
- * Las secciones o enlaces sin permiso no se muestran. Los módulos de solo lectura
- * llevan una insignia "Solo lectura". El enlace de la página actual se resalta.
+ * El menú se define en MENU (abajo) agrupado por área de trabajo:
+ *   Dashboard · Reportes
+ *   Ventas · Clientes · Producción · Diseño · Inventario · Finanzas · Personal
+ * Cada rol solo ve los módulos que puede abrir (getAccessibleRoutes); los grupos sin
+ * módulos visibles desaparecen y un grupo con un solo módulo se muestra como enlace
+ * directo (p. ej. un rol de taller ve "Corte" sin tener que abrir "Producción").
+ *
+ * UX:
+ *  - Acordeón: solo un grupo abierto a la vez; al navegar se abre el grupo de la página
+ *    actual. Un grupo cerrado que contiene la página actual queda resaltado.
+ *  - Filtro rápido (cuando hay muchos módulos): busca sin importar acentos; Enter abre
+ *    el primer resultado y Escape limpia.
+ *  - Los módulos de solo lectura llevan un icono de ojo con su explicación.
  */
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import {
-  LayoutDashboard,
-  Package,
-  ShoppingBag,
-  ClipboardList,
-  Calculator,
-  Wrench,
   BarChart3,
-  Users,
+  Building2,
+  Calculator,
+  CalendarDays,
   ChevronDown,
-  Shirt,
-  Palette,
-  Scissors,
-  Sparkles,
+  ClipboardList,
+  Clock,
+  Contact,
   Droplet,
+  Eye,
+  Factory,
+  FileText,
+  HandCoins,
+  History,
+  Landmark,
+  LayoutDashboard,
+  Library,
+  type LucideIcon,
+  Package,
+  Palette,
+  Receipt,
+  ReceiptText,
+  Ruler,
+  ScanLine,
+  Scissors,
+  Search,
+  Settings,
+  ShieldCheck,
+  Shirt,
+  ShoppingBag,
+  Sparkles,
+  Tablet,
+  UserCheck,
+  Store,
+  Tags,
+  Target,
   TrendingUp,
   Truck,
-  CalendarDays,
-  Clock,
-  ScanLine,
-  FileText,
-  Receipt,
-  Settings,
-  Contact,
-  Landmark,
-  Building2,
-  Target,
-  HandCoins,
-  Tags,
-  Factory,
   Undo2,
-  ReceiptText,
-  History,
-  Ruler,
-  ShieldCheck,
-  Library,
+  Users,
+  Wrench,
+  X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { getAccessibleRoutes } from "../utils/permissions";
-import { Badge } from "./ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
+
+interface ItemMenu {
+  /** Ruta tal como está en permissions.ts (define si el rol lo ve). */
+  route: string;
+  icon: LucideIcon;
+  /** Texto en el menú; si falta se usa la etiqueta de permissions.ts. */
+  label?: string;
+  /** Otras rutas que pertenecen a este módulo (formularios de alta, detalle…). */
+  alias?: string[];
+}
+
+interface GrupoMenu {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  items: ItemMenu[];
+}
+
+/** Enlaces sueltos al inicio del menú. */
+const PRINCIPALES: ItemMenu[] = [
+  { route: "/", icon: LayoutDashboard },
+  { route: "/reportes", icon: BarChart3 },
+];
+
+const MENU: GrupoMenu[] = [
+  {
+    id: "ventas",
+    label: "Ventas",
+    icon: Store,
+    items: [
+      { route: "/cotizaciones", icon: Calculator },
+      { route: "/ordenes", icon: ClipboardList, label: "Órdenes de producción" },
+      { route: "/tallas", icon: Ruler },
+      { route: "/autorizaciones", icon: ShieldCheck },
+      { route: "/devoluciones", icon: Undo2 },
+      { route: "/comisiones", icon: Target, label: "Metas y comisiones" },
+    ],
+  },
+  {
+    id: "clientes",
+    label: "Clientes",
+    icon: Contact,
+    items: [
+      { route: "/catalogos/clientes", icon: Contact, label: "Catálogo de clientes" },
+      { route: "/clientes/historial", icon: History, label: "Historial y seguimiento" },
+      { route: "/catalogos/precios", icon: Tags },
+    ],
+  },
+  {
+    id: "produccion",
+    label: "Producción",
+    icon: Wrench,
+    items: [
+      { route: "/avance", icon: Factory },
+      { route: "/seguimiento", icon: TrendingUp, label: "Seguimiento global" },
+      { route: "/talleres/sublimacion", icon: Droplet },
+      { route: "/talleres/corte", icon: Scissors },
+      { route: "/talleres/costura", icon: Shirt },
+      { route: "/talleres/bordado", icon: Sparkles },
+      { route: "/produccion/personal", icon: UserCheck },
+      { route: "/tableta", icon: Tablet },
+    ],
+  },
+  {
+    id: "diseno",
+    label: "Diseño",
+    icon: Palette,
+    items: [
+      { route: "/talleres/diseno", icon: Palette, label: "Taller de diseño" },
+      { route: "/disenos/logos", icon: Library },
+      { route: "/disenos/estadisticas", icon: BarChart3, label: "Estadísticas" },
+    ],
+  },
+  {
+    id: "inventario",
+    label: "Inventario",
+    icon: Package,
+    items: [
+      { route: "/inventario/materiales", icon: Package, label: "Materiales", alias: ["/materiales"] },
+      { route: "/inventario/productos", icon: ShoppingBag, label: "Productos", alias: ["/productos"] },
+      { route: "/proveedores", icon: Truck },
+    ],
+  },
+  {
+    id: "finanzas",
+    label: "Finanzas",
+    icon: Landmark,
+    items: [
+      { route: "/facturacion/facturas", icon: FileText },
+      { route: "/facturacion/solicitudes", icon: ReceiptText },
+      { route: "/facturacion/complementos", icon: Receipt, label: "Complementos de pago" },
+      { route: "/cobranza", icon: HandCoins },
+      { route: "/activo-fijo", icon: Building2, label: "Activo fijo" },
+      { route: "/facturacion/configuracion", icon: Settings },
+    ],
+  },
+  {
+    id: "personal",
+    label: "Personal",
+    icon: Users,
+    items: [
+      { route: "/usuarios", icon: Users, label: "Usuarios" },
+      { route: "/asistencia", icon: Clock },
+      { route: "/vacaciones", icon: CalendarDays, label: "Vacaciones" },
+      { route: "/checar", icon: ScanLine },
+    ],
+  },
+];
+
+/** A partir de cuántos módulos visibles se ofrece el filtro rápido. */
+const MIN_ITEMS_FILTRO = 10;
+
+interface ItemVisible {
+  route: string;
+  label: string;
+  icon: LucideIcon;
+  rutas: string[];
+  soloLectura: boolean;
+}
+
+interface GrupoVisible {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  items: ItemVisible[];
+}
+
+const normalizar = (s: string) =>
+  s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+/** true si la URL actual pertenece a la ruta (exacta o una subpágina suya). */
+const coincide = (pathname: string, ruta: string) =>
+  ruta === "/" ? pathname === "/" : pathname === ruta || pathname.startsWith(ruta + "/");
+
+const clasesEnlace = (activo: boolean) =>
+  `group/item flex items-center gap-3 h-9 px-3 rounded-lg text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+    activo
+      ? "bg-primary text-primary-foreground font-medium"
+      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+  }`;
 
 export default function Sidebar() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
-  // Secciones desplegables abiertas; ambas empiezan expandidas.
-  const [expandedSections, setExpandedSections] = useState<string[]>(["Inventario", "Talleres", "Facturación"]);
+  const [filtro, setFiltro] = useState("");
+  const filtroRef = useRef<HTMLInputElement>(null);
+
+  // Módulos que el rol puede ver, resueltos contra MENU.
+  const { principales, grupos, total } = useMemo(() => {
+    const accesibles = new Map(user ? getAccessibleRoutes(user.rol).map((r) => [r.route, r]) : []);
+    const resolver = (it: ItemMenu): ItemVisible | null => {
+      const r = accesibles.get(it.route);
+      if (!r) return null;
+      const p = r.permission;
+      return {
+        route: it.route,
+        label: it.label ?? r.label,
+        icon: it.icon,
+        rutas: [it.route, ...(it.alias ?? [])],
+        soloLectura: !p.canCreate && !p.canEdit && !p.canDelete,
+      };
+    };
+    const principales = PRINCIPALES.map(resolver).filter((x): x is ItemVisible => !!x);
+    const grupos: GrupoVisible[] = MENU.map((g) => ({
+      ...g,
+      items: g.items.map(resolver).filter((x): x is ItemVisible => !!x),
+    })).filter((g) => g.items.length > 0);
+    const total = principales.length + grupos.reduce((n, g) => n + g.items.length, 0);
+    return { principales, grupos, total };
+  }, [user]);
+
+  // Módulo activo: el de la ruta más específica que coincide con la URL.
+  const activo = useMemo(() => {
+    let mejor: { route: string; largo: number } | null = null;
+    for (const it of [...principales, ...grupos.flatMap((g) => g.items)]) {
+      for (const r of it.rutas) {
+        if (coincide(location.pathname, r) && (!mejor || r.length > mejor.largo)) {
+          mejor = { route: it.route, largo: r.length };
+        }
+      }
+    }
+    return mejor?.route ?? null;
+  }, [location.pathname, principales, grupos]);
+
+  const grupoActivo = grupos.find((g) => g.items.some((i) => i.route === activo))?.id ?? null;
+
+  // Acordeón: un grupo abierto; al navegar se abre el de la página actual.
+  const [abierto, setAbierto] = useState<string | null>(grupoActivo);
+  useEffect(() => {
+    if (grupoActivo) setAbierto(grupoActivo);
+  }, [grupoActivo]);
+
+  // Al navegar se limpia el filtro.
+  useEffect(() => {
+    setFiltro("");
+  }, [location.pathname]);
 
   if (!user) return null;
 
-  // Solo los módulos que el rol puede ver (canView = true).
-  const accessibleRoutes = getAccessibleRoutes(user.rol);
-  
-  // Organizar rutas en estructura de menú
-  // Cada entrada es la ruta accesible o `undefined` si el rol no tiene acceso.
-  const menuStructure = {
-    dashboard: accessibleRoutes.find(r => r.route === '/'),
-    inventario: {
-      materiales: accessibleRoutes.find(r => r.route === '/inventario/materiales'),
-      productos: accessibleRoutes.find(r => r.route === '/inventario/productos'),
-    },
-    ordenes: accessibleRoutes.find(r => r.route === '/ordenes'),
-    cotizaciones: accessibleRoutes.find(r => r.route === '/cotizaciones'),
-    cobranza: accessibleRoutes.find(r => r.route === '/cobranza'),
-    avance: accessibleRoutes.find(r => r.route === '/avance'),
-    devoluciones: accessibleRoutes.find(r => r.route === '/devoluciones'),
-    tallas: accessibleRoutes.find(r => r.route === '/tallas'),
-    autorizaciones: accessibleRoutes.find(r => r.route === '/autorizaciones'),
-    talleres: {
-      diseno: accessibleRoutes.find(r => r.route === '/talleres/diseno'),
-      logos: accessibleRoutes.find(r => r.route === '/disenos/logos'),
-      estadisticasDiseno: accessibleRoutes.find(r => r.route === '/disenos/estadisticas'),
-      sublimacion: accessibleRoutes.find(r => r.route === '/talleres/sublimacion'),
-      corte: accessibleRoutes.find(r => r.route === '/talleres/corte'),
-      costura: accessibleRoutes.find(r => r.route === '/talleres/costura'),
-      bordado: accessibleRoutes.find(r => r.route === '/talleres/bordado'),
-    },
-    facturacion: {
-      facturas: accessibleRoutes.find(r => r.route === '/facturacion/facturas'),
-      solicitudes: accessibleRoutes.find(r => r.route === '/facturacion/solicitudes'),
-      complementos: accessibleRoutes.find(r => r.route === '/facturacion/complementos'),
-      configuracion: accessibleRoutes.find(r => r.route === '/facturacion/configuracion'),
-    },
-    clientes: accessibleRoutes.find(r => r.route === '/catalogos/clientes'),
-    historialClientes: accessibleRoutes.find(r => r.route === '/clientes/historial'),
-    precios: accessibleRoutes.find(r => r.route === '/catalogos/precios'),
-    activoFijo: accessibleRoutes.find(r => r.route === '/activo-fijo'),
-    seguimiento: accessibleRoutes.find(r => r.route === '/seguimiento'),
-    proveedores: accessibleRoutes.find(r => r.route === '/proveedores'),
-    reportes: accessibleRoutes.find(r => r.route === '/reportes'),
-    comisiones: accessibleRoutes.find(r => r.route === '/comisiones'),
-    usuarios: accessibleRoutes.find(r => r.route === '/usuarios'),
-    vacaciones: accessibleRoutes.find(r => r.route === '/vacaciones'),
-    asistencia: accessibleRoutes.find(r => r.route === '/asistencia'),
-    checar: accessibleRoutes.find(r => r.route === '/checar'),
+  const q = normalizar(filtro);
+  const filtrando = q.length > 0;
+  const pasa = (it: ItemVisible, grupo?: GrupoVisible) =>
+    !filtrando || normalizar(it.label).includes(q) || (!!grupo && normalizar(grupo.label).includes(q));
+
+  const principalesVisibles = principales.filter((it) => pasa(it));
+  const gruposVisibles = grupos
+    .map((g) => ({ ...g, items: g.items.filter((it) => pasa(it, g)) }))
+    .filter((g) => g.items.length > 0);
+  const resultados = [...principalesVisibles, ...gruposVisibles.flatMap((g) => g.items)];
+
+  const onTeclaFiltro = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && resultados[0]) {
+      e.preventDefault();
+      navigate(resultados[0].route);
+      filtroRef.current?.blur();
+    } else if (e.key === "Escape") {
+      setFiltro("");
+    }
   };
 
-  // Traduce el nombre de icono guardado en permissions.ts al componente de lucide-react.
-  const iconMap: Record<string, any> = {
-    LayoutDashboard,
-    Package,
-    ShoppingBag,
-    ClipboardList,
-    Calculator,
-    Target,
-    HandCoins,
-    Tags,
-    Factory,
-    Undo2,
-    ReceiptText,
-    History,
-    Ruler,
-    ShieldCheck,
-    Library,
-    Palette,
-    Droplet,
-    Scissors,
-    Shirt,
-    Sparkles,
-    TrendingUp,
-    Truck,
-    BarChart3,
-    Users,
-    CalendarDays,
-    Clock,
-    ScanLine,
-    FileText,
-    Receipt,
-    Settings,
-    Contact,
-    Building2,
-  };
-
-  // Abre o cierra una sección desplegable (añade o quita su nombre de la lista).
-  const toggleSection = (label: string) => {
-    setExpandedSections((prev) =>
-      prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label]
-    );
-  };
-
-  // true si la ruta coincide exactamente con la página actual (para resaltarla).
-  const isActive = (path: string) => location.pathname === path;
-
-  /**
-   * Dibuja un enlace de primer nivel del menú con su icono. Si el módulo es de
-   * solo lectura añade una insignia y un tooltip explicativo.
-   */
-  const renderMenuItem = (route: any) => {
-    if (!route) return null;
-
-    const Icon = iconMap[route.icon];
-    // Solo lectura = puede ver pero no crear, editar ni eliminar.
-    const isReadOnly = !route.permission.canCreate && !route.permission.canEdit && !route.permission.canDelete;
-
+  const enlace = (it: ItemVisible, anidado = false) => {
+    const esActivo = it.route === activo;
+    const Icon = it.icon;
     return (
-      <TooltipProvider key={route.route}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Link
-              to={route.route}
-              className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg transition-colors ${
-                isActive(route.route)
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                {Icon && <Icon className="w-5 h-5" />}
-                <span>{route.label}</span>
-              </span>
-              {isReadOnly && (
-                <Badge variant="secondary" className="text-xs">
-                  Solo lectura
-                </Badge>
-              )}
-            </Link>
-          </TooltipTrigger>
-          {isReadOnly && (
-            <TooltipContent>
-              <p>Solo puedes visualizar, sin editar</p>
-            </TooltipContent>
+      <li key={it.route}>
+        <Link to={it.route} aria-current={esActivo ? "page" : undefined} className={clasesEnlace(esActivo)}>
+          <Icon className={`shrink-0 ${anidado ? "w-4 h-4" : "w-[18px] h-[18px]"}`} aria-hidden />
+          <span className="flex-1 truncate" title={it.label}>
+            {it.label}
+          </span>
+          {it.soloLectura && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="shrink-0 opacity-70">
+                  <Eye className="w-3.5 h-3.5" aria-hidden />
+                  <span className="sr-only">(solo lectura)</span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="right">Solo lectura: puedes consultar, sin editar</TooltipContent>
+            </Tooltip>
           )}
-        </Tooltip>
-      </TooltipProvider>
+        </Link>
+      </li>
     );
   };
 
   return (
-    <aside className="w-64 bg-card border-r border-border flex flex-col">
+    <aside className="w-64 shrink-0 bg-card border-r border-border flex flex-col">
       {/* Logotipo y nombre del sistema */}
       <div className="px-6 py-4 border-b border-border">
-        <h1 className="flex flex-col items-center gap-1">
+        <Link to="/" className="flex flex-col items-center gap-1" aria-label="Ir al Dashboard">
           <img
             src="/logo-uis.png"
             alt="Uniformes Industriales de Saltillo"
-            className="w-full max-w-[180px] h-auto dark:hidden"
+            className="w-full max-w-[160px] h-auto dark:hidden"
           />
           {/* Versión con letras blancas para modo oscuro */}
           <img
             src="/logo-uis-dark.png"
             alt="Uniformes Industriales de Saltillo"
-            className="w-full max-w-[180px] h-auto hidden dark:block"
+            className="w-full max-w-[160px] h-auto hidden dark:block"
           />
-          <span className="text-xs font-medium text-muted-foreground tracking-wide">
-            Sistema ERP
-          </span>
-        </h1>
+          <span className="text-xs font-medium text-muted-foreground tracking-wide">Sistema ERP</span>
+        </Link>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-4 space-y-1">
-        {/* Dashboard */}
-        {menuStructure.dashboard && renderMenuItem(menuStructure.dashboard)}
-
-        {/* Inventario: se muestra si el rol puede ver al menos uno de sus submódulos */}
-        {(menuStructure.inventario.materiales || menuStructure.inventario.productos) && (
-          <div>
-            {/* Cabecera de la sección; la flecha gira 180° cuando está abierta */}
-            <button
-              onClick={() => toggleSection('Inventario')}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-            >
-              <span className="flex items-center gap-3">
-                <Package className="w-5 h-5" />
-                <span>Inventario</span>
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 transition-transform ${
-                  expandedSections.includes('Inventario') ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-            {expandedSections.includes('Inventario') && (
-              <div className="ml-4 mt-1 space-y-1">
-                {menuStructure.inventario.materiales && (
-                  <Link
-                    to="/inventario/materiales"
-                    className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                      isActive('/inventario/materiales')
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    }`}
-                  >
-                    <span>Materiales</span>
-                    {!menuStructure.inventario.materiales.permission.canEdit && (
-                      <Badge variant="secondary" className="text-xs ml-auto">
-                        Solo lectura
-                      </Badge>
-                    )}
-                  </Link>
-                )}
-                {menuStructure.inventario.productos && (
-                  <Link
-                    to="/inventario/productos"
-                    className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                      isActive('/inventario/productos')
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    }`}
-                  >
-                    <span>Productos</span>
-                    {!menuStructure.inventario.productos.permission.canEdit && (
-                      <Badge variant="secondary" className="text-xs ml-auto">
-                        Solo lectura
-                      </Badge>
-                    )}
-                  </Link>
-                )}
-              </div>
+      {/* Filtro rápido del menú */}
+      {total >= MIN_ITEMS_FILTRO && (
+        <div className="px-3 pt-3">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" aria-hidden />
+            <input
+              ref={filtroRef}
+              type="text"
+              value={filtro}
+              onChange={(e) => setFiltro(e.target.value)}
+              onKeyDown={onTeclaFiltro}
+              placeholder="Buscar en el menú…"
+              aria-label="Buscar módulo en el menú"
+              className="w-full h-8 pl-8 pr-8 rounded-md bg-secondary border border-transparent text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+            {filtrando && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltro("");
+                  filtroRef.current?.focus();
+                }}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground"
+                aria-label="Limpiar búsqueda"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             )}
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Órdenes */}
-        {menuStructure.ordenes && renderMenuItem(menuStructure.ordenes)}
+      <TooltipProvider delayDuration={300}>
+        <nav aria-label="Menú principal" className="flex-1 overflow-y-auto px-3 py-3">
+          {principalesVisibles.length > 0 && <ul className="space-y-0.5">{principalesVisibles.map((it) => enlace(it))}</ul>}
 
-        {/* Cotizaciones */}
-        {menuStructure.cotizaciones && renderMenuItem(menuStructure.cotizaciones)}
+          {gruposVisibles.length > 0 && (
+            <ul className={`space-y-0.5 ${principalesVisibles.length > 0 ? "mt-3 pt-3 border-t border-border" : ""}`}>
+              {gruposVisibles.map((g) => {
+                // Un grupo con un solo módulo (sin filtrar) se muestra como enlace directo.
+                if (!filtrando && g.items.length === 1) return enlace(g.items[0]);
 
-        {/* Listas de tallas que llena el cliente desde un enlace */}
-        {menuStructure.tallas && renderMenuItem(menuStructure.tallas)}
-
-        {/* Excepciones de descuento / crédito que autoriza el admin primario */}
-        {menuStructure.autorizaciones && renderMenuItem(menuStructure.autorizaciones)}
-
-        {/* Cobranza */}
-        {menuStructure.cobranza && renderMenuItem(menuStructure.cobranza)}
-
-        {/* Avance de pedidos (en qué taller va cada orden) */}
-        {menuStructure.avance && renderMenuItem(menuStructure.avance)}
-
-        {/* Devoluciones y cambios de talla */}
-        {menuStructure.devoluciones && renderMenuItem(menuStructure.devoluciones)}
-
-        {/* Talleres: se muestra si el rol puede ver al menos un taller
-            (los roles de taller solo verán el suyo) */}
-        {(menuStructure.talleres.diseno || menuStructure.talleres.logos || menuStructure.talleres.sublimacion || 
-          menuStructure.talleres.corte || menuStructure.talleres.costura || 
-          menuStructure.talleres.bordado) && (
-          <div>
-            <button
-              onClick={() => toggleSection('Talleres')}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-            >
-              <span className="flex items-center gap-3">
-                <Wrench className="w-5 h-5" />
-                <span>Talleres</span>
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 transition-transform ${
-                  expandedSections.includes('Talleres') ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-            {expandedSections.includes('Talleres') && (
-              <div className="ml-4 mt-1 space-y-1">
-                {menuStructure.talleres.diseno && (
-                  <Link
-                    to="/talleres/diseno"
-                    className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                      isActive('/talleres/diseno')
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    }`}
-                  >
-                    <Palette className="w-4 h-4" />
-                    <span>Diseño</span>
-                  </Link>
-                )}
-                {/* Biblioteca de logos y estadísticas: complementos del área de Diseño */}
-                {[
-                  { ruta: menuStructure.talleres.logos, Icon: Library },
-                  { ruta: menuStructure.talleres.estadisticasDiseno, Icon: BarChart3 },
-                ].map(({ ruta, Icon }) =>
-                  ruta ? (
-                    <Link
-                      key={ruta.route}
-                      to={ruta.route}
-                      className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                        isActive(ruta.route)
-                          ? "bg-primary text-primary-foreground"
+                const expandido = filtrando || abierto === g.id;
+                const contieneActivo = g.id === grupoActivo;
+                const Icon = g.icon;
+                const panelId = `menu-grupo-${g.id}`;
+                return (
+                  <li key={g.id}>
+                    <button
+                      type="button"
+                      onClick={() => setAbierto(expandido ? null : g.id)}
+                      aria-expanded={expandido}
+                      aria-controls={panelId}
+                      disabled={filtrando}
+                      className={`w-full flex items-center gap-3 h-9 px-3 rounded-lg text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default ${
+                        contieneActivo
+                          ? "text-foreground font-medium"
                           : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                      }`}
+                      } ${contieneActivo && !expandido ? "bg-secondary" : ""}`}
                     >
-                      <Icon className="w-4 h-4" />
-                      <span>{ruta.label}</span>
-                    </Link>
-                  ) : null
-                )}
-                {menuStructure.talleres.sublimacion && (
-                  <Link
-                    to="/talleres/sublimacion"
-                    className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                      isActive('/talleres/sublimacion')
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    }`}
-                  >
-                    <Droplet className="w-4 h-4" />
-                    <span>Sublimación</span>
-                  </Link>
-                )}
-                {menuStructure.talleres.corte && (
-                  <Link
-                    to="/talleres/corte"
-                    className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                      isActive('/talleres/corte')
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    }`}
-                  >
-                    <Scissors className="w-4 h-4" />
-                    <span>Corte</span>
-                  </Link>
-                )}
-                {menuStructure.talleres.costura && (
-                  <Link
-                    to="/talleres/costura"
-                    className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                      isActive('/talleres/costura')
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    }`}
-                  >
-                    <Shirt className="w-4 h-4" />
-                    <span>Costura</span>
-                  </Link>
-                )}
-                {menuStructure.talleres.bordado && (
-                  <Link
-                    to="/talleres/bordado"
-                    className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                      isActive('/talleres/bordado')
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    }`}
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>Bordado</span>
-                  </Link>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Facturación (CFDI): facturas, complementos de pago y configuración fiscal */}
-        {menuStructure.facturacion.facturas && (
-          <div>
-            <button
-              onClick={() => toggleSection('Facturación')}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-            >
-              <span className="flex items-center gap-3">
-                <Landmark className="w-5 h-5" />
-                <span>Facturación</span>
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 transition-transform ${
-                  expandedSections.includes('Facturación') ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-            {expandedSections.includes('Facturación') && (
-              <div className="ml-4 mt-1 space-y-1">
-                {[
-                  { ruta: menuStructure.facturacion.facturas, Icon: FileText },
-                  { ruta: menuStructure.facturacion.solicitudes, Icon: ReceiptText },
-                  { ruta: menuStructure.facturacion.complementos, Icon: Receipt },
-                  { ruta: menuStructure.facturacion.configuracion, Icon: Settings },
-                ].map(({ ruta, Icon }) =>
-                  ruta ? (
-                    <Link
-                      key={ruta.route}
-                      to={ruta.route}
-                      className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                        location.pathname.startsWith(ruta.route)
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{ruta.label}</span>
-                      {!ruta.permission.canEdit && (
-                        <Badge variant="secondary" className="text-xs ml-auto">
-                          Solo lectura
-                        </Badge>
+                      <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden />
+                      <span className="flex-1 text-left truncate">{g.label}</span>
+                      {contieneActivo && !expandido && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden />
                       )}
-                    </Link>
-                  ) : null
-                )}
-              </div>
-            )}
-          </div>
-        )}
+                      {!filtrando && (
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 transition-transform duration-200 ${expandido ? "rotate-180" : ""}`}
+                          aria-hidden
+                        />
+                      )}
+                    </button>
+                    {expandido && (
+                      <ul id={panelId} className="mt-0.5 mb-1.5 ml-[21px] pl-2 border-l border-border space-y-0.5">
+                        {g.items.map((it) => enlace(it, true))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
-        {/* Catálogo de clientes */}
-        {menuStructure.clientes && renderMenuItem(menuStructure.clientes)}
-
-        {/* Historial de clientes y seguimiento (CRM ligero) */}
-        {menuStructure.historialClientes && renderMenuItem(menuStructure.historialClientes)}
-
-        {/* Listas de precios (mayoreo y precios por cliente) */}
-        {menuStructure.precios && renderMenuItem(menuStructure.precios)}
-
-        {/* Activo fijo (admin primario) */}
-        {menuStructure.activoFijo && renderMenuItem(menuStructure.activoFijo)}
-
-        {/* Seguimiento */}
-        {menuStructure.seguimiento && renderMenuItem(menuStructure.seguimiento)}
-
-        {/* Proveedores */}
-        {menuStructure.proveedores && renderMenuItem(menuStructure.proveedores)}
-
-        {/* Reportes */}
-        {menuStructure.reportes && renderMenuItem(menuStructure.reportes)}
-
-        {/* Metas y comisiones */}
-        {menuStructure.comisiones && renderMenuItem(menuStructure.comisiones)}
-
-        {/* Gestión de Usuarios */}
-        {menuStructure.usuarios && renderMenuItem(menuStructure.usuarios)}
-
-        {/* Permisos Vacacionales (solo administrador primario) */}
-        {menuStructure.vacaciones && renderMenuItem(menuStructure.vacaciones)}
-
-        {/* Control de asistencia (admin primario) */}
-        {menuStructure.asistencia && renderMenuItem(menuStructure.asistencia)}
-
-        {/* Reloj checador: todo el personal */}
-        {menuStructure.checar && renderMenuItem(menuStructure.checar)}
-      </nav>
+          {filtrando && resultados.length === 0 && (
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">Ningún módulo coincide con «{filtro}».</p>
+          )}
+        </nav>
+      </TooltipProvider>
     </aside>
   );
 }

@@ -31,8 +31,8 @@ import { TrendingUp, Package, Shirt, DollarSign, Calendar } from "lucide-react";
 import { useState } from "react";
 
 export default function Reportes() {
-  // Datos reales de Supabase (con los alias mock* del prototipo).
-  const { materiales: mockMateriales, productos: mockProductos } = useErpData();
+  // Datos reales de Supabase.
+  const { materiales, productos } = useErpData();
   // Periodo seleccionado (aún no se aplica a los cálculos).
   const [periodo, setPeriodo] = useState("mes");
 
@@ -301,17 +301,17 @@ export default function Reportes() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="p-4 bg-secondary rounded-lg">
               <p className="text-sm text-muted-foreground mb-2">Materiales</p>
-              <p className="text-2xl font-semibold mb-1">{mockMateriales.length}</p>
+              <p className="text-2xl font-semibold mb-1">{materiales.length}</p>
               <p className="text-sm text-status-pending">
-                {mockMateriales.filter((m) => m.stock < m.stockMinimo).length} con stock
+                {materiales.filter((m) => m.stock < m.stockMinimo).length} con stock
                 bajo
               </p>
             </div>
             <div className="p-4 bg-secondary rounded-lg">
               <p className="text-sm text-muted-foreground mb-2">Productos</p>
-              <p className="text-2xl font-semibold mb-1">{mockProductos.length}</p>
+              <p className="text-2xl font-semibold mb-1">{productos.length}</p>
               <p className="text-sm text-muted-foreground">
-                {mockProductos.reduce((acc, p) => acc + p.stock, 0)} unidades totales
+                {productos.reduce((acc, p) => acc + p.stock, 0)} unidades totales
               </p>
             </div>
             <div className="p-4 bg-secondary rounded-lg">
@@ -319,8 +319,8 @@ export default function Reportes() {
               <p className="text-2xl font-semibold mb-1">
                 $
                 {(
-                  mockMateriales.reduce((acc, m) => acc + m.stock * m.precio, 0) +
-                  mockProductos.reduce((acc, p) => acc + p.stock * p.precio, 0)
+                  materiales.reduce((acc, m) => acc + m.stock * m.precio, 0) +
+                  productos.reduce((acc, p) => acc + p.stock * p.precio, 0)
                 ).toLocaleString()}
               </p>
               <p className="text-sm text-muted-foreground">Inventario completo</p>

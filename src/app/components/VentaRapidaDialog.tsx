@@ -15,7 +15,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
-import { describirVariante, type MetodoPago, type Producto } from "../data/mockData";
+import { describirVariante, type MetodoPago, type Producto } from "../data/modelo";
 import { hoyISO } from "../lib/fechas";
 import { calcularImportes } from "../lib/impuestos";
 import { usePoliticasVenta } from "../lib/politicasVenta";

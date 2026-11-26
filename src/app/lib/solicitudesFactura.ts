@@ -7,7 +7,7 @@
  * rechazada (falta o está mal un dato) o cancelada (ya no se necesita).
  */
 import { supabase } from "./supabase";
-import type { Orden } from "../data/mockData";
+import type { Orden } from "../data/modelo";
 import { saldoPendiente } from "./pagos";
 
 export type EstadoSolicitud = "pendiente" | "en_proceso" | "emitida" | "rechazada" | "cancelada";

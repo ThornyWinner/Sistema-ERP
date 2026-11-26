@@ -94,8 +94,10 @@ where p.id = x.id and p.referencia is null;
 
 -- Producción por taller: responsable = el usuario con el rol de ese taller
 -- (si hay varios, el primero por nombre); observaciones según el estado.
+-- Diseño NO se asigna aquí: el diseñador lo elige el admin/vendedor en el tablero
+-- (asignar_disenador); si se llenara, todas las órdenes saldrían con el mismo diseñador.
 update public.produccion_taller pt set
-  usuario_id = coalesce(pt.usuario_id, r.usuario_id),
+  usuario_id = coalesce(pt.usuario_id, case when t.nombre <> 'diseno' then r.usuario_id end),
   observaciones = coalesce(pt.observaciones, case pt.estado
     when 'completed'   then 'Terminado y revisado; se pasó al siguiente taller.'
     when 'in-progress' then 'En proceso; avance conforme al programa.'

@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader } from "../components/Card";
 import { useErpData } from "../context/ErpDataContext";
 import { Search, Plus, Edit, Image as ImageIcon } from "lucide-react";
 import { Link } from "react-router";
-import { TIPOS_PRENDA, etiquetaTipoPrenda } from "../data/mockData";
+import { TIPOS_PRENDA, etiquetaTipoPrenda } from "../data/modelo";
 
 export default function InventarioProductos() {
   // Productos reales de Supabase (alias mockProductos del prototipo).

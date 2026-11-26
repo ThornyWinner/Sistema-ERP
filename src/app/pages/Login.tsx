@@ -4,13 +4,14 @@
  * Pide correo y contraseña y los valida con Supabase Auth (a través de useAuth().login).
  * - Credenciales incorrectas → mensaje "Usuario o contraseña incorrectos".
  * - Cuenta sin perfil o inactiva → se muestra el mensaje de error que lanza AuthContext.
- * - Éxito → redirige a la página que el usuario intentaba abrir (o al Dashboard).
+ * - Éxito → redirige a la página que el usuario intentaba abrir (o al Dashboard; las
+ *   cuentas de Sublimación, Corte, Costura y Bordado van directo a la tableta del taller).
  * Si ya hay sesión iniciada, redirige directamente sin mostrar el formulario.
  * Si la sesión se cerró por inactividad, muestra el aviso "Tu sesión expiró"; al
  * volver a entrar regresa a la página en la que estaba.
  */
 import React, { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -18,6 +19,7 @@ import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Lock, User, AlertCircle, Clock } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
+import { puedeAbrirRuta, rutaInicio, ROLES_TABLETA } from '../utils/permissions';
 
 export default function Login() {
   // Aunque se llama "username", contiene el correo electrónico (Supabase Auth usa email).
@@ -28,13 +30,23 @@ export default function Login() {
   // true mientras se espera la respuesta del login (deshabilita el botón).
   const [loading, setLoading] = useState(false);
   // authLoading: AuthContext todavía está restaurando una posible sesión previa.
-  const { login, isAuthenticated, loading: authLoading, motivoCierre } = useAuth();
-  const navigate = useNavigate();
+  const { login, isAuthenticated, loading: authLoading, motivoCierre, user } = useAuth();
   const location = useLocation();
   // Ruta de origen guardada por ProtectedRoute (con sus parámetros, p. ej. el ?sede= del
   // QR del checador); si no existe, se vuelve a "/".
   const origen = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
-  const from = origen?.pathname ? `${origen.pathname}${origen.search ?? ''}` : '/';
+  // Se vuelve a la ruta de origen solo si el rol de quien entra puede abrirla (la sesión
+  // pudo haberla dejado otra cuenta en el mismo equipo). La tableta solo es destino de
+  // inicio para las cuentas de taller: un administrador que entra en el equipo del
+  // taller va al menú principal. En cualquier otro caso, a la página de inicio del rol.
+  const destino = (() => {
+    if (!user) return '/';
+    const inicio = rutaInicio(user.rol);
+    const ruta = origen?.pathname;
+    if (!ruta || ruta === '/') return inicio;
+    if (ruta === '/tableta' && !ROLES_TABLETA.includes(user.rol)) return inicio;
+    return puedeAbrirRuta(user.rol, ruta) ? `${ruta}${origen?.search ?? ''}` : inicio;
+  })();
 
   // Envía las credenciales y gestiona los tres resultados posibles (éxito, fallo, error).
   const handleSubmit = async (e: React.SyntheticEvent) => {
@@ -44,9 +56,8 @@ export default function Login() {
 
     try {
       const success = await login(username, password);
-      if (success) {
-        navigate(from, { replace: true });
-      } else {
+      // Con éxito, el perfil ya quedó cargado y el <Navigate> de abajo lleva a `destino`.
+      if (!success) {
         setError('Usuario o contraseña incorrectos');
       }
     } catch (err) {
@@ -59,7 +70,7 @@ export default function Login() {
 
   // Usuario ya autenticado: no tiene sentido mostrar el login.
   if (!authLoading && isAuthenticated) {
-    return <Navigate to={from} replace />;
+    return <Navigate to={destino} replace />;
   }
 
   return (

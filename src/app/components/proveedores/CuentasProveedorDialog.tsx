@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, CreditCard, Landmark, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
-import type { Proveedor } from "../../data/mockData";
+import type { Proveedor } from "../../data/modelo";
 import { copiarTexto } from "../../lib/contacto";
 import {
   TIPO_CUENTA,

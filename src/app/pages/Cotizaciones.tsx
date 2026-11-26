@@ -83,7 +83,7 @@ import {
 import { claseDiasRestantes, diasRestantes, formatFecha, textoDiasRestantes } from "../lib/fechas";
 import { formatMonto } from "../lib/pagos";
 import { detallePartida } from "../lib/notaOrden";
-import type { Orden } from "../data/mockData";
+import type { Orden } from "../data/modelo";
 
 type Filtro = "abiertas" | "todas" | "vencidas" | "convertida" | "rechazada";
 

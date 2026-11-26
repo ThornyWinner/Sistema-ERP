@@ -10,7 +10,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, History, Package } from "lucide-react";
 import { supabase } from "../../lib/supabase";
-import type { Material, Proveedor } from "../../data/mockData";
+import type { Material, Proveedor } from "../../data/modelo";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 
 interface HistorialProveedorDialogProps {

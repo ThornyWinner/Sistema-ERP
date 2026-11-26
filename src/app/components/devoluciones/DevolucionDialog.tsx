@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeftRight, Plus, Trash2, Undo2 } from "lucide-react";
 import { useErpData } from "../../context/ErpDataContext";
-import { describirVariante, type Orden, type ProductoOrden } from "../../data/mockData";
+import { describirVariante, type Orden, type ProductoOrden } from "../../data/modelo";
 import {
   METODOS_REEMBOLSO,
   MOTIVO_DEVOLUCION,

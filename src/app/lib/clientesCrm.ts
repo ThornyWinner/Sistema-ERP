@@ -12,9 +12,8 @@
  */
 import { supabase } from "./supabase";
 import { hoyISO, fechaISO, formatFecha } from "./fechas";
-import { formatMonto } from "./pagos";
 import { NOMBRE_EMPRESA, FECHA_LARGA, type PlantillaMensaje } from "./notaOrden";
-import type { Orden, Producto } from "../data/mockData";
+import type { Orden, Producto } from "../data/modelo";
 import { productoVacio, type CapturaInicial } from "../components/NuevaOrdenMultiProducto";
 
 // ---------------------------------------------------------------- resumen
@@ -355,6 +354,3 @@ export function plantillasRecontacto(
   ];
 }
 
-/** «$12,500 en 4 órdenes» */
-export const textoCompras = (r: Pick<ResumenCliente, "comprado" | "ordenes">) =>
-  r.ordenes === 0 ? "Sin compras" : `${formatMonto(r.comprado)} en ${r.ordenes} orden${r.ordenes === 1 ? "" : "es"}`;

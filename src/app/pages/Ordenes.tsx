@@ -19,7 +19,7 @@ import StatusBadge from "../components/StatusBadge";
 import OrdenCerradaBadge, { esOrdenCerrada } from "../components/OrdenCerradaBadge";
 import NuevaOrdenMultiProducto from "../components/NuevaOrdenMultiProducto";
 import VentaRapidaDialog from "../components/VentaRapidaDialog";
-import { Orden } from "../data/mockData";
+import { Orden } from "../data/modelo";
 import { Search, Plus, Calendar, User, Filter, Zap, Phone, Mail } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";

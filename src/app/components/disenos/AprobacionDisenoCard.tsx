@@ -30,7 +30,7 @@ import {
   UserRound,
   XCircle,
 } from "lucide-react";
-import type { Orden, ProductoOrden } from "../../data/mockData";
+import type { Orden, ProductoOrden } from "../../data/modelo";
 import { useAuth } from "../../context/AuthContext";
 import { useErpData } from "../../context/ErpDataContext";
 import SolicitudDisenoDialog, { type DatosSolicitud } from "./SolicitudDisenoDialog";

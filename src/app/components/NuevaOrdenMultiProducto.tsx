@@ -22,7 +22,7 @@
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { TIPOS_PRENDA, describirVariante, type Taller, type TipoVenta, type MetodoPago, type Producto, type VarianteProducto } from "../data/mockData";
+import { TIPOS_PRENDA, describirVariante, type Taller, type TipoVenta, type MetodoPago, type Producto, type VarianteProducto } from "../data/modelo";
 import { useErpData } from "../context/ErpDataContext";
 import { useAuth } from "../context/AuthContext";
 import { fechaISO, hoyISO } from "../lib/fechas";

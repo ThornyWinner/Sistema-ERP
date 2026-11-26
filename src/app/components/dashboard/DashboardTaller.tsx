@@ -16,7 +16,7 @@ import StatCard from "../StatCard";
 import StatusBadge from "../StatusBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import { useErpData } from "../../context/ErpDataContext";
-import type { Taller } from "../../data/mockData";
+import type { Taller } from "../../data/modelo";
 import { claseDiasRestantes, diasRestantes, formatFecha, textoDiasRestantes } from "../../lib/fechas";
 
 /** Nombre legible de cada taller. */

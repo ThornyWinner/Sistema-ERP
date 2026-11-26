@@ -15,7 +15,7 @@ import { cargarSeguimiento, ordenDeSeguimiento, type Seguimiento } from "../../l
 import { FLUJO_TALLERES, NOMBRE_TALLER, avanceOrden, avanceProducto, haceCuanto } from "../../lib/avanceProduccion";
 import { formatFecha, textoDiasRestantes } from "../../lib/fechas";
 import { formatMonto } from "../../lib/pagos";
-import type { ProductoOrden } from "../../data/mockData";
+import type { ProductoOrden } from "../../data/modelo";
 
 const FECHA = { year: "numeric", month: "long", day: "numeric" } as const;
 

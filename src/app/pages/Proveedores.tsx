@@ -26,7 +26,7 @@ import PermissionButton from "../components/PermissionButton";
 import ContactarProveedorDialog from "../components/proveedores/ContactarProveedorDialog";
 import HistorialProveedorDialog from "../components/proveedores/HistorialProveedorDialog";
 import CuentasProveedorDialog from "../components/proveedores/CuentasProveedorDialog";
-import type { Proveedor } from "../data/mockData";
+import type { Proveedor } from "../data/modelo";
 import { useErpData } from "../context/ErpDataContext";
 import { useAuth } from "../context/AuthContext";
 import {

@@ -111,17 +111,6 @@ export async function cargarReferencias(detalleId: string): Promise<ReferenciaDi
   }));
 }
 
-/** Número de archivos de referencia por producto (para las tarjetas). */
-export async function contarReferencias(ordenId?: string): Promise<Map<string, number>> {
-  let q = supabase.from("referencias_diseno").select("orden_detalle_id");
-  if (ordenId) q = q.eq("orden_id", ordenId);
-  const { data, error } = await q;
-  if (error) return new Map();
-  const m = new Map<string, number>();
-  for (const r of (data as any[]) ?? []) m.set(r.orden_detalle_id, (m.get(r.orden_detalle_id) ?? 0) + 1);
-  return m;
-}
-
 export async function guardarSolicitud(s: Pick<SolicitudDiseno, "detalleId" | "descripcion" | "calidadLogo" | "colores" | "faltantes">) {
   const { error } = await supabase.rpc("guardar_solicitud_diseno", {
     p_detalle: s.detalleId,

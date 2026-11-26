@@ -19,12 +19,12 @@
  * básica (SELECT_ORDENES_BASE).
  *
  * Las filas de la base de datos (snake_case, con joins anidados) se transforman a los
- * tipos de la UI definidos en data/mockData.ts, de modo que las páginas no dependen
+ * tipos de la UI definidos en data/modelo.ts, de modo que las páginas no dependen
  * de la estructura exacta de las tablas.
  *
  * Uso: envolver la app con <ErpDataProvider> y consumir con el hook useErpData().
  */
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { calcularImportes } from '../lib/impuestos';
 import { useAuth } from './AuthContext';
@@ -37,7 +37,7 @@ import type {
   ProductoOrden,
   Taller,
   TallerEstado,
-} from '../data/mockData';
+} from '../data/modelo';
 
 /** Valores y funciones que expone el contexto. */
 type ErpData = {
@@ -203,8 +203,10 @@ const SELECT_ORDENES =
   'orden_detalles(id,producto_id,variante_id,cantidad,cantidad_devuelta,precio_unitario,tipo_produccion,notas,' +
   'descripcion,tipo_prenda,talla,color,marca,' +
   'productos(nombre,tipo_prenda),variantes_producto(corte,manga,talla,color),' +
-  'produccion_taller(estado,fecha_inicio,fecha_fin,usuario_id,talleres(nombre)),' +
+  'produccion_taller(estado,fecha_inicio,fecha_fin,usuario_id,piezas_hechas,talleres(nombre)),' +
   'personalizaciones(lugar_bordado,logo_url,notas,personalizacion_hilos(color_hilo)))';
+// Igual, sin las piezas reportadas en la tableta (por si falta sql/reporte_produccion.sql).
+const SELECT_ORDENES_SIN_PIEZAS = SELECT_ORDENES.replace(',piezas_hechas,', ',');
 // Misma consulta sin las columnas nuevas, por si aún no se aplican esos scripts.
 const SELECT_ORDENES_BASE =
   'id,folio,cliente_id,fecha_creacion,fecha_entrega,subtotal,descuento,iva,total,anticipo,notas,' +
@@ -217,7 +219,10 @@ const SELECT_ORDENES_BASE =
 
 /** Órdenes con su árbol de datos (FIFO); si faltan columnas nuevas, usa la consulta base. */
 async function consultarOrdenes() {
-  const r = await supabase.from('ordenes').select(SELECT_ORDENES).order('created_at', { ascending: true });
+  let r = await supabase.from('ordenes').select(SELECT_ORDENES).order('created_at', { ascending: true });
+  if (r.error?.code === '42703') {
+    r = await supabase.from('ordenes').select(SELECT_ORDENES_SIN_PIEZAS).order('created_at', { ascending: true });
+  }
   if (r.error?.code === '42703') {
     return supabase.from('ordenes').select(SELECT_ORDENES_BASE).order('created_at', { ascending: true });
   }
@@ -388,6 +393,12 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
                 .filter((x: any) => x.talleres?.nombre)
                 .map((x: any) => [x.talleres.nombre, { inicio: x.fecha_inicio ?? undefined, fin: x.fecha_fin ?? undefined }])
             );
+            // Piezas reportadas en la tableta en cada taller (avance parcial).
+            const piezasTaller = Object.fromEntries(
+              (d.produccion_taller ?? [])
+                .filter((x: any) => x.talleres?.nombre && x.piezas_hechas != null)
+                .map((x: any) => [x.talleres.nombre, Number(x.piezas_hechas)])
+            );
             // Quién tiene asignado el producto en cada taller (p. ej. el diseñador).
             const responsables = Object.fromEntries(
               (d.produccion_taller ?? [])
@@ -424,6 +435,7 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
                 : 'fabricacion',
               talleres,
               progreso,
+              piezasTaller,
               personalizacion: personalizacionRaw
                 ? {
                     lugarBordado: personalizacionRaw.lugar_bordado ?? undefined,
@@ -741,8 +753,15 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
     }
   }, [userId, refresh]);
 
+  // Memorizado: el proveedor se vuelve a dibujar cada vez que cambia la sesión (useAuth),
+  // y sin esto cada página que usa useErpData se redibujaría aunque los datos sigan iguales.
+  const value = useMemo(
+    () => ({ ...data, loading, error, refresh, crearOrden, actualizarProgresoTaller, registrarPago, editarOrden, marcarEntregada }),
+    [data, loading, error, refresh, crearOrden, actualizarProgresoTaller, registrarPago, editarOrden, marcarEntregada]
+  );
+
   return (
-    <ErpDataContext.Provider value={{ ...data, loading, error, refresh, crearOrden, actualizarProgresoTaller, registrarPago, editarOrden, marcarEntregada }}>
+    <ErpDataContext.Provider value={value}>
       {children}
     </ErpDataContext.Provider>
   );

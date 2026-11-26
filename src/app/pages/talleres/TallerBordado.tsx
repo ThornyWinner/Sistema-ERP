@@ -1,10 +1,10 @@
 /**
- * TallerBordado.tsx — Tablero Kanban del taller de Bordado (ruta /talleres/bordado).
+ * TallerBordado.tsx — Tablero de supervisión del taller de Bordado (ruta /talleres/bordado).
  *
- * Muestra los productos cuyo flujo incluye "bordado" agrupados por su estado en este
- * taller; Iniciar/Completar guardan el avance en Supabase. Cada tarjeta muestra los
- * datos de personalización capturados en la orden (logotipo y colores de hilo), más
- * un contador de bordados y una casilla de revisión final (solo visuales).
+ * Tablero de supervisión: muestra los productos cuyo flujo incluye "bordado" agrupados
+ * por su estado en este taller, con las piezas reportadas en la tableta y quién las hizo,
+ * y los datos de personalización de la orden (logotipo y colores de hilo). El estado lo
+ * mueve la tableta; solo el administrador primario puede Iniciar / Completar para corregir.
  *
  * Si el producto tiene logos de la biblioteca (sql/diseno_biblioteca_fichas.sql), se
  * muestran con sus medidas, hilos y puntadas, y se descarga el archivo de ponchado
@@ -30,6 +30,8 @@ import CatalogoHilosDialog from "../../components/disenos/CatalogoHilosDialog";
 import { descargarArchivoLogo, resumenMedidas } from "../../lib/logosCliente";
 import { buscarHilo, textoProblemasHilo, useCatalogoHilos } from "../../lib/hilos";
 import { ESTADO_MUESTRA, useMuestrasBordado } from "../../lib/muestraBordado";
+import { useSupervisionTaller } from "../../components/SupervisionTaller";
+import type { TallerEstado } from "../../data/modelo";
 
 export default function TallerBordado() {
   const { user } = useAuth();
@@ -37,6 +39,7 @@ export default function TallerBordado() {
   const ficha = useFichaTaller();
   const hilos = useCatalogoHilos();
   const muestras = useMuestrasBordado();
+  const supervision = useSupervisionTaller("bordado");
   const [muestra, setMuestra] = useState<DatosMuestra | null>(null);
   const [catalogo, setCatalogo] = useState(false);
   const puedeSubirMuestra = ["admin_primario", "bordador", "disenador"].includes(user?.rol ?? "");
@@ -61,6 +64,7 @@ export default function TallerBordado() {
           cantidad: producto.cantidad,
           fechaEntrega: orden.fechaEntrega,
           estado,
+          avance: supervision.avanceDe(producto),
           detalles: (
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-xs">
@@ -153,22 +157,6 @@ export default function TallerBordado() {
                   </button>
                 </div>
               )}
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Bordados completados:</span>
-                <input
-                  type="number"
-                  min="0"
-                  max={producto.cantidad}
-                  defaultValue={0}
-                  className="w-16 px-2 py-1 bg-input-background border border-border rounded text-center"
-                />
-              </div>
-              <div className="pt-2 border-t border-border">
-                <label className="flex items-center gap-2 text-xs">
-                  <input type="checkbox" className="rounded" />
-                  <span className="text-muted-foreground">Revisión final</span>
-                </label>
-              </div>
               {ficha.boton(orden, producto)}
             </div>
           ),
@@ -179,7 +167,7 @@ export default function TallerBordado() {
   );
 
   // Extrae el id del producto y guarda el nuevo estado de Bordado (la BD exige la muestra aprobada).
-  const handleChangeEstado = async (itemId: string, nuevoEstado: any) => {
+  const handleChangeEstado = async (itemId: string, nuevoEstado: TallerEstado) => {
     const [, productoId] = itemId.split("::");
     try {
       await actualizarProgresoTaller(productoId, "bordado", nuevoEstado);
@@ -188,17 +176,22 @@ export default function TallerBordado() {
     }
   };
 
-  const encabezado = hilos.disponible ? (
-    <div className="flex justify-end">
-      <button
-        type="button"
-        onClick={() => setCatalogo(true)}
-        className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-secondary"
-      >
-        <Spool className="w-4 h-4" /> Catálogo de hilos
-      </button>
+  const encabezado = (
+    <div className="space-y-3">
+      {supervision.aviso}
+      {hilos.disponible && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setCatalogo(true)}
+            className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-secondary"
+          >
+            <Spool className="w-4 h-4" /> Catálogo de hilos
+          </button>
+        </div>
+      )}
     </div>
-  ) : undefined;
+  );
 
   return (
     <>
@@ -206,7 +199,7 @@ export default function TallerBordado() {
         titulo="Taller de Bordado"
         descripcion="Bordado de logos y detalles personalizados"
         ordenes={ordenesTaller}
-        onChangeEstado={handleChangeEstado}
+        onChangeEstado={supervision.puedeCambiar ? handleChangeEstado : undefined}
         encabezado={encabezado}
       />
       {ficha.dialogo}

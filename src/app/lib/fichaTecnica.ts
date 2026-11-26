@@ -24,7 +24,7 @@ import {
   esPdfRuta,
   type LogoCliente,
 } from "./logosCliente";
-import type { Orden, ProductoOrden, Taller } from "../data/mockData";
+import type { Orden, ProductoOrden, Taller } from "../data/modelo";
 
 export interface FichaTecnica {
   detalleId: string;

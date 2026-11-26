@@ -275,7 +275,7 @@ Nunca almacenar en el repositorio:
 
 ## 11. Datos de demostración
 
-Los datos mock del prototipo ya se eliminaron. `src/app/data/mockData.ts` conserva su nombre por historia, pero hoy **solo contiene los tipos TypeScript** del modelo de la UI (`Orden`, `Producto`, `Material`…), a los que `ErpDataContext` convierte las filas de Supabase. `mockUsers.ts` ya no existe.
+Los datos mock del prototipo ya se eliminaron. `src/app/data/modelo.ts` (antes `mockData.ts`) **solo contiene los tipos TypeScript** del modelo de la UI (`Orden`, `Producto`, `Material`…), a los que `ErpDataContext` convierte las filas de Supabase. `mockUsers.ts` ya no existe.
 
 Los datos de prueba viven en la base de datos (p. ej. `sql/seed_notificaciones.sql`) y las cuentas de prueba en `Credenciales.txt`, que está en `.gitignore`. Esas credenciales son exclusivamente de prueba y no deben reutilizarse en producción.
 

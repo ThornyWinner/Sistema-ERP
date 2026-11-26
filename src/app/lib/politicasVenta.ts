@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { formatMonto } from "./pagos";
 import { useAuth } from "../context/AuthContext";
-import type { MetodoPago } from "../data/mockData";
+import type { MetodoPago } from "../data/modelo";
 
 export const DESCUENTO_MAX_PCT_DEFECTO = 10;
 

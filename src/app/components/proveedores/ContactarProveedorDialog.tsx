@@ -11,7 +11,7 @@
  * correo o WhatsApp.
  */
 import { Phone, Mail, MessageCircle, Copy, User, AlertTriangle } from "lucide-react";
-import type { Material, Proveedor } from "../../data/mockData";
+import type { Material, Proveedor } from "../../data/modelo";
 import { copiarTexto as copiar, telefonoWhatsApp } from "../../lib/contacto";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";

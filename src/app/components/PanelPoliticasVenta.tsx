@@ -6,7 +6,7 @@
  * guardado; para el administrador primario son informativos (él autoriza).
  */
 import { AlertTriangle, Info, Loader2, ShieldCheck } from "lucide-react";
-import type { MetodoPago } from "../data/mockData";
+import type { MetodoPago } from "../data/modelo";
 import { formatMonto } from "../lib/pagos";
 import type { usePoliticasVenta } from "../lib/politicasVenta";
 

@@ -7,8 +7,12 @@
  *
  * Si se pasa `onChangeEstado`, las tarjetas incluyen botones para avanzar el trabajo:
  * "Iniciar" (pendiente → en proceso) y "Completar" (en proceso → terminado).
+ *
+ * Con `avance` (talleres que reportan en la tableta) cada tarjeta muestra las piezas
+ * hechas y quién las hizo; "Completar" pide confirmación si todavía faltan piezas.
  */
 import { ReactNode } from "react";
+import { confirmar } from "./Confirmar";
 import StatusBadge from "./StatusBadge";
 import { Card, CardContent } from "./Card";
 import { Clock, User, Package } from "lucide-react";
@@ -30,6 +34,43 @@ interface OrdenTaller {
   detalles?: ReactNode;
   /** Pendiente, pero bloqueado esperando algo externo (va en la columna de espera). */
   espera?: boolean;
+  /** Piezas reportadas en la tableta y quién las hizo. */
+  avance?: AvanceTarjeta;
+}
+
+export interface AvanceTarjeta {
+  hechas: number;
+  total: number;
+  personas?: { nombre: string; piezas: number }[];
+}
+
+/** Barra "18 / 30 piezas" y el reparto por persona ("Doña Mary 11 · Doña Lupe 7"). */
+function BloqueAvance({ avance }: { avance: AvanceTarjeta }) {
+  const pct = avance.total > 0 ? Math.min(100, Math.round((avance.hechas * 100) / avance.total)) : 0;
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">Avance</span>
+        <span className="font-medium tabular-nums text-foreground">
+          {avance.hechas} / {avance.total} piezas
+        </span>
+      </div>
+      <div
+        className="w-full h-2 bg-secondary rounded-full overflow-hidden"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={avance.total}
+        aria-valuenow={avance.hechas}
+      >
+        <div className={`h-full ${pct >= 100 ? "bg-status-completed" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+      </div>
+      {avance.personas && avance.personas.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {avance.personas.map((p) => `${p.nombre} ${p.piezas}`).join(" · ")}
+        </p>
+      )}
+    </div>
+  );
 }
 
 interface TallerKanbanProps {
@@ -53,6 +94,22 @@ export default function TallerKanban({
   tituloEspera = "En espera",
 }: TallerKanbanProps) {
   // Agrupa los trabajos por estado para llenar cada columna.
+  // Completar con piezas faltantes según la tableta: se confirma antes (corrección del admin).
+  const completar = async (orden: OrdenTaller) => {
+    if (!onChangeEstado) return;
+    const a = orden.avance;
+    if (a && a.hechas < a.total) {
+      const ok = await confirmar({
+        titulo: "¿Completar con piezas faltantes?",
+        mensaje: `En la tableta van ${a.hechas} de ${a.total} piezas de ${orden.numero}. Si lo completas, el trabajo pasa al siguiente taller aunque falten ${a.total - a.hechas}.`,
+        confirmar: "Completar de todos modos",
+        peligro: true,
+      });
+      if (!ok) return;
+    }
+    onChangeEstado(orden.id, "completed");
+  };
+
   const enEspera = ordenes.filter((o) => o.estado === "pending" && o.espera);
   const ordenesPorEstado = {
     pending: ordenes.filter((o) => o.estado === "pending" && !o.espera),
@@ -97,6 +154,7 @@ export default function TallerKanban({
                         Entrega: {formatFecha(orden.fechaEntrega)}
                       </p>
                     </div>
+                    {orden.avance && <BloqueAvance avance={orden.avance} />}
                     {orden.detalles && <div className="pt-2 border-t border-border">{orden.detalles}</div>}
                   </CardContent>
                 </Card>
@@ -142,7 +200,8 @@ export default function TallerKanban({
                       Entrega: {formatFecha(orden.fechaEntrega)}
                     </p>
                   </div>
-                  {orden.detalles && <div className="pt-2 border-t border-border">{orden.detalles}</div>}
+                  {orden.avance && <BloqueAvance avance={orden.avance} />}
+                    {orden.detalles && <div className="pt-2 border-t border-border">{orden.detalles}</div>}
                   {/* Pasa el trabajo a "En Proceso" */}
                   {onChangeEstado && (
                     <button
@@ -200,11 +259,12 @@ export default function TallerKanban({
                       Entrega: {formatFecha(orden.fechaEntrega)}
                     </p>
                   </div>
-                  {orden.detalles && <div className="pt-2 border-t border-border">{orden.detalles}</div>}
+                  {orden.avance && <BloqueAvance avance={orden.avance} />}
+                    {orden.detalles && <div className="pt-2 border-t border-border">{orden.detalles}</div>}
                   {/* Marca el trabajo como terminado en este taller */}
                   {onChangeEstado && (
                     <button
-                      onClick={() => onChangeEstado(orden.id, "completed")}
+                      onClick={() => void completar(orden)}
                       className="w-full mt-2 px-3 py-2 bg-status-completed text-primary-foreground dark:bg-emerald-600 dark:hover:bg-emerald-700 rounded-lg hover:bg-status-completed/90 transition-colors text-sm"
                     >
                       Completar
@@ -254,7 +314,8 @@ export default function TallerKanban({
                       Cantidad: {orden.cantidad} uds
                     </p>
                   </div>
-                  {orden.detalles && <div className="pt-2 border-t border-border">{orden.detalles}</div>}
+                  {orden.avance && <BloqueAvance avance={orden.avance} />}
+                    {orden.detalles && <div className="pt-2 border-t border-border">{orden.detalles}</div>}
                 </CardContent>
               </Card>
             ))}

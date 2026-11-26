@@ -11,7 +11,7 @@
 import { supabase } from "./supabase";
 import { calcularImportes } from "./impuestos";
 import { redondearCentavos, totalPagado } from "./pagos";
-import type { Orden, ProductoOrden } from "../data/mockData";
+import type { Orden, ProductoOrden } from "../data/modelo";
 
 export type MotivoDevolucion = "talla" | "defecto" | "error_pedido" | "no_le_gusto" | "otro";
 

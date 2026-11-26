@@ -58,7 +58,7 @@ import { HORAS_SIN_RESPUESTA, horasEsperando, textoEspera } from "../../lib/esta
 import { CALIDADES, FALTANTES, useSolicitudesDiseno } from "../../lib/solicitudDiseno";
 import { SEMAFORO, asignarDisenador, diasParaEntrega, semaforoEntrega, useDisenadores } from "../../lib/asignacionDiseno";
 import { textoProblemasHilo, useCatalogoHilos } from "../../lib/hilos";
-import type { Orden, ProductoOrden } from "../../data/mockData";
+import type { Orden, ProductoOrden } from "../../data/modelo";
 
 interface Destino {
   ordenId: string;
