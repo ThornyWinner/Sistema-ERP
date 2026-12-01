@@ -96,6 +96,13 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Bandeja "Mis pendientes del día": seguimientos, cotizaciones, cobranza, órdenes…
+      route: '/pendientes',
+      label: 'Mis pendientes',
+      icon: 'ListTodo',
+      permission: noPermission,
+    },
+    {
       // Cotizaciones a clientes; se convierten en orden cuando el cliente acepta.
       route: '/cotizaciones',
       label: 'Cotizaciones',
@@ -174,6 +181,14 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       route: '/produccion/personal',
       label: 'Producción por persona',
       icon: 'Users',
+      permission: noPermission,
+    },
+    {
+      // Cola y capacidad de cada taller (fecha de entrega sugerida): el primario fija
+      // capacidades; el secundario consulta.
+      route: '/produccion/carga',
+      label: 'Carga de talleres',
+      icon: 'Gauge',
       permission: noPermission,
     },
     {
@@ -264,6 +279,13 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Costo y margen real por orden y por cliente: exclusivo del admin primario.
+      route: '/costos',
+      label: 'Costos y márgenes',
+      icon: 'Calculator',
+      permission: noPermission,
+    },
+    {
       route: '/usuarios',
       label: 'Gestión de Usuarios',
       icon: 'Users',
@@ -280,6 +302,13 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       route: '/asistencia',
       label: 'Asistencia',
       icon: 'Clock',
+      permission: noPermission,
+    },
+    {
+      // Prenómina semanal (checadas, retardos, incidencias, vacaciones): admin primario.
+      route: '/prenomina',
+      label: 'Prenómina',
+      icon: 'Wallet',
       permission: noPermission,
     },
     {
@@ -308,12 +337,14 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
     // Administrador secundario: ve todos los módulos en solo lectura, excepto:
     //  - Órdenes y Cotizaciones: crea las suyas y edita/abona solo las que registró él
     //    (en Cobranza ve toda la cartera y abona solo a sus órdenes).
-    //  - Permisos Vacacionales, Asistencia (datos del personal) y Activo Fijo: sin acceso,
-    //    exclusivos del primario.
+    //  - Permisos Vacacionales, Asistencia y Prenómina (datos del personal), Activo Fijo y
+    //    Costos y márgenes: sin acceso, exclusivos del primario.
     case 'admin_secundario':
       return routes.map(r => {
-        if (r.route === '/vacaciones' || r.route === '/asistencia' || r.route === '/activo-fijo' || r.route === '/tableta') return r;
+        if (r.route === '/vacaciones' || r.route === '/asistencia' || r.route === '/activo-fijo' || r.route === '/tableta' ||
+            r.route === '/costos' || r.route === '/prenomina') return r;
         if (r.route === '/ordenes' || r.route === '/cotizaciones') return { ...r, permission: ordenesPropiasPermission };
+        if (r.route === '/pendientes') return { ...r, permission: fullPermission };
         if (r.route === '/catalogos/clientes' || r.route === '/clientes/historial') return { ...r, permission: clientesPermission };
         if (r.route === '/devoluciones') return { ...r, permission: ordenesPropiasPermission };
         // Tallas y autorizaciones: las suyas (pide autorizaciones; no las aprueba).
@@ -322,14 +353,14 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
       });
 
     // Vendedor: control total del Dashboard, Órdenes, Cotizaciones, Cobranza, Avance de pedidos,
-    // Devoluciones, Historial de clientes, Tallas del cliente y Autorizaciones (lo suyo);
+    // Devoluciones, Historial de clientes, Tallas del cliente, Autorizaciones y Mis pendientes (lo suyo);
     // inventarios en solo lectura.
     case 'vendedor':
       return routes.map(r => {
         if (
           r.route === '/' || r.route === '/ordenes' || r.route === '/cotizaciones' || r.route === '/cobranza' ||
           r.route === '/avance' || r.route === '/devoluciones' || r.route === '/clientes/historial' ||
-          r.route === '/tallas' || r.route === '/autorizaciones'
+          r.route === '/tallas' || r.route === '/autorizaciones' || r.route === '/pendientes'
         ) {
           return { ...r, permission: fullPermission };
         }

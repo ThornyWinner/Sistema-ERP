@@ -6,9 +6,10 @@
  * Diseño como CONTPAQi Vende: a la izquierda los datos del receptor; a la derecha las
  * pestañas Conceptos, Detalles de factura y CFDI relacionados.
  *
- * Mientras no esté conectado el PAC la factura se guarda como BORRADOR (sin folio ni
- * UUID): se puede preparar, revisar y corregir. "Guardar y timbrar" queda deshabilitado
- * y una lista indica lo que falta para poder timbrarla.
+ * Las facturas se timbran en CONTPAQi: aquí solo existe el BORRADOR (sin folio ni UUID),
+ * útil para preparar y revisar las partidas antes de capturarlas allá. Ya timbrada, se
+ * sube el XML a la orden (FacturaOrdenCard / SubirFacturaDialog). Ya no hay botones que
+ * lleven aquí salvo los borradores existentes; la ruta queda por compatibilidad.
  * Solo el administrador principal crea y edita; el secundario consulta.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -23,7 +24,6 @@ import {
   Pencil,
   Plus,
   Save,
-  Stamp,
   Trash2,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -33,7 +33,6 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../components/ui/tooltip";
 import DesgloseImportes from "../../components/DesgloseImportes";
 import PartidaDialog, { type ProductoFacturable } from "../../components/facturacion/PartidaDialog";
 import { hoyISO } from "../../lib/fechas";
@@ -435,7 +434,6 @@ export default function FacturaForm() {
     global_meses: meses,
     conceptos,
   });
-  const serieActual = series.find((s) => s.serie === serie);
 
   // ----- acciones
   const guardar = async () => {
@@ -582,8 +580,8 @@ export default function FacturaForm() {
               <Campo label="Folio">
                 <Input
                   readOnly
-                  value={cfdi?.folio ?? (serieActual ? `${serieActual.ultimo_folio + 1}*` : "")}
-                  title="El folio definitivo se asigna al timbrar"
+                  value={cfdi?.folio ?? "—*"}
+                  title="El folio lo asigna CONTPAQi al timbrar"
                 />
               </Campo>
               <Campo label="Fecha documento" requerido>
@@ -593,7 +591,7 @@ export default function FacturaForm() {
                 <Input readOnly value={cfdi ? ESTADO_CFDI[cfdi.estado].label : "No timbrado"} />
               </Campo>
             </div>
-            {!cfdi?.folio && <p className="text-xs text-muted-foreground -mt-2">* El folio se asigna al timbrar.</p>}
+            {!cfdi?.folio && <p className="text-xs text-muted-foreground -mt-2">* El folio lo asigna CONTPAQi al timbrar.</p>}
 
             {editable && !esGlobal && (
               <Campo label="Buscar cliente">
@@ -869,12 +867,12 @@ export default function FacturaForm() {
             <div className="text-sm min-w-0">
               {pendientes.length === 0 ? (
                 <p className="flex items-center gap-2 text-status-completed-text">
-                  <CheckCircle2 className="w-5 h-5" /> Lista para timbrar en cuanto se conecte el PAC.
+                  <CheckCircle2 className="w-5 h-5" /> Datos completos: captúrala y tímbrala en CONTPAQi; después sube el XML a la orden.
                 </p>
               ) : (
                 <>
                   <p className="flex items-center gap-2 font-medium">
-                    <AlertTriangle className="w-5 h-5 text-status-in-progress" /> Falta para poder timbrar:
+                    <AlertTriangle className="w-5 h-5 text-status-in-progress" /> Falta para poder facturar:
                   </p>
                   <ul className="mt-2 ml-7 list-disc text-muted-foreground space-y-0.5">
                     {pendientes.map((p) => (
@@ -893,20 +891,6 @@ export default function FacturaForm() {
               <Button variant="secondary" onClick={guardar} disabled={guardando}>
                 {guardando ? <Loader2 className="animate-spin" /> : <Save />} Guardar borrador
               </Button>
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span tabIndex={0}>
-                      <Button disabled>
-                        <Stamp /> Guardar y timbrar
-                      </Button>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>Disponible cuando se conecte el PAC (Timbra de CONTPAQi)</p>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
             </div>
           </CardContent>
         </Card>
@@ -915,7 +899,7 @@ export default function FacturaForm() {
       {!editable && cfdi && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <FileCheck2 className="w-4 h-4" />
-          {cfdi.estado === "borrador" ? "Solo el administrador principal puede modificar borradores." : "Factura timbrada: solo consulta."}
+          {cfdi.estado === "borrador" ? "Solo el administrador principal puede modificar borradores." : "Factura timbrada en CONTPAQi: solo consulta."}
         </p>
       )}
 

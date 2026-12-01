@@ -9,20 +9,29 @@
  *
  * El botón "Agregar Material" usa PermissionButton (deshabilitado si el rol no puede
  * crear) y el administrador secundario ve un aviso de modo solo lectura.
+ *
+ * Por material: "Compra" (sube existencia y recalcula el precio promedio ponderado),
+ * "Conteo" (ajuste por inventario físico) y "Kárdex" (historial de movimientos).
+ * Compra y conteo son solo del administrador primario.
  */
 import { useState } from "react";
 import { useBusquedaUrl } from "../hooks/useBusquedaUrl";
 import { useNavigate } from "react-router";
 import { Card, CardContent, CardHeader } from "../components/Card";
 import { useErpData } from "../context/ErpDataContext";
-import { Search, Filter, Plus, AlertTriangle, Lock } from "lucide-react";
+import { Search, Filter, Plus, AlertTriangle, Lock, ArrowDownToLine, ClipboardCheck, History } from "lucide-react";
 import PermissionButton from "../components/PermissionButton";
 import { useAuth } from "../context/AuthContext";
+import MovimientosMaterialDialog, { type PestanaMaterial } from "../components/materiales/MovimientosMaterialDialog";
 
 export default function InventarioMateriales() {
   // Materiales reales de Supabase (alias mockMateriales del prototipo).
-  const { materiales: mockMateriales } = useErpData();
+  const { materiales: mockMateriales, proveedores, refresh } = useErpData();
   const { user } = useAuth();
+  const esPrimario = user?.rol === "admin_primario";
+  // Material abierto en el diálogo de compra / conteo / kárdex.
+  const [abierto, setAbierto] = useState<{ id: string; pestana: PestanaMaterial } | null>(null);
+  const materialAbierto = abierto ? mockMateriales.find((m) => m.id === abierto.id) ?? null : null;
   const navigate = useNavigate();
   // Estado de los filtros: texto, tipo ("all" | tela | hilo | accesorio) y stock ("all" | bajo | normal).
   const [searchTerm, setSearchTerm] = useBusquedaUrl();
@@ -141,6 +150,9 @@ export default function InventarioMateriales() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Estado
                   </th>
+                  <th className="px-6 py-3 text-right text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -191,6 +203,32 @@ export default function InventarioMateriales() {
                             Normal
                           </span>
                         )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex justify-end gap-1">
+                          {esPrimario && (
+                            <>
+                              <button type="button" onClick={() => setAbierto({ id: material.id, pestana: "compra" })}
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10"
+                                title="Registrar compra">
+                                <ArrowDownToLine className="w-4 h-4" />
+                                Compra
+                              </button>
+                              <button type="button" onClick={() => setAbierto({ id: material.id, pestana: "conteo" })}
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary"
+                                title="Conteo físico">
+                                <ClipboardCheck className="w-4 h-4" />
+                                Conteo
+                              </button>
+                            </>
+                          )}
+                          <button type="button" onClick={() => setAbierto({ id: material.id, pestana: "kardex" })}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary"
+                            title="Kárdex">
+                            <History className="w-4 h-4" />
+                            Kárdex
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -257,6 +295,15 @@ export default function InventarioMateriales() {
           </CardContent>
         </Card>
       </div>
+
+      <MovimientosMaterialDialog
+        material={materialAbierto}
+        pestana={abierto?.pestana ?? "kardex"}
+        puedeEditar={esPrimario}
+        proveedores={proveedores}
+        onCerrar={() => setAbierto(null)}
+        onCambio={() => void refresh()}
+      />
     </div>
   );
 }

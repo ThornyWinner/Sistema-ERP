@@ -1,7 +1,8 @@
 /**
  * DashboardVendedor.tsx — Panel personal de ventas (rol vendedor).
  *
- * Solo resume las órdenes del vendedor que inició sesión: avance de su meta del mes y
+ * Solo resume las órdenes del vendedor que inició sesión: sus pendientes del día
+ * (PendientesCard), avance de su meta del mes y
  * comisión (MetaMensualCard), lo vendido, órdenes activas,
  * saldo por cobrar, entregas próximas, tipos de venta, órdenes con saldo pendiente,
  * órdenes recientes y estado financiero.
@@ -29,6 +30,7 @@ import {
   TarjetasTiposVenta,
 } from "./secciones";
 import MetaMensualCard from "./MetaMensualCard";
+import PendientesCard from "./PendientesCard";
 
 /** Lo que falta por cobrar de una orden: total − pagos registrados. */
 const saldoDe = (o: Orden) => saldoPendiente(o);
@@ -87,6 +89,8 @@ export default function DashboardVendedor() {
           footer={vencidas > 0 ? `${vencidas} vencidas` : "En los próximos 5 días"}
         />
       </div>
+
+      <PendientesCard />
 
       <MetaMensualCard vendedorId={user?.id} />
 

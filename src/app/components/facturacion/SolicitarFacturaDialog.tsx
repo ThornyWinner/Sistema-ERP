@@ -2,7 +2,8 @@
  * SolicitarFacturaDialog.tsx — El vendedor marca "el cliente requiere factura" con los
  * datos fiscales del receptor (tal como vienen en su constancia de situación fiscal),
  * el uso del CFDI, el método y la forma de pago. Se prellena con lo guardado en el
- * cliente y con cómo se pagó la orden; el admin primario la emite (sql/solicitudes_factura.sql).
+ * cliente y con cómo se pagó la orden; el admin primario la timbra en CONTPAQi y sube el XML y el PDF a la orden
+ * (sql/solicitudes_factura.sql, sql/facturas_xml_orden.sql).
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -80,7 +81,7 @@ export default function SolicitarFacturaDialog({
     setGuardando(true);
     try {
       await solicitarFactura(orden.id, { ...d, rfc, cp: d.cp.trim() });
-      toast.success("Factura solicitada", { description: "Se avisó al administrador; te avisaremos cuando quede emitida." });
+      toast.success("Factura solicitada", { description: "Se avisó al administrador. Te avisaremos cuando el PDF y el XML estén en la orden." });
       onSolicitada();
     } catch (err: any) {
       toast.error("No se pudo solicitar la factura", { description: err?.message, duration: 10000 });

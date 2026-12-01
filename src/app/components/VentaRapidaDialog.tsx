@@ -15,6 +15,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
+import { useErpData } from "../context/ErpDataContext";
+import CampoAutocompletar from "./CampoAutocompletar";
+import { useSugerenciasCliente } from "../lib/sugerenciasCaptura";
 import { describirVariante, type MetodoPago, type Producto } from "../data/modelo";
 import { hoyISO } from "../lib/fechas";
 import { calcularImportes } from "../lib/impuestos";
@@ -69,6 +72,8 @@ export default function VentaRapidaDialog({
 }: VentaRapidaDialogProps) {
   // Usuario actual: queda registrado como vendedor de la orden.
   const { user } = useAuth();
+  const { ordenes } = useErpData();
+  const sugerenciasCliente = useSugerenciasCliente(isOpen, ordenes);
   // Datos del formulario (cliente, contacto opcional y forma de pago).
   const [formData, setFormData] = useState<{
     cliente: string;
@@ -296,15 +301,22 @@ export default function VentaRapidaDialog({
                     <User className="w-4 h-4 inline mr-2" />
                     Cliente *
                   </label>
-                  <input
-                    type="text"
+                  <CampoAutocompletar
                     required
                     value={formData.cliente}
-                    onChange={(e) =>
-                      setFormData({ ...formData, cliente: e.target.value })
+                    onChange={(cliente) => setFormData({ ...formData, cliente })}
+                    sugerencias={sugerenciasCliente}
+                    onElegir={(s) =>
+                      setFormData({
+                        ...formData,
+                        cliente: s.dato.nombre,
+                        clienteTelefono: s.dato.telefono || formData.clienteTelefono,
+                        clienteEmail: s.dato.email || formData.clienteEmail,
+                      })
                     }
+                    mostrarVacio={false}
                     className="w-full px-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    placeholder="Nombre del cliente"
+                    placeholder="Nombre, RFC o teléfono del cliente"
                   />
                 </div>
                 <div>

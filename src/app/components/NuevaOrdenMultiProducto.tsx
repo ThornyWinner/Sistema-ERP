@@ -4,6 +4,9 @@
  *
  * Secciones:
  *  1. Información general: cliente, teléfono y correo de contacto, fecha de entrega, método de pago y anticipo.
+ *     El cliente se autocompleta con el catálogo y los atendidos antes (llena teléfono y correo), y el
+ *     nombre de cada producto con lo que ese cliente ya pidió, el catálogo y lo vendido antes
+ *     (lib/sugerenciasCaptura.ts).
  *     (Las órdenes se atienden por orden de llegada — FIFO —, por lo que no se captura prioridad.)
  *  2. Productos: lista de tarjetas plegables; cada producto tiene su tipo de producción
  *     (venta directa / fabricación / comercialización), prenda, talla, color, marca,
@@ -20,7 +23,7 @@
  * autorización aprobada y vigente para ese cliente que cubra el descuento y el saldo, el
  * formulario deja de bloquear y la BD acepta la orden.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { TIPOS_PRENDA, describirVariante, type Taller, type TipoVenta, type MetodoPago, type Producto, type VarianteProducto } from "../data/modelo";
 import { useErpData } from "../context/ErpDataContext";
@@ -28,6 +31,9 @@ import { useAuth } from "../context/AuthContext";
 import { fechaISO, hoyISO } from "../lib/fechas";
 import { calcularImportes } from "../lib/impuestos";
 import DesgloseImportes from "./DesgloseImportes";
+import SugerenciaFechaEntrega from "./SugerenciaFechaEntrega";
+import CampoAutocompletar from "./CampoAutocompletar";
+import { sugerenciasProducto, useSugerenciasCliente, type ProductoSugerido } from "../lib/sugerenciasCaptura";
 import PanelPoliticasVenta from "./PanelPoliticasVenta";
 import { usePoliticasVenta } from "../lib/politicasVenta";
 import SolicitarAutorizacionDialog from "./autorizaciones/SolicitarAutorizacionDialog";
@@ -222,12 +228,18 @@ export default function NuevaOrdenMultiProducto({
   const esCotizacion = modo === "cotizacion";
   // Proveedores reales de Supabase (se conserva el alias mockProveedores del prototipo).
   // `catalogo`: productos del inventario con sus variantes y stock (para venta directa).
-  const { proveedores: mockProveedores, productos: catalogo } = useErpData();
+  const { proveedores: mockProveedores, productos: catalogo, ordenes } = useErpData();
   // Catálogo de hilos (sql/diseno_organizacion.sql): sugiere hilos estandarizados y avisa si están agotados.
   const catalogoHilos = useCatalogoHilos();
   const { user } = useAuth();
   // Datos generales de la orden.
   const [formData, setFormData] = useState(formVacio);
+  // Autocompletado: clientes conocidos y productos (historial del cliente, catálogo).
+  const sugerenciasCliente = useSugerenciasCliente(isOpen, ordenes);
+  const sugerenciasProd = useMemo(
+    () => (isOpen ? sugerenciasProducto(formData.cliente, ordenes, catalogo) : []),
+    [isOpen, formData.cliente, ordenes, catalogo]
+  );
 
   // Lista de productos capturados; empieza con un producto vacío.
   const [productos, setProductos] = useState<ProductoCaptura[]>(() => [productoVacio()]);
@@ -429,6 +441,54 @@ export default function NuevaOrdenMultiProducto({
       precioUnitario: precioLista,
       // En una cotización no se aparta stock: la cantidad no se limita a lo disponible.
       cantidad,
+    });
+  };
+
+  /**
+   * Llena la partida con un producto sugerido: lo que el cliente pidió antes (prenda,
+   * talla, color, corte, marca, bordado, talleres y último precio) o un producto del
+   * catálogo (con su precio de lista). La cantidad capturada no se toca.
+   */
+  const elegirSugerido = (index: number, s: ProductoSugerido) => {
+    const actual = productos[index];
+    if (s.origen === "catalogo") {
+      const p = s.producto;
+      actualizarCampos(index, {
+        nombre: p.nombre,
+        tipoPrenda: p.tipo,
+        productoId: p.id,
+        ...(p.precio > 0 ? { precioLista: p.precio, precioUnitario: p.precio } : {}),
+      });
+      return;
+    }
+    const h = s.partida;
+    const pers = h.personalizacion;
+    // Una partida de stock (venta directa) se toma como referencia, sin apartar su variante.
+    const tipo = h.tipoProduccion === "directa" ? actual.tipoProduccion : h.tipoProduccion;
+    actualizarCampos(index, {
+      nombre: h.nombre,
+      tipoPrenda: h.tipoPrenda || actual.tipoPrenda,
+      marca: h.marca ?? "",
+      corte: h.corte || undefined,
+      manga: h.manga || undefined,
+      talla: h.talla ?? "",
+      color: h.color ?? "",
+      tipoProduccion: tipo,
+      ...(tipo !== "directa" ? { varianteId: undefined, productoId: h.productoId } : {}),
+      ...(tipo === h.tipoProduccion && h.talleres?.length ? { talleres: h.talleres } : {}),
+      ...(tipo === "comercializacion" && h.proveedorId ? { proveedorId: h.proveedorId } : {}),
+      requiereBordado: !!pers?.lugarBordado,
+      ...(pers?.lugarBordado
+        ? {
+            bordadoUbicacion: pers.lugarBordado,
+            bordadoColores: (pers.coloresHilo ?? []).join(", "),
+            bordadoNotas: pers.notas ?? "",
+          }
+        : {}),
+      // El precio que se le dio la última vez (escrito, no de lista).
+      precioUnitario: h.precioUnitario,
+      precioLista: undefined,
+      reglaPrecio: undefined,
     });
   };
 
@@ -680,13 +740,23 @@ export default function NuevaOrdenMultiProducto({
                     <User className="w-4 h-4 inline mr-2" />
                     Cliente *
                   </label>
-                  <input
-                    type="text"
+                  <CampoAutocompletar
                     required
                     value={formData.cliente}
-                    onChange={(e) =>
-                      setFormData({ ...formData, cliente: e.target.value })
+                    onChange={(cliente) => setFormData({ ...formData, cliente })}
+                    sugerencias={sugerenciasCliente}
+                    onElegir={(s) =>
+                      setFormData({
+                        ...formData,
+                        cliente: s.dato.nombre,
+                        // Se toman sus datos de contacto; si no tiene, se respeta lo escrito.
+                        clienteTelefono: s.dato.telefono || formData.clienteTelefono,
+                        clienteEmail: s.dato.email || formData.clienteEmail,
+                      })
                     }
+                    mostrarVacio={false}
+                    placeholder="Escribe nombre, RFC o teléfono"
+                    pie="Elige un cliente para llenar su teléfono y correo, o escribe uno nuevo."
                     className="w-full px-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
@@ -754,6 +824,14 @@ export default function NuevaOrdenMultiProducto({
                     }
                     className="w-full px-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
+                  {/* Fecha que permite la carga actual de los talleres (sql/carga_talleres.sql) */}
+                  {isOpen && (
+                    <SugerenciaFechaEntrega
+                      productos={productos}
+                      fechaElegida={formData.fechaEntrega}
+                      onUsar={(fecha) => setFormData((f) => ({ ...f, fechaEntrega: fecha }))}
+                    />
+                  )}
                 </div>
                 )}
                 {/* Cobro: solo en órdenes (la cotización no recibe pagos) */}
@@ -911,11 +989,12 @@ export default function NuevaOrdenMultiProducto({
                 return (
                   <div
                     key={index}
-                    className="border border-border rounded-lg overflow-hidden"
+                    // Sin overflow-hidden: las sugerencias del nombre se despliegan por encima.
+                    className="border border-border rounded-lg"
                   >
                     {/* Cabecera clicable del producto: resumen (nombre, unidades, importe) */}
                     <div
-                      className="flex items-center justify-between p-4 bg-secondary cursor-pointer"
+                      className={`flex items-center justify-between p-4 bg-secondary cursor-pointer rounded-t-lg ${expandido ? "" : "rounded-b-lg"}`}
                       onClick={() => toggleExpandido(index)}
                     >
                       <div className="flex items-center gap-3">
@@ -980,13 +1059,17 @@ export default function NuevaOrdenMultiProducto({
                             <label className="block text-sm font-medium mb-2">
                               Nombre del Producto *
                             </label>
-                            <input
-                              type="text"
+                            <CampoAutocompletar
                               required
                               value={producto.nombre}
-                              onChange={(e) =>
-                                actualizarProducto(index, "nombre", e.target.value)
+                              onChange={(nombre) =>
+                                // Escrito a mano: deja de apuntar al producto del catálogo elegido.
+                                actualizarCampos(index, producto.productoId ? { nombre, productoId: undefined } : { nombre })
                               }
+                              sugerencias={sugerenciasProd}
+                              onElegir={(s) => elegirSugerido(index, s.dato)}
+                              placeholder={formData.cliente.trim() ? "Busca lo que ya pidió el cliente o en el catálogo" : "Busca en el catálogo o escribe el producto"}
+                              pie="Al elegir se llenan prenda, talla, color, bordado y precio; la cantidad no cambia."
                               className="w-full px-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                             />
                           </div>

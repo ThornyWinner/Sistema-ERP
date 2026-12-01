@@ -22,7 +22,9 @@ import {
   Eye,
   FileDown,
   FileText,
+  Link2,
   MessageCircle,
+  MessageSquareWarning,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -68,8 +70,10 @@ import {
 import {
   ESTADO_COTIZACION_LABEL,
   cambiarEstadoCotizacion,
+  cambiosPendientes,
   capturaDesdeCotizacion,
   eliminarCotizacion,
+  enlaceCotizacion,
   estaAbierta,
   estadoVisible,
   guardarCotizacion,
@@ -83,6 +87,7 @@ import {
 import { claseDiasRestantes, diasRestantes, formatFecha, textoDiasRestantes } from "../lib/fechas";
 import { formatMonto } from "../lib/pagos";
 import { detallePartida } from "../lib/notaOrden";
+import { tiempoRelativo } from "../lib/notificaciones";
 import type { Orden } from "../data/modelo";
 
 type Filtro = "abiertas" | "todas" | "vencidas" | "convertida" | "rechazada";
@@ -112,6 +117,30 @@ function EstadoBadge({ c }: { c: Cotizacion }) {
     </span>
   );
 }
+
+/** "Pidió cambios" o "La vio N veces": lo que hizo el cliente con el enlace. */
+function SenalCliente({ c }: { c: Cotizacion }) {
+  if (cambiosPendientes(c)) {
+    return (
+      <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-primary">
+        <MessageSquareWarning className="w-3.5 h-3.5" /> Pidió cambios
+      </span>
+    );
+  }
+  if (c.estado === "aceptada" && c.respuestaTipo === "aceptada") {
+    return <span className="mt-0.5 block text-xs text-muted-foreground">En línea</span>;
+  }
+  if (c.vecesVista > 0 && estaAbierta(c)) {
+    return (
+      <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground" title={c.ultimaVistaAt ? `Última vez: ${tiempoRelativo(c.ultimaVistaAt)}` : undefined}>
+        <Eye className="w-3.5 h-3.5" /> La vio {c.vecesVista === 1 ? "1 vez" : `${c.vecesVista} veces`}
+      </span>
+    );
+  }
+  return null;
+}
+
+const TEXTO_RESPUESTA = { aceptada: "La aceptó", cambios: "Pidió cambios", rechazada: "No le interesó" } as const;
 
 interface Accion {
   clave: string;
@@ -261,6 +290,23 @@ export default function Cotizaciones() {
     return true;
   };
 
+  /** Copia el enlace para que el cliente vea y responda la cotización en línea. */
+  const copiarEnlace = async (c: Cotizacion) => {
+    if (!c.token) {
+      toast.error("Esta cotización aún no tiene enlace", { description: "¿Ya se aplicó sql/herramientas_vendedor.sql?" });
+      return;
+    }
+    const url = enlaceCotizacion(c.token);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Enlace copiado", {
+        description: c.estado === "borrador" ? "Cuando el cliente lo abra, la cotización pasará a «Enviada»." : url,
+      });
+    } catch {
+      toast.info("Copia este enlace", { description: url, duration: 15000 });
+    }
+  };
+
   const accionesDe = (c: Cotizacion): Accion[] => {
     const editable = puedeEditar(c);
     const v = estadoVisible(c);
@@ -278,6 +324,9 @@ export default function Cotizaciones() {
       lista.push({ clave: "orden", texto: `Ver orden ${c.ordenFolio ?? ""}`.trim(), icono: Eye, principal: true, onClick: () => navigate(`/ordenes/${c.ordenId}`) });
     }
     lista.push({ clave: "pdf", texto: "Guardar en PDF", icono: FileDown, onClick: () => imprimirCotizacion(c) });
+    if (c.token && c.estado !== "rechazada") {
+      lista.push({ clave: "enlace", texto: "Copiar enlace para el cliente", icono: Link2, onClick: () => void copiarEnlace(c) });
+    }
     lista.push({ clave: "contactar", texto: "Contactar cliente", icono: MessageCircle, onClick: () => setContacto(c) });
     if (editable && (c.estado === "borrador" || c.estado === "enviada")) {
       lista.push({
@@ -448,6 +497,7 @@ export default function Cotizaciones() {
                         {c.estado === "convertida" && c.ordenFolio && (
                           <span className="block text-xs text-muted-foreground mt-0.5">{c.ordenFolio}</span>
                         )}
+                        <SenalCliente c={c} />
                       </TableCell>
                       {user?.rol !== "vendedor" && <TableCell className="text-sm whitespace-nowrap">{c.vendedor}</TableCell>}
                       <TableCell onClick={(e) => e.stopPropagation()}>
@@ -500,6 +550,39 @@ export default function Cotizaciones() {
               </DialogHeader>
 
               <div className="space-y-4">
+                {detalle.respuestaTipo && detalle.respuestaAt && (
+                  <div
+                    className={`text-sm rounded-lg px-3 py-2 space-y-1 ${
+                      cambiosPendientes(detalle) ? "bg-primary/10" : "bg-secondary"
+                    }`}
+                  >
+                    <p className="font-medium">
+                      {TEXTO_RESPUESTA[detalle.respuestaTipo]} en línea
+                      {detalle.respuestaNombre && ` · ${detalle.respuestaNombre}`}
+                      <span className="font-normal text-muted-foreground"> · {tiempoRelativo(detalle.respuestaAt)}</span>
+                    </p>
+                    {detalle.respuestaComentario && detalle.respuestaTipo !== "rechazada" && (
+                      <p className="whitespace-pre-line">“{detalle.respuestaComentario}”</p>
+                    )}
+                    {detalle.respuestaTipo === "cambios" && detalle.estado === "enviada" && (
+                      <p className="text-xs text-muted-foreground">
+                        {cambiosPendientes(detalle)
+                          ? "Edita la cotización con los cambios; el cliente verá la versión nueva en el mismo enlace."
+                          : "Ya editaste la cotización después de esta respuesta."}
+                      </p>
+                    )}
+                  </div>
+                )}
+                {detalle.token && estaAbierta(detalle) && (
+                  <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                    <Eye className="w-3.5 h-3.5" />
+                    {detalle.vecesVista > 0 && detalle.vistaAt
+                      ? `El cliente la abrió ${detalle.vecesVista === 1 ? "1 vez" : `${detalle.vecesVista} veces`} · primera ${tiempoRelativo(detalle.vistaAt)}${
+                          detalle.ultimaVistaAt && detalle.vecesVista > 1 ? ` · última ${tiempoRelativo(detalle.ultimaVistaAt)}` : ""
+                        }`
+                      : "El cliente aún no abre el enlace."}
+                  </p>
+                )}
                 {detalle.estado === "rechazada" && detalle.motivoRechazo && (
                   <p className="text-sm rounded-lg bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2">
                     Motivo del rechazo: {detalle.motivoRechazo}
@@ -542,7 +625,7 @@ export default function Cotizaciones() {
                     className={a.peligro ? "text-red-600 dark:text-red-400" : undefined}
                     onClick={() => {
                       // El PDF se imprime sin salir del detalle; lo demás abre otra ventana.
-                      if (a.clave !== "pdf") setDetalle(null);
+                      if (a.clave !== "pdf" && a.clave !== "enlace") setDetalle(null);
                       a.onClick();
                     }}
                   >

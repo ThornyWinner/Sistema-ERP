@@ -3,13 +3,14 @@
  * orden de columnas de CONTPAQi Vende para que el personal la reconozca.
  *
  * Filtro, búsqueda y paginación se resuelven en el servidor (hay miles de registros).
- * Botones: nuevo (solo admin primario, si `rutaNuevo`), importar de CONTPAQi y descargar
- * lo filtrado en CSV.
+ * El timbrado se hace en CONTPAQi. Botones (admin primario): subir el XML timbrado (y su
+ * PDF), opcionalmente ligado a una orden; importar el CSV de CONTPAQi (historial y estado
+ * de cancelación o saldo); y descargar lo filtrado en CSV.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Download, FilePlus2, FileUp, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileUp, Paperclip, Search, Upload } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../context/AuthContext";
 import { useBusquedaUrl } from "../../hooks/useBusquedaUrl";
@@ -18,6 +19,7 @@ import { Button } from "../ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import ImportarCsvDialog from "./ImportarCsvDialog";
 import DetalleCfdiDialog from "./DetalleCfdiDialog";
+import SubirFacturaDialog from "./SubirFacturaDialog";
 import { FORMAS_PAGO, describirSat } from "../../lib/sat";
 import {
   ESTADO_CFDI,
@@ -36,6 +38,8 @@ const CLASE_SELECT =
 const COLUMNAS =
   "id,tipo_comprobante,serie,folio,fecha,estado,estado_detalle,uuid,receptor_rfc,receptor_nombre," +
   "total,saldo,moneda,metodo_pago,forma_pago,fecha_vencimiento,fecha_pago,origen,cliente_id,orden_id";
+/** Con sql/facturas_xml_orden.sql: archivos y folio de la orden. */
+const COLUMNAS_ARCHIVOS = `${COLUMNAS},xml_path,pdf_path,ordenes(folio)`;
 
 type Filtro = "todos" | "borrador" | "vigente" | "cancelado" | "con_saldo" | "PUE" | "PPD";
 const FILTROS: { valor: Filtro; label: string; soloFacturas?: boolean }[] = [
@@ -51,17 +55,7 @@ const FILTROS: { valor: Filtro; label: string; soloFacturas?: boolean }[] = [
 /** Quita caracteres que rompen la sintaxis de filtros de PostgREST. */
 const limpiarBusqueda = (q: string) => q.replace(/[,()*%\\]/g, " ").trim();
 
-export default function ListaCfdis({
-  tipo,
-  titulo,
-  rutaNuevo,
-  textoNuevo,
-}: {
-  tipo: TipoComprobante;
-  titulo: string;
-  rutaNuevo?: string;
-  textoNuevo?: string;
-}) {
+export default function ListaCfdis({ tipo, titulo }: { tipo: TipoComprobante; titulo: string }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const esAdminPrimario = user?.rol === "admin_primario";
@@ -74,6 +68,7 @@ export default function ListaCfdis({
   const [total, setTotal] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [importando, setImportando] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
   const [detalle, setDetalle] = useState<Cfdi | null>(null);
 
   const consulta = useCallback(
@@ -102,7 +97,10 @@ export default function ListaCfdis({
 
   const cargar = useCallback(async () => {
     setCargando(true);
-    const { data, count, error } = await consulta(COLUMNAS).range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
+    const rango = [pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1] as const;
+    let { data, count, error } = await consulta(COLUMNAS_ARCHIVOS).range(...rango);
+    // Sin sql/facturas_xml_orden.sql aún no existen las columnas de archivos.
+    if (error?.code === "42703") ({ data, count, error } = await consulta(COLUMNAS).range(...rango));
     setCargando(false);
     if (error) {
       toast.error(`No se pudieron cargar los CFDI: ${error.message}`);
@@ -156,18 +154,18 @@ export default function ListaCfdis({
         <div>
           <h1>{titulo}</h1>
           <p className="text-muted-foreground mt-1">
-            CFDI 4.0 emitidos por la empresa{esFactura ? "" : " (recibos electrónicos de pago)"}
+            CFDI timbrados en CONTPAQi{esFactura ? "" : " (recibos electrónicos de pago)"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {rutaNuevo && esAdminPrimario && (
-            <Button onClick={() => navigate(rutaNuevo)}>
-              <FilePlus2 /> {textoNuevo}
+          {esAdminPrimario && (
+            <Button onClick={() => setSubiendo(true)}>
+              <Upload /> Subir XML timbrado
             </Button>
           )}
           {esAdminPrimario && (
             <Button variant="outline" onClick={() => setImportando(true)}>
-              <FileUp /> Importar de CONTPAQi
+              <FileUp /> Importar CSV de CONTPAQi
             </Button>
           )}
           <Button variant="outline" onClick={descargar} disabled={total === 0}>
@@ -251,13 +249,21 @@ export default function ListaCfdis({
                     <TableCell colSpan={11} className="py-12 text-center text-muted-foreground">
                       {busqueda || filtro !== "todos"
                         ? "Ningún CFDI coincide con la búsqueda o el filtro."
-                        : "Aún no hay CFDI. Importa el historial de CONTPAQi o crea uno nuevo."}
+                        : "Aún no hay CFDI. Sube el XML timbrado o importa el CSV de CONTPAQi."}
                     </TableCell>
                   </TableRow>
                 )}
                 {filas.map((c) => (
                   <TableRow key={c.id} onClick={() => abrir(c)} className={`cursor-pointer ${cargando ? "opacity-60" : ""}`}>
-                    <TableCell className="font-medium text-primary whitespace-nowrap">{serieFolio(c)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <span className="flex items-center gap-1.5 font-medium text-primary">
+                        {serieFolio(c)}
+                        {(c.xml_path || c.pdf_path) && (
+                          <Paperclip className="w-3.5 h-3.5 text-muted-foreground" aria-label="Con XML o PDF" />
+                        )}
+                      </span>
+                      {c.ordenes?.folio && <span className="block text-xs text-muted-foreground">Orden {c.ordenes.folio}</span>}
+                    </TableCell>
                     {!esFactura && <TableCell className="whitespace-nowrap">{formatFechaHora(c.fecha_pago)}</TableCell>}
                     <TableCell className="whitespace-nowrap">{formatFechaHora(c.fecha)}</TableCell>
                     <TableCell className="max-w-[240px]">
@@ -318,6 +324,15 @@ export default function ListaCfdis({
 
       <ImportarCsvDialog open={importando} tipoEsperado={tipo} onClose={() => setImportando(false)} onImportado={cargar} />
       <DetalleCfdiDialog cfdi={detalle} onClose={() => setDetalle(null)} />
+      <SubirFacturaDialog
+        open={subiendo}
+        permitirElegirOrden
+        onClose={() => setSubiendo(false)}
+        onSubida={() => {
+          setSubiendo(false);
+          void cargar();
+        }}
+      />
     </div>
   );
 }

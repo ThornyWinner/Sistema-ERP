@@ -64,6 +64,10 @@ export interface Cfdi {
   comentarios: string | null;
   origen: "erp" | "contpaqi";
   created_at: string;
+  /** XML y PDF timbrados en CONTPAQi (bucket facturas, sql/facturas_xml_orden.sql). */
+  xml_path?: string | null;
+  pdf_path?: string | null;
+  ordenes?: { folio: string } | null;
 }
 
 export const ESTADO_CFDI: Record<EstadoCfdi, { label: string; clase: string }> = {

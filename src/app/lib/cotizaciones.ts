@@ -6,6 +6,9 @@
  *    (para editarla, duplicarla o convertirla en orden).
  *  - estadoVisible: una cotización borrador/enviada con vigencia pasada se ve "vencida".
  *  - imprimirCotizacion y plantillasCotizacion: PDF y mensajes para el cliente.
+ *  - enlaceCotizacion / cargarCotizacionPublica / responderCotizacionPublica: enlace
+ *    /cotizacion/:token para que el cliente la vea y la acepte, pida cambios o la
+ *    rechace sin iniciar sesión (sql/herramientas_vendedor.sql).
  *
  * La BD calcula los importes y aplica el tope de descuento; las partidas guardan lo
  * capturado (`captura`) para reconstruir el formulario al convertir la cotización.
@@ -50,6 +53,9 @@ export interface PartidaCotizacion {
   captura: Partial<CapturaGuardada>;
 }
 
+/** Respuesta del cliente desde el enlace. */
+export type RespuestaCliente = "aceptada" | "cambios" | "rechazada";
+
 export interface Cotizacion {
   id: string;
   folio: string;
@@ -72,14 +78,28 @@ export interface Cotizacion {
   ordenFolio?: string;
   enviadaAt?: string;
   cerradaAt?: string;
+  updatedAt?: string;
+  /** Enlace público (sin sql/herramientas_vendedor.sql aún no existe). */
+  token?: string;
+  /** Primera y última vez que el cliente abrió el enlace, y cuántas veces. */
+  vistaAt?: string;
+  ultimaVistaAt?: string;
+  vecesVista: number;
+  respuestaTipo?: RespuestaCliente;
+  respuestaNombre?: string;
+  respuestaComentario?: string;
+  respuestaAt?: string;
   partidas: PartidaCotizacion[];
 }
 
-const SELECT =
+const SELECT_BASE =
   "id,folio,vendedor_id,cliente_id,cliente_nombre,cliente_telefono,cliente_email,fecha,vigencia,estado," +
   "subtotal,descuento,iva,total,notas,motivo_rechazo,orden_id,enviada_at,cerrada_at," +
   "vendedor:usuarios(nombre),orden:ordenes(folio)," +
   "cotizacion_partidas(id,posicion,nombre,cantidad,precio_unitario,tipo_produccion,producto_id,variante_id,captura)";
+// Columnas de sql/herramientas_vendedor.sql (enlace público y respuesta del cliente).
+const SELECT_ENLACE =
+  ",updated_at,token_publico,vista_at,ultima_vista_at,veces_vista,respuesta_tipo,respuesta_nombre,respuesta_comentario,respuesta_at";
 
 function desdeFila(r: any, nombreVendedor?: (id: string) => string | undefined): Cotizacion {
   return {
@@ -105,6 +125,15 @@ function desdeFila(r: any, nombreVendedor?: (id: string) => string | undefined):
     ordenFolio: r.orden?.folio ?? undefined,
     enviadaAt: r.enviada_at ?? undefined,
     cerradaAt: r.cerrada_at ?? undefined,
+    updatedAt: r.updated_at ?? undefined,
+    token: r.token_publico ?? undefined,
+    vistaAt: r.vista_at ?? undefined,
+    ultimaVistaAt: r.ultima_vista_at ?? undefined,
+    vecesVista: Number(r.veces_vista ?? 0),
+    respuestaTipo: r.respuesta_tipo ?? undefined,
+    respuestaNombre: r.respuesta_nombre ?? undefined,
+    respuestaComentario: r.respuesta_comentario ?? undefined,
+    respuestaAt: r.respuesta_at ?? undefined,
     partidas: [...(r.cotizacion_partidas ?? [])]
       .sort((a: any, b: any) => a.posicion - b.posicion)
       .map((p: any) => ({
@@ -122,9 +151,13 @@ function desdeFila(r: any, nombreVendedor?: (id: string) => string | undefined):
 
 /** Cotizaciones visibles para el usuario (la RLS filtra: el vendedor ve las suyas). */
 export async function listarCotizaciones(nombreVendedor?: (id: string) => string | undefined): Promise<Cotizacion[]> {
-  const { data, error } = await supabase.from("cotizaciones").select(SELECT).order("fecha", { ascending: false }).order("folio", { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((r) => desdeFila(r, nombreVendedor));
+  const consulta = (columnas: string) =>
+    supabase.from("cotizaciones").select(columnas).order("fecha", { ascending: false }).order("folio", { ascending: false });
+  let r = await consulta(SELECT_BASE + SELECT_ENLACE);
+  // Sin sql/herramientas_vendedor.sql aún no existen las columnas del enlace.
+  if (r.error?.code === "42703") r = await consulta(SELECT_BASE);
+  if (r.error) throw r.error;
+  return ((r.data as any[]) ?? []).map((f) => desdeFila(f, nombreVendedor));
 }
 
 /** Alta (id null) o edición de una cotización. Devuelve id y folio. */
@@ -181,6 +214,10 @@ export function estadoVisible(c: Pick<Cotizacion, "estado" | "vigencia">): Estad
   if ((c.estado === "borrador" || c.estado === "enviada") && c.vigencia < hoyISO()) return "vencida";
   return c.estado;
 }
+
+/** El cliente pidió cambios desde el enlace y el vendedor aún no actualiza la cotización. */
+export const cambiosPendientes = (c: Cotizacion) =>
+  c.respuestaTipo === "cambios" && c.estado === "enviada" && !!c.respuestaAt && (!c.updatedAt || c.updatedAt <= c.respuestaAt);
 
 /** ¿Sigue abierta (se puede editar, enviar o convertir)? */
 export const estaAbierta = (c: Pick<Cotizacion, "estado">) =>
@@ -293,7 +330,9 @@ export function plantillasCotizacion(c: Cotizacion): PlantillaMensaje[] {
       `Total con IVA: ${formatMonto(c.total)}`,
       `Precios válidos hasta el ${vence}.`,
       "",
-      "Le enviamos también la cotización en PDF. Cualquier ajuste con gusto lo revisamos.",
+      ...(c.token
+        ? ["Puede verla completa y aceptarla o pedirnos cambios aquí:", enlaceCotizacion(c.token), "", "Cualquier ajuste con gusto lo revisamos."]
+        : ["Le enviamos también la cotización en PDF. Cualquier ajuste con gusto lo revisamos."]),
       "",
       firma,
     ].join("\n"),
@@ -306,6 +345,7 @@ export function plantillasCotizacion(c: Cotizacion): PlantillaMensaje[] {
       saludo,
       "",
       `¿Pudo revisar la cotización ${c.folio} por ${formatMonto(c.total)}?`,
+      ...(c.token ? [`La puede consultar y responder aquí: ${enlaceCotizacion(c.token)}`] : []),
       "Si gusta podemos ajustar cantidades, tallas o el bordado, o resolver cualquier duda.",
       "",
       firma,
@@ -332,4 +372,99 @@ export function plantillasCotizacion(c: Cotizacion): PlantillaMensaje[] {
   if (visible === "vencida") return [porVencer, envio];
   if (c.estado === "enviada") return [seguimiento, porVencer, envio];
   return [envio];
+}
+
+// ---------------------------------------------------------------- Enlace público
+
+/** URL pública de la cotización (localhost mientras no se despliegue). */
+export const enlaceCotizacion = (token: string) => `${window.location.origin}/cotizacion/${token}`;
+
+export interface PartidaPublica {
+  nombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  talla?: string;
+  color?: string;
+  corte?: string;
+  manga?: string;
+  marca?: string;
+  bordado?: string;
+}
+
+export interface CotizacionPublica {
+  empresa?: string;
+  folio: string;
+  cliente: string;
+  vendedor?: string;
+  fecha: string;
+  vigencia: string;
+  estado: EstadoCotizacion;
+  vencida: boolean;
+  /** Se puede responder (borrador/enviada y vigente). */
+  abierta: boolean;
+  subtotal: number;
+  descuento: number;
+  iva: number;
+  total: number;
+  notas?: string;
+  partidas: PartidaPublica[];
+  respuesta?: { tipo: RespuestaCliente; nombre: string; comentario?: string; fecha: string; atendida: boolean };
+}
+
+/** null = el enlace no existe. */
+export async function cargarCotizacionPublica(token: string): Promise<CotizacionPublica | null> {
+  const { data, error } = await supabase.rpc("cotizacion_publica", { p_token: token });
+  if (error) throw error;
+  if (!data) return null;
+  const d = data as any;
+  return {
+    empresa: d.empresa ?? undefined,
+    folio: d.folio,
+    cliente: d.cliente,
+    vendedor: d.vendedor ?? undefined,
+    fecha: d.fecha,
+    vigencia: d.vigencia,
+    estado: d.estado,
+    vencida: !!d.vencida,
+    abierta: !!d.abierta,
+    subtotal: Number(d.subtotal ?? 0),
+    descuento: Number(d.descuento ?? 0),
+    iva: Number(d.iva ?? 0),
+    total: Number(d.total ?? 0),
+    notas: d.notas ?? undefined,
+    partidas: ((d.partidas ?? []) as any[]).map((p) => ({
+      nombre: p.nombre,
+      cantidad: Number(p.cantidad),
+      precioUnitario: Number(p.precio_unitario),
+      talla: p.talla ?? undefined,
+      color: p.color ?? undefined,
+      corte: p.corte ?? undefined,
+      manga: p.manga ?? undefined,
+      marca: p.marca ?? undefined,
+      bordado: p.bordado ?? undefined,
+    })),
+    respuesta: d.respuesta
+      ? {
+          tipo: d.respuesta.tipo,
+          nombre: d.respuesta.nombre,
+          comentario: d.respuesta.comentario ?? undefined,
+          fecha: d.respuesta.fecha,
+          atendida: !!d.respuesta.atendida,
+        }
+      : undefined,
+  };
+}
+
+export async function responderCotizacionPublica(
+  token: string,
+  r: { respuesta: RespuestaCliente; nombre: string; comentario?: string }
+): Promise<{ tipo: RespuestaCliente; nombre: string }> {
+  const { data, error } = await supabase.rpc("responder_cotizacion_publica", {
+    p_token: token,
+    p_respuesta: r.respuesta,
+    p_nombre: r.nombre,
+    p_comentario: r.comentario?.trim() || null,
+  });
+  if (error) throw error;
+  return data as { tipo: RespuestaCliente; nombre: string };
 }

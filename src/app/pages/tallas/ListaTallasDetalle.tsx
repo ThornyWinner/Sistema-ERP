@@ -14,6 +14,8 @@ import {
   ArrowLeft,
   ClipboardList,
   Copy,
+  History,
+  Loader2,
   Lock,
   LockOpen,
   MessageCircle,
@@ -44,6 +46,7 @@ import {
   enlaceTallas,
   guardarRespuesta,
   mensajeInvitacion,
+  precargarDesdePadron,
   type ListaTallas,
   type RespuestaTallas,
 } from "../../lib/listasTallas";
@@ -60,6 +63,7 @@ export default function ListaTallasDetalle() {
   const [editando, setEditando] = useState(false);
   const [capturando, setCapturando] = useState<RespuestaTallas | "nueva" | null>(null);
   const [creandoOrden, setCreandoOrden] = useState(false);
+  const [precargando, setPrecargando] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -141,6 +145,42 @@ export default function ListaTallasDetalle() {
     }
   };
 
+  const porConfirmar = respuestas.filter((r) => r.precargada).length;
+
+  /** Agrega a la lista a las personas del padrón del cliente con la talla que tenían. */
+  const precargar = async () => {
+    if (
+      !(await confirmar({
+        titulo: "¿Precargar desde el padrón?",
+        mensaje:
+          `Se agregan las personas de ${lista.clienteNombre} que ya capturaron en listas anteriores, con su talla de cada prenda. ` +
+          "Quedan «por confirmar»: desde el enlace cada quien confirma o cambia la suya. Las que ya están en esta lista no se tocan.",
+        confirmar: "Precargar",
+      }))
+    )
+      return;
+    setPrecargando(true);
+    try {
+      const { agregadas, sinCoincidencia } = await precargarDesdePadron(lista.id);
+      if (agregadas === 0) {
+        toast.info("No se agregó a nadie", {
+          description: sinCoincidencia
+            ? `${sinCoincidencia} persona(s) del padrón no tienen talla de estas prendas.`
+            : "El padrón de este cliente está vacío o todos ya están en la lista.",
+        });
+      } else {
+        toast.success(`${agregadas} persona(s) precargadas`, {
+          description: sinCoincidencia ? `${sinCoincidencia} sin talla de estas prendas no se agregaron.` : "Manda el enlace para que confirmen.",
+        });
+      }
+      await cargar();
+    } catch (e) {
+      toast.error("No se pudo precargar", { description: (e as Error).message });
+    } finally {
+      setPrecargando(false);
+    }
+  };
+
   const borrarRespuesta = async (r: RespuestaTallas) => {
     if (!(await confirmar({ titulo: `¿Quitar a ${r.nombre} de la lista?`, mensaje: "Se borran las tallas que capturó.", confirmar: "Quitar", peligro: true }))) return;
     try {
@@ -195,7 +235,21 @@ export default function ListaTallasDetalle() {
           </p>
         </div>
         {puedeCrearOrden && (
-          <Button onClick={() => setCreandoOrden(true)} disabled={piezas === 0}>
+          <Button
+            onClick={async () => {
+              if (
+                porConfirmar > 0 &&
+                !(await confirmar({
+                  titulo: `${porConfirmar} persona(s) aún no confirman su talla`,
+                  mensaje: "Sus tallas son las de su pedido anterior y entran así en la orden. ¿Crear la orden de todos modos?",
+                  confirmar: "Crear orden",
+                }))
+              )
+                return;
+              setCreandoOrden(true);
+            }}
+            disabled={piezas === 0}
+          >
             <ClipboardList className="w-4 h-4" />
             Crear orden ({piezas} pzs)
           </Button>
@@ -279,11 +333,27 @@ export default function ListaTallasDetalle() {
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
               <Users className="w-5 h-5" /> Respuestas ({respuestas.length})
+              {porConfirmar > 0 && (
+                <span className="text-sm font-normal text-muted-foreground">· {porConfirmar} por confirmar</span>
+              )}
             </CardTitle>
             {puedeEditar && !lista.ordenId && (
-              <Button variant="outline" size="sm" onClick={() => setCapturando("nueva")}>
-                <Plus className="w-4 h-4" /> Capturar persona
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {lista.estado === "abierta" && lista.clienteId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void precargar()}
+                    disabled={precargando}
+                    title="Agrega a las personas de este cliente con las tallas de sus listas anteriores"
+                  >
+                    {precargando ? <Loader2 className="w-4 h-4 animate-spin" /> : <History className="w-4 h-4" />} Precargar del padrón
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={() => setCapturando("nueva")}>
+                  <Plus className="w-4 h-4" /> Capturar persona
+                </Button>
+              </div>
             )}
           </div>
         </CardHeader>
@@ -311,7 +381,17 @@ export default function ListaTallasDetalle() {
                 <tbody>
                   {respuestas.map((r) => (
                     <tr key={r.id} className="border-t border-border">
-                      <td className="px-4 py-2 font-medium whitespace-nowrap">{r.nombre}</td>
+                      <td className="px-4 py-2 font-medium whitespace-nowrap">
+                        {r.nombre}
+                        {r.precargada && (
+                          <span
+                            className="ml-2 inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-status-pending-bg text-status-pending-text"
+                            title="Se copió del padrón; falta que la persona la confirme desde el enlace"
+                          >
+                            Por confirmar
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-2 text-muted-foreground">{r.area ?? "—"}</td>
                       {lista.productos.map((p) => (
                         <td key={p.clave} className="px-4 py-2">

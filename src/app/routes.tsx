@@ -4,9 +4,9 @@
  * Estructura:
  *  - "/login": página pública de inicio de sesión.
  *  - "/checar": reloj checador (QR de cada sede), con sesión pero sin menú lateral.
- *  - "/pedido/:token", "/captura-tallas/:token" y "/aprobar-diseno/:token": páginas
- *    públicas para el cliente (avance de su pedido, captura de tallas y aprobación del
- *    boceto), SIN sesión; los datos salen de funciones
+ *  - "/pedido/:token", "/captura-tallas/:token", "/aprobar-diseno/:token" y
+ *    "/cotizacion/:token": páginas públicas para el cliente (avance de su pedido,
+ *    captura de tallas, aprobación del boceto y respuesta a la cotización), SIN sesión; los datos salen de funciones
  *    de la BD que solo entregan lo necesario.
  *  - "/":      ruta protegida (requiere sesión). Renderiza RootLayout (sidebar +
  *              header) y, dentro de su <Outlet />, la página hija que coincida.
@@ -73,6 +73,7 @@ export const router = createBrowserRouter([
   { path: "/pedido/:token", lazy: pagina(() => import("./pages/publico/SeguimientoPedido")) },
   { path: "/captura-tallas/:token", lazy: pagina(() => import("./pages/publico/CapturaTallas")) },
   { path: "/aprobar-diseno/:token", lazy: pagina(() => import("./pages/publico/AprobarDiseno")) },
+  { path: "/cotizacion/:token", lazy: pagina(() => import("./pages/publico/CotizacionCliente")) },
   // Ruta raíz protegida: si no hay sesión, ProtectedRoute redirige a /login.
   {
     path: "/",
@@ -108,6 +109,8 @@ export const router = createBrowserRouter([
       { path: "tallas/:id", lazy: pagina(() => import("./pages/tallas/ListaTallasDetalle")) },
       // Excepciones de descuento / crédito: el vendedor las pide, el admin primario aprueba.
       { path: "autorizaciones", lazy: pagina(() => import("./pages/Autorizaciones")) },
+      // Mis pendientes del día (vendedor y admins).
+      { path: "pendientes", lazy: pagina(() => import("./pages/Pendientes")) },
       // Cotizaciones a clientes (se convierten en orden).
       { path: "cotizaciones", lazy: pagina(() => import("./pages/Cotizaciones")) },
       // Cobranza: antigüedad de saldos y recordatorios.
@@ -120,6 +123,8 @@ export const router = createBrowserRouter([
       { path: "talleres/bordado", lazy: pagina(() => import("./pages/talleres/TallerBordado")) },
       // Lo que cada persona reporta en la tableta de su taller; personal, PIN y máquinas.
       { path: "produccion/personal", lazy: pagina(() => import("./pages/ProduccionPersonal")) },
+      // Cola y capacidad de cada taller (base de la fecha de entrega sugerida).
+      { path: "produccion/carga", lazy: pagina(() => import("./pages/CargaTalleres")) },
       // Diseño: biblioteca de logos por cliente y estadísticas de rondas de aprobación.
       { path: "disenos/logos", lazy: pagina(() => import("./pages/disenos/BibliotecaLogos")) },
       { path: "disenos/estadisticas", lazy: pagina(() => import("./pages/disenos/EstadisticasDiseno")) },
@@ -130,10 +135,14 @@ export const router = createBrowserRouter([
       { path: "reportes", lazy: pagina(() => import("./pages/Reportes")) },
       // Metas mensuales y comisiones de vendedores (admins).
       { path: "comisiones", lazy: pagina(() => import("./pages/Comisiones")) },
+      // Costo y margen real por orden y por cliente (solo admin primario).
+      { path: "costos", lazy: pagina(() => import("./pages/Costos")) },
       { path: "usuarios", lazy: pagina(() => import("./pages/GestionUsuarios")) },
       // Control de vacaciones del personal (Ley Federal del Trabajo).
       { path: "vacaciones", lazy: pagina(() => import("./pages/Vacaciones")) },
       { path: "asistencia", lazy: pagina(() => import("./pages/Asistencia")) },
+      // Prenómina semanal desde checadas e incidencias (solo admin primario).
+      { path: "prenomina", lazy: pagina(() => import("./pages/Prenomina")) },
       // Facturación CFDI 4.0 (reemplazo de CONTPAQi Vende) y catálogo de clientes.
       { path: "facturacion/facturas", lazy: pagina(() => import("./pages/facturacion/Facturas")) },
       { path: "facturacion/facturas/nueva", lazy: pagina(() => import("./pages/facturacion/FacturaForm")) },

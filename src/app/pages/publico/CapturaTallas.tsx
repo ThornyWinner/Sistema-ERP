@@ -6,10 +6,14 @@
  * Si vuelve a mandar el mismo nombre, se actualiza su respuesta. Al terminar puede
  * capturar a otra persona desde el mismo teléfono. Los datos van por
  * public.registrar_tallas_publica (sql/listas_tallas.sql), que valida todo.
+ *
+ * Si el vendedor precargó la lista con el padrón del cliente (sql/herramientas_vendedor.sql),
+ * arriba aparece "Confirma tus tallas": la persona toca su nombre, se llenan las tallas
+ * que tenía y solo las confirma o las cambia.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { CheckCircle2, Loader2, Users, XCircle } from "lucide-react";
+import { CheckCircle2, History, Loader2, Search, Users, XCircle } from "lucide-react";
 import PaginaPublica, { TarjetaPublica } from "../../components/PaginaPublica";
 import { cargarListaPublica, registrarTallasPublica, type ListaPublica } from "../../lib/listasTallas";
 import { formatFecha } from "../../lib/fechas";
@@ -29,6 +33,9 @@ export default function CapturaTallas() {
   const [error, setError] = useState<string | null>(null);
   const [hecho, setHecho] = useState<{ nombre: string; actualizado: boolean; tallas: Record<string, string> } | null>(null);
   const [verCapturados, setVerCapturados] = useState(false);
+  /** Nombre de la persona precargada que está confirmando (null = captura nueva). */
+  const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [filtroNombre, setFiltroNombre] = useState("");
 
   const cargar = useCallback(async () => {
     if (!/^[0-9a-f-]{36}$/i.test(token)) {
@@ -78,6 +85,21 @@ export default function CapturaTallas() {
 
   const yaCapturado = !!nombre.trim() && lista.capturados.some((c) => c.trim().toLowerCase() === nombre.trim().replace(/\s+/g, " ").toLowerCase());
   const elegidas = Object.values(tallas).filter(Boolean).length;
+  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const porConfirmar = lista.porConfirmar.filter((p) => !filtroNombre.trim() || norm(p.nombre).includes(norm(filtroNombre)));
+
+  /** Llena el formulario con las tallas que la persona tenía en el padrón. */
+  const elegirPrecargada = (p: ListaPublica["porConfirmar"][number]) => {
+    const validas = Object.fromEntries(
+      lista.productos.filter((x) => p.tallas[x.clave] && x.tallas.includes(p.tallas[x.clave])).map((x) => [x.clave, p.tallas[x.clave]])
+    );
+    setNombre(p.nombre);
+    setArea(p.area ?? "");
+    setTallas(validas);
+    setConfirmando(p.nombre);
+    setError(null);
+    window.setTimeout(() => document.getElementById("form-tallas")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,6 +116,8 @@ export default function CapturaTallas() {
     try {
       const r = await registrarTallasPublica(token, { nombre, area, tallas, notas });
       setHecho({ ...r, tallas });
+      setConfirmando(null);
+      setFiltroNombre("");
       await cargar();
     } catch (err) {
       setError((err as Error).message || "No se pudo guardar. Inténtalo de nuevo.");
@@ -104,6 +128,7 @@ export default function CapturaTallas() {
 
   const otraPersona = () => {
     setHecho(null);
+    setConfirmando(null);
     setNombre("");
     setArea("");
     setNotas("");
@@ -163,11 +188,63 @@ export default function CapturaTallas() {
             onClick={otraPersona}
             className="mt-2 w-full sm:w-auto px-5 py-3 bg-primary text-primary-foreground rounded-lg font-medium"
           >
-            Capturar a otra persona
+            {lista.porConfirmar.length > 0 ? "Confirmar o capturar a otra persona" : "Capturar a otra persona"}
           </button>
         </TarjetaPublica>
       ) : (
-        <form onSubmit={enviar} className="space-y-4" noValidate>
+        <>
+        {lista.porConfirmar.length > 0 && !confirmando && (
+          <TarjetaPublica className="space-y-3">
+            <div>
+              <h2 className="font-semibold flex items-center gap-2">
+                <History className="w-5 h-5 text-primary" /> Confirma tus tallas
+              </h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                Ya tenemos las tallas de {lista.porConfirmar.length} persona{lista.porConfirmar.length === 1 ? "" : "s"} de pedidos
+                anteriores. Si estás aquí, toca tu nombre: solo revisa y confirma (o cambia lo que haga falta).
+              </p>
+            </div>
+            {lista.porConfirmar.length > 8 && (
+              <div className="relative">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={filtroNombre}
+                  onChange={(e) => setFiltroNombre(e.target.value)}
+                  className={`${claseCampo} pl-9`}
+                  placeholder="Busca tu nombre"
+                  aria-label="Busca tu nombre"
+                />
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 max-h-72 overflow-y-auto">
+              {porConfirmar.map((p) => (
+                <button
+                  key={p.nombre}
+                  type="button"
+                  onClick={() => elegirPrecargada(p)}
+                  className="min-h-11 px-3 py-2 rounded-lg border border-border hover:bg-secondary text-left text-sm"
+                >
+                  <span className="font-medium">{p.nombre}</span>
+                  {p.area && <span className="block text-xs text-muted-foreground">{p.area}</span>}
+                </button>
+              ))}
+              {porConfirmar.length === 0 && <p className="text-sm text-muted-foreground">No encontramos ese nombre; captúrate abajo.</p>}
+            </div>
+            <p className="text-xs text-muted-foreground">¿No apareces? Llena tus datos abajo.</p>
+          </TarjetaPublica>
+        )}
+        <form id="form-tallas" onSubmit={enviar} className="space-y-4 scroll-mt-4" noValidate>
+          {confirmando && (
+            <TarjetaPublica className="space-y-2 border-primary/40 bg-primary/5">
+              <p className="font-semibold">Hola, {confirmando}: estas son las tallas que teníamos</p>
+              <p className="text-sm text-muted-foreground">
+                Si están bien, toca «Confirmar mis tallas». Si alguna cambió, tócala abajo antes de enviar.
+              </p>
+              <button type="button" onClick={otraPersona} className="text-sm text-primary">
+                No soy yo
+              </button>
+            </TarjetaPublica>
+          )}
           <TarjetaPublica className="space-y-3">
             <div>
               <label htmlFor="nombre" className="block text-sm font-medium mb-1">
@@ -182,6 +259,15 @@ export default function CapturaTallas() {
                 maxLength={120}
                 required
               />
+              {!confirmando &&
+                (() => {
+                  const previa = lista.porConfirmar.find((p) => norm(p.nombre) === norm(nombre.replace(/\s+/g, " ")));
+                  return previa ? (
+                    <button type="button" onClick={() => elegirPrecargada(previa)} className="mt-1 text-xs text-primary text-left">
+                      Ya tenemos tus tallas de un pedido anterior: toca aquí para usarlas.
+                    </button>
+                  ) : null;
+                })()}
               {yaCapturado && (
                 <p className="mt-1 text-xs text-muted-foreground">
                   Ya hay tallas a este nombre; si envías, se reemplazan por las nuevas.
@@ -252,9 +338,10 @@ export default function CapturaTallas() {
             disabled={enviando}
             className="w-full px-5 py-4 bg-primary text-primary-foreground rounded-xl text-base font-semibold disabled:opacity-60"
           >
-            {enviando ? "Enviando…" : `Enviar mis tallas${elegidas ? ` (${elegidas})` : ""}`}
+            {enviando ? "Enviando…" : `${confirmando ? "Confirmar mis tallas" : "Enviar mis tallas"}${elegidas ? ` (${elegidas})` : ""}`}
           </button>
         </form>
+        </>
       )}
     </PaginaPublica>
   );

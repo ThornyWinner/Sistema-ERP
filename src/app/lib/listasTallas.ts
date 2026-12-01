@@ -5,6 +5,10 @@
  * El vendedor arma una lista (cliente, prendas con su color y tallas disponibles) y manda
  * el enlace /captura-tallas/:token. Cada empleado elige su talla de cada prenda; aquí se
  * concentran las respuestas (piezas por prenda y talla) y se arma la orden.
+ *
+ * Padrón de tallas (sql/herramientas_vendedor.sql): lo que captura cada persona se guarda
+ * en el padrón del cliente; la siguiente lista se puede precargar con esas tallas y la
+ * gente solo confirma o cambia la suya desde el enlace ("por confirmar").
  */
 import { supabase } from "./supabase";
 import { NOMBRE_EMPRESA } from "./notaOrden";
@@ -60,6 +64,8 @@ export interface RespuestaTallas {
   tallas: Record<string, string>;
   notas?: string;
   updatedAt: string;
+  /** Copiada del padrón del cliente; la persona aún no la confirma. */
+  precargada: boolean;
 }
 
 export const enlaceTallas = (token: string) => `${window.location.origin}/captura-tallas/${token}`;
@@ -169,19 +175,22 @@ const mapRespuesta = (r: any): RespuestaTallas => ({
   tallas: (r.tallas ?? {}) as Record<string, string>,
   notas: r.notas ?? undefined,
   updatedAt: r.updated_at,
+  precargada: !!r.precargada,
 });
 
+/** Columna que no existe aún (script sin aplicar): se reintenta sin ella. */
+const faltaColumna = (e: { code?: string } | null) => e?.code === "42703" || e?.code === "PGRST204";
+
 export async function cargarRespuestas(listaId: string): Promise<RespuestaTallas[]> {
-  const { data, error } = await supabase
-    .from("listas_tallas_respuestas")
-    .select("id,lista_id,nombre,area,tallas,notas,updated_at")
-    .eq("lista_id", listaId)
-    .order("nombre");
+  const consulta = (columnas: string) =>
+    supabase.from("listas_tallas_respuestas").select(columnas).eq("lista_id", listaId).order("nombre");
+  let { data, error } = await consulta("id,lista_id,nombre,area,tallas,notas,updated_at,precargada");
+  if (faltaColumna(error)) ({ data, error } = await consulta("id,lista_id,nombre,area,tallas,notas,updated_at"));
   if (error) throw error;
   return (data ?? []).map(mapRespuesta);
 }
 
-/** Captura manual del vendedor (alguien le dictó sus tallas). */
+/** Captura manual del vendedor (alguien le dictó sus tallas): cuenta como confirmada. */
 export async function guardarRespuesta(
   listaId: string,
   r: { nombre: string; area?: string; tallas: Record<string, string>; notas?: string },
@@ -194,9 +203,12 @@ export async function guardarRespuesta(
     notas: r.notas?.trim() || null,
     updated_at: new Date().toISOString(),
   };
-  const { error } = id
-    ? await supabase.from("listas_tallas_respuestas").update(fila).eq("id", id)
-    : await supabase.from("listas_tallas_respuestas").insert({ lista_id: listaId, ...fila });
+  const escribir = (f: Record<string, unknown>) =>
+    id
+      ? supabase.from("listas_tallas_respuestas").update(f).eq("id", id)
+      : supabase.from("listas_tallas_respuestas").insert({ lista_id: listaId, ...f });
+  let { error } = await escribir({ ...fila, precargada: false });
+  if (faltaColumna(error)) ({ error } = await escribir(fila));
   if (error) {
     if (error.code === "23505") throw new Error(`Ya hay una respuesta a nombre de ${fila.nombre}`);
     throw error;
@@ -286,6 +298,8 @@ export interface ListaPublica {
   empresa?: string;
   productos: Pick<ProductoLista, "clave" | "nombre" | "color" | "tallas">[];
   capturados: string[];
+  /** Personas precargadas del padrón que aún no confirman (con la talla que tenían). */
+  porConfirmar: { nombre: string; area?: string; tallas: Record<string, string> }[];
 }
 
 export async function cargarListaPublica(token: string): Promise<ListaPublica | null> {
@@ -302,6 +316,11 @@ export async function cargarListaPublica(token: string): Promise<ListaPublica | 
     empresa: d.empresa ?? undefined,
     productos: d.productos ?? [],
     capturados: d.capturados ?? [],
+    porConfirmar: ((d.por_confirmar ?? []) as any[]).map((p) => ({
+      nombre: p.nombre,
+      area: p.area ?? undefined,
+      tallas: (p.tallas ?? {}) as Record<string, string>,
+    })),
   };
 }
 
@@ -318,4 +337,70 @@ export async function registrarTallasPublica(
   });
   if (error) throw error;
   return data as { actualizado: boolean; nombre: string };
+}
+
+// ---------------------------------------------------------------- padrón de tallas
+
+export interface PersonaPadron {
+  id: string;
+  clienteId: string;
+  nombre: string;
+  area?: string;
+  /** Talla por prenda: "p:<productoId>", "n:<nombre de la prenda>" y "t:<tipo de prenda>". */
+  tallas: Record<string, string>;
+  listaId?: string;
+  actualizadoAt: string;
+}
+
+/**
+ * Copia a la lista las personas del padrón del cliente que aún no están en ella, con la
+ * talla que tenían de cada prenda (solo si esa talla existe en esta lista).
+ */
+export async function precargarDesdePadron(listaId: string): Promise<{ agregadas: number; sinCoincidencia: number }> {
+  const { data, error } = await supabase.rpc("precargar_lista_desde_padron", { p_lista: listaId });
+  if (error) throw error;
+  const d = (data ?? {}) as any;
+  return { agregadas: Number(d.agregadas ?? 0), sinCoincidencia: Number(d.sin_coincidencia ?? 0) };
+}
+
+/** Personas del padrón de un cliente (vacío si el script aún no se aplica). */
+export async function cargarPadron(clienteId: string): Promise<PersonaPadron[]> {
+  const { data, error } = await supabase
+    .from("padron_tallas")
+    .select("id,cliente_id,nombre,area,tallas,lista_id,actualizado_at")
+    .eq("cliente_id", clienteId)
+    .order("nombre");
+  if (error) {
+    if (error.code === "42P01" || error.code === "PGRST205") return [];
+    throw error;
+  }
+  return (data ?? []).map((r: any) => ({
+    id: r.id,
+    clienteId: r.cliente_id,
+    nombre: r.nombre,
+    area: r.area ?? undefined,
+    tallas: (r.tallas ?? {}) as Record<string, string>,
+    listaId: r.lista_id ?? undefined,
+    actualizadoAt: r.actualizado_at,
+  }));
+}
+
+export async function eliminarPersonaPadron(id: string) {
+  const { error } = await supabase.from("padron_tallas").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/**
+ * Tallas legibles de una persona del padrón: por nombre de prenda ("Camisa oxford: L");
+ * si no hay nombres, por tipo de prenda.
+ */
+export function tallasLegibles(tallas: Record<string, string>): { prenda: string; talla: string }[] {
+  const porNombre = Object.entries(tallas).filter(([k]) => k.startsWith("n:"));
+  const usar = porNombre.length ? porNombre : Object.entries(tallas).filter(([k]) => k.startsWith("t:"));
+  return usar
+    .map(([k, talla]) => {
+      const prenda = k.slice(2);
+      return { prenda: prenda.charAt(0).toUpperCase() + prenda.slice(1), talla };
+    })
+    .sort((x, y) => x.prenda.localeCompare(y.prenda, "es"));
 }

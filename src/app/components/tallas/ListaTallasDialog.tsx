@@ -10,7 +10,8 @@ import { toast } from "sonner";
 import { Plus, Trash2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { useErpData } from "../../context/ErpDataContext";
-import { supabase } from "../../lib/supabase";
+import CampoAutocompletar, { type Sugerencia } from "../CampoAutocompletar";
+import { useSugerenciasCliente } from "../../lib/sugerenciasCaptura";
 import { TIPOS_PRENDA } from "../../data/modelo";
 import {
   PRESETS_TALLAS,
@@ -40,9 +41,9 @@ interface Props {
 }
 
 export default function ListaTallasDialog({ open, onClose, inicial, onGuardar }: Props) {
-  const { productos: catalogo } = useErpData();
+  const { productos: catalogo, ordenes } = useErpData();
   const [lista, setLista] = useState<ListaCaptura>({ clienteNombre: "", titulo: "", productos: [prendaVacia()] });
-  const [clientes, setClientes] = useState<string[]>([]);
+  const sugerenciasCliente = useSugerenciasCliente(open, ordenes);
   const [guardando, setGuardando] = useState(false);
   // Texto que se está escribiendo en el campo "agregar talla" de cada prenda.
   const [tallaNueva, setTallaNueva] = useState<Record<string, string>>({});
@@ -51,14 +52,19 @@ export default function ListaTallasDialog({ open, onClose, inicial, onGuardar }:
     if (!open) return;
     setLista(inicial ?? { clienteNombre: "", titulo: "", instrucciones: "", cierra: "", productos: [prendaVacia()] });
     setTallaNueva({});
-    supabase
-      .from("clientes")
-      .select("razon_social")
-      .order("razon_social")
-      .then(({ data }) => setClientes((data ?? []).map((c: { razon_social: string }) => c.razon_social)));
   }, [open, inicial]);
 
-  const nombresCatalogo = useMemo(() => catalogo.map((p) => p.nombre), [catalogo]);
+  const sugerenciasPrenda = useMemo<Sugerencia<null>[]>(
+    () =>
+      catalogo.map((p) => ({
+        key: p.id,
+        titulo: p.nombre,
+        detalle: [p.categoria, p.tallas.length ? `Tallas ${p.tallas.join(", ")}` : null].filter(Boolean).join(" · "),
+        grupo: "Catálogo de productos",
+        dato: null,
+      })),
+    [catalogo]
+  );
 
   const cambiarPrenda = (i: number, cambios: Partial<ProductoLista>) =>
     setLista((l) => ({ ...l, productos: l.productos.map((p, j) => (j === i ? { ...p, ...cambios } : p)) }));
@@ -119,20 +125,18 @@ export default function ListaTallasDialog({ open, onClose, inicial, onGuardar }:
               <label className="block text-sm font-medium mb-1" htmlFor="lt-cliente">
                 Cliente *
               </label>
-              <input
+              <CampoAutocompletar
                 id="lt-cliente"
-                list="lt-clientes"
                 value={lista.clienteNombre}
-                onChange={(e) => setLista({ ...lista, clienteNombre: e.target.value })}
+                onChange={(clienteNombre) => setLista({ ...lista, clienteNombre })}
+                sugerencias={sugerenciasCliente}
+                onElegir={(s) => setLista({ ...lista, clienteNombre: s.dato.nombre })}
+                mostrarVacio={false}
                 className={claseCampo}
                 placeholder="Razón social"
+                pie="Elige un cliente del catálogo para guardar sus tallas en su padrón."
                 required
               />
-              <datalist id="lt-clientes">
-                {clientes.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
             </div>
             <div>
               <label className="block text-sm font-medium mb-1" htmlFor="lt-titulo">
@@ -190,22 +194,19 @@ export default function ListaTallasDialog({ open, onClose, inicial, onGuardar }:
                 <Plus className="w-4 h-4" /> Agregar prenda
               </button>
             </div>
-            <datalist id="lt-catalogo">
-              {nombresCatalogo.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
             {lista.productos.map((p, i) => (
               <div key={p.clave} className="p-3 border border-border rounded-lg space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                   <div className="sm:col-span-5">
                     <label className="block text-xs text-muted-foreground mb-1">Prenda *</label>
-                    <input
-                      list="lt-catalogo"
+                    <CampoAutocompletar
                       value={p.nombre}
-                      onChange={(e) => elegirNombre(i, e.target.value)}
+                      onChange={(nombre) => elegirNombre(i, nombre)}
+                      sugerencias={sugerenciasPrenda}
+                      onElegir={(s) => elegirNombre(i, s.titulo)}
                       className={claseCampo}
                       placeholder="Del catálogo o a mano"
+                      aria-label={`Prenda ${i + 1}`}
                     />
                   </div>
                   <div className="sm:col-span-3">

@@ -22,6 +22,9 @@
 --
 -- Quién: piden y cancelan quienes pueden editar la orden (private.puede_editar_orden);
 -- atiende el admin primario; el admin secundario consulta.
+--
+-- OJO: sql/facturas_xml_orden.sql (timbrado en CONTPAQi y XML/PDF en la orden) redefine
+-- private.trg_cfdi_solicitud. Si vuelves a ejecutar este archivo, ejecuta después ese.
 -- =====================================================================
 
 create table if not exists public.solicitudes_factura (

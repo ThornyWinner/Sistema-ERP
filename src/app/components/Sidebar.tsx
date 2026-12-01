@@ -29,11 +29,13 @@ import {
   Eye,
   Factory,
   FileText,
+  Gauge,
   HandCoins,
   History,
   Landmark,
   LayoutDashboard,
   Library,
+  ListTodo,
   type LucideIcon,
   Package,
   Palette,
@@ -57,6 +59,7 @@ import {
   Truck,
   Undo2,
   Users,
+  Wallet,
   Wrench,
   X,
 } from "lucide-react";
@@ -85,6 +88,7 @@ interface GrupoMenu {
 /** Enlaces sueltos al inicio del menú. */
 const PRINCIPALES: ItemMenu[] = [
   { route: "/", icon: LayoutDashboard },
+  { route: "/pendientes", icon: ListTodo },
   { route: "/reportes", icon: BarChart3 },
 ];
 
@@ -124,6 +128,7 @@ const MENU: GrupoMenu[] = [
       { route: "/talleres/costura", icon: Shirt },
       { route: "/talleres/bordado", icon: Sparkles },
       { route: "/produccion/personal", icon: UserCheck },
+      { route: "/produccion/carga", icon: Gauge },
       { route: "/tableta", icon: Tablet },
     ],
   },
@@ -156,6 +161,7 @@ const MENU: GrupoMenu[] = [
       { route: "/facturacion/solicitudes", icon: ReceiptText },
       { route: "/facturacion/complementos", icon: Receipt, label: "Complementos de pago" },
       { route: "/cobranza", icon: HandCoins },
+      { route: "/costos", icon: Calculator, label: "Costos y márgenes" },
       { route: "/activo-fijo", icon: Building2, label: "Activo fijo" },
       { route: "/facturacion/configuracion", icon: Settings },
     ],
@@ -167,6 +173,7 @@ const MENU: GrupoMenu[] = [
     items: [
       { route: "/usuarios", icon: Users, label: "Usuarios" },
       { route: "/asistencia", icon: Clock },
+      { route: "/prenomina", icon: Wallet },
       { route: "/vacaciones", icon: CalendarDays, label: "Vacaciones" },
       { route: "/checar", icon: ScanLine },
     ],

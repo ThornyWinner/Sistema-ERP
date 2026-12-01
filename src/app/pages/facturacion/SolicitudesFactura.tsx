@@ -2,17 +2,18 @@
  * SolicitudesFactura.tsx — Facturas que pidieron los vendedores (ruta /facturacion/solicitudes).
  *
  * Pendientes: órdenes cuyo cliente requiere factura, con los datos fiscales que capturó
- * el vendedor. El admin primario:
- *  - "Preparar factura": abre la factura nueva prellenada con la orden y estos datos
- *    (al guardarla, la solicitud pasa a "en preparación"; al timbrarse, a "facturada").
- *  - "Marcar emitida": si se facturó fuera del sistema (p. ej. CONTPAQi), con el folio.
+ * el vendedor. La factura se timbra en CONTPAQi; el admin primario:
+ *  - "Copiar datos": los datos fiscales en texto, para pegarlos al capturar en CONTPAQi.
+ *  - "Subir factura": el XML timbrado y el PDF se guardan en la orden; la solicitud pasa
+ *    sola a "Facturada" y se avisa al vendedor, que ya puede descargarlos.
+ *  - "Emitida sin archivo": si no se tiene el XML a la mano, con el folio.
  *  - "Rechazar": con el motivo; se avisa al vendedor para que corrija y la vuelva a pedir.
  * El admin secundario solo consulta.
  */
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { CheckCircle2, FileText, ReceiptText, XCircle } from "lucide-react";
+import { CheckCircle2, ClipboardCopy, FileText, Upload, XCircle } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { Button } from "../../components/ui/button";
 import { Label } from "../../components/ui/label";
@@ -26,6 +27,8 @@ import {
   type SolicitudFactura,
 } from "../../lib/solicitudesFactura";
 import { formatMonto } from "../../lib/pagos";
+import SubirFacturaDialog from "../../components/facturacion/SubirFacturaDialog";
+import { copiarDatos } from "../../components/facturacion/FacturaOrdenCard";
 
 type Vista = "abiertas" | "atendidas";
 
@@ -41,6 +44,7 @@ export default function SolicitudesFactura() {
   const [error, setError] = useState<string | null>(null);
   const [vista, setVista] = useState<Vista>("abiertas");
   const [accion, setAccion] = useState<{ s: SolicitudFactura; tipo: "emitida" | "rechazada" } | null>(null);
+  const [subirA, setSubirA] = useState<SolicitudFactura | null>(null);
 
   const cargar = async () => {
     try {
@@ -123,20 +127,23 @@ export default function SolicitudesFactura() {
                 </div>
                 {esPrimario && solicitudAbierta(s) && (
                   <div className="flex flex-wrap gap-2">
-                    {s.cfdiId ? (
-                      <Button size="sm" onClick={() => navigate(`/facturacion/facturas/${s.cfdiId}`)}>
+                    <Button size="sm" variant="outline" onClick={() => copiarDatos(s)}>
+                      <ClipboardCopy className="w-4 h-4" />
+                      Copiar datos
+                    </Button>
+                    <Button size="sm" onClick={() => setSubirA(s)}>
+                      <Upload className="w-4 h-4" />
+                      Subir factura
+                    </Button>
+                    {s.cfdiId && (
+                      <Button size="sm" variant="outline" onClick={() => navigate(`/facturacion/facturas/${s.cfdiId}`)}>
                         <FileText className="w-4 h-4" />
-                        Abrir borrador
-                      </Button>
-                    ) : (
-                      <Button size="sm" onClick={() => navigate(`/facturacion/facturas/nueva?orden=${s.ordenId}`)}>
-                        <ReceiptText className="w-4 h-4" />
-                        Preparar factura
+                        Ver borrador
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setAccion({ s, tipo: "emitida" })}>
+                    <Button size="sm" variant="ghost" onClick={() => setAccion({ s, tipo: "emitida" })}>
                       <CheckCircle2 className="w-4 h-4" />
-                      Marcar emitida
+                      Emitida sin archivo
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setAccion({ s, tipo: "rechazada" })}>
                       <XCircle className="w-4 h-4" />
@@ -163,8 +170,8 @@ export default function SolicitudesFactura() {
                 <p className="text-sm">
                   Factura: <span className="font-medium">{s.cfdiFolio ?? s.cfdiUuid}</span>
                   {s.cfdiId && (
-                    <Link to={`/facturacion/facturas/${s.cfdiId}`} className="ml-2 text-primary hover:underline">
-                      ver
+                    <Link to={`/ordenes/${s.ordenId}`} className="ml-2 text-primary hover:underline">
+                      PDF y XML en la orden
                     </Link>
                   )}
                 </p>
@@ -173,6 +180,16 @@ export default function SolicitudesFactura() {
           ))}
         </div>
       )}
+
+      <SubirFacturaDialog
+        open={!!subirA}
+        ordenId={subirA?.ordenId}
+        onClose={() => setSubirA(null)}
+        onSubida={() => {
+          setSubirA(null);
+          void cargar();
+        }}
+      />
 
       <AtenderDialog
         accion={accion}
@@ -235,7 +252,7 @@ function AtenderDialog({
     <Dialog open={!!accion} onOpenChange={(v) => !v && !guardando && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{emitida ? "Marcar como emitida" : "Rechazar solicitud"}</DialogTitle>
+          <DialogTitle>{emitida ? "Marcar como emitida sin archivo" : "Rechazar solicitud"}</DialogTitle>
           <DialogDescription>
             Orden {accion?.s.ordenFolio} · {accion?.s.razonSocial}
           </DialogDescription>
@@ -264,7 +281,8 @@ function AtenderDialog({
           )}
           {emitida && (
             <p className="text-xs text-muted-foreground">
-              Úsalo solo si la factura se hizo fuera del sistema. Las facturas timbradas aquí se marcan solas.
+              Lo normal es usar «Subir factura» con el XML: así el vendedor puede descargarla desde la orden. Usa esta
+              opción solo si no tienes el XML a la mano.
             </p>
           )}
         </div>

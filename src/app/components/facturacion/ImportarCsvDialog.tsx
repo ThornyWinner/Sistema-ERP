@@ -80,7 +80,7 @@ export default function ImportarCsvDialog({
       const r = await importarCfdis(archivo, setAvance);
       toast.success(
         `Importación lista: ${r.insertados} nuevos, ${r.actualizados} actualizados` +
-          (r.omitidos ? `, ${r.omitidos} omitidos (sin UUID o ya timbrados en el ERP)` : "")
+          (r.omitidos ? `, ${r.omitidos} omitidos (sin folio fiscal)` : "")
       );
       onImportado();
       setAvance(null);

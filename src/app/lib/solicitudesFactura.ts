@@ -2,8 +2,8 @@
  * solicitudesFactura.ts — El vendedor pide la factura desde la orden
  * (sql/solicitudes_factura.sql); el admin primario la emite con los datos ya cargados.
  *
- * Estados: pendiente → en_proceso (hay un borrador de factura ligado a la orden) →
- * emitida (factura vigente o marcada como emitida fuera del sistema); también
+ * Estados: pendiente → emitida (el admin subió a la orden el XML timbrado en CONTPAQi, o
+ * la marcó emitida sin archivo); en_proceso solo si hay un borrador del ERP; también
  * rechazada (falta o está mal un dato) o cancelada (ya no se necesita).
  */
 import { supabase } from "./supabase";

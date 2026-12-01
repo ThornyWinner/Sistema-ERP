@@ -29,6 +29,7 @@ import AprobacionDisenoCard from "../components/disenos/AprobacionDisenoCard";
 import MuestraBordadoCard from "../components/disenos/MuestraBordadoCard";
 import FacturaOrdenCard from "../components/facturacion/FacturaOrdenCard";
 import DevolucionesCard from "../components/devoluciones/DevolucionesCard";
+import CosteoOrdenCard from "../components/costos/CosteoOrdenCard";
 import EntregarOrdenDialog from "../components/EntregarOrdenDialog";
 import NuevaOrdenMultiProducto, { type CapturaInicial } from "../components/NuevaOrdenMultiProducto";
 import { avanceOrden, claseEtapa, textoEtapa } from "../lib/avanceProduccion";
@@ -70,7 +71,6 @@ import {
   Mail,
   Plus,
   Pencil,
-  ReceiptText,
   Printer,
   MessageCircle,
   PackageCheck,
@@ -347,13 +347,6 @@ export default function OrdenDetalle() {
             Editar orden
           </Button>
         )}
-        {/* Factura de la orden (borrador prellenado con cliente y partidas) */}
-        {user?.rol === "admin_primario" && orden.estadoNombre !== "Cancelada" && (
-          <Button variant="outline" onClick={() => navigate(`/facturacion/facturas/nueva?orden=${orden.id}`)}>
-            <ReceiptText className="w-4 h-4" />
-            Facturar
-          </Button>
-        )}
       </div>
 
       {/* Flujo de Trabajo: por producto (formato actual) o único (formato antiguo) */}
@@ -524,11 +517,14 @@ export default function OrdenDetalle() {
       <AprobacionDisenoCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
       <MuestraBordadoCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
 
-      {/* El cliente requiere factura: el vendedor la solicita; el admin la emite */}
+      {/* Factura: el vendedor la solicita; el admin la timbra en CONTPAQi y sube XML y PDF aquí */}
       <FacturaOrdenCard orden={orden} puedeSolicitar={puedeModificar} />
 
       {/* Devoluciones y cambios de talla (piezas ya terminadas) */}
       <DevolucionesCard orden={orden} puedeRegistrar={puedeModificar} />
+
+      {/* Costo y margen real (materiales, mano de obra y mercancía): solo admin primario */}
+      {user?.rol === "admin_primario" && orden.estadoNombre !== "Cancelada" && <CosteoOrdenCard ordenId={orden.id} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 {/* Información General */}

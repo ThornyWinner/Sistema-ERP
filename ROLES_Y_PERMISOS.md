@@ -32,7 +32,7 @@ Todos los roles tienen además el **buscador global** (solo busca en los módulo
 
 ### 1. Administrador Primario (`admin_primario`)
 
-**Acceso:** total a los 14 módulos del menú.
+**Acceso:** total a todos los módulos del menú.
 
 - ✅ Crear, editar y eliminar usuarios, y asignarles rol y estado
 - ✅ Alta de materiales, alta y edición de productos (con imagen) y alta de proveedores
@@ -45,6 +45,10 @@ Todos los roles tienen además el **buscador global** (solo busca en los módulo
 - 🏦 **Cuentas de proveedores** (`sql/proveedores_cuentas.sql`): registra a qué CLABE, tarjeta o cuenta se le transfiere a cada proveedor (al darlo de alta o desde "Cuentas" en su tarjeta), marca la principal y copia los datos para la banca en línea. La CLABE se valida con su dígito verificador y la tarjeta con Luhn
 - 🔁 Recibe los avisos de recompra y de seguimiento de los clientes cuyo vendedor ya no está activo (`sql/recordatorios_recompra.sql`)
 - 🧾 **Solicitudes de factura** (`/facturacion/solicitudes`, `sql/solicitudes_factura.sql`): atiende las facturas que piden los vendedores. "Preparar factura" abre la factura nueva con la orden y los datos fiscales que capturó el vendedor; al guardar el borrador la solicitud pasa a "En preparación" y al timbrarse a "Facturada" (se avisa al vendedor). También puede marcarla emitida fuera del sistema (con el folio) o rechazarla con el motivo
+- 💰 **Costos y márgenes** (`/costos`, exclusivo): costo y margen real por orden y por cliente, costos de compra por producto y variante, y los parámetros (factor de mano de obra e indirectos). En el detalle de cada orden carga material a la orden, lo devuelve y corrige el costo de la mercancía
+- 📦 **Compras y conteo de materiales** (exclusivo): en Inventario de Materiales registra compras, que recalculan el precio promedio, y ajustes por conteo físico. Los admins y el vendedor ven el kárdex
+- ⏱️ **Carga de talleres** (`/produccion/carga`): fija la capacidad diaria de cada taller y los días de colchón de la fecha de entrega
+- 🧮 **Prenómina** (`/prenomina`, exclusivo): calcula la semana con checadas e incidencias, la guarda como borrador con ajustes, la cierra y la reabre
 - ⚠️ No puede eliminarse a sí mismo desde Gestión de Usuarios
 
 ### 2. Administrador Secundario (`admin_secundario`)
@@ -56,6 +60,8 @@ Todos los roles tienen además el **buscador global** (solo busca en los módulo
 - ❌ **Gestión de Usuarios**: el menú se la muestra como "Solo lectura", pero la página le muestra "Acceso Restringido" (solo el administrador primario la usa)
 - ❌ **Permisos Vacacionales**: no aparece en su menú; contiene salarios y datos personales del personal
 - ❌ **Activo Fijo**: no aparece en su menú (exclusivo del administrador primario)
+- ❌ **Costos** y **Prenómina**: no aparecen en su menú (márgenes y salarios)
+- 👁️ **Carga de talleres**: la consulta sin cambiar capacidades
 - ✅ Puede enviar y recibir notificaciones
 - 🏦 Consulta (sin editar) las cuentas bancarias de los proveedores
 - 🛡️ Sujeto a las políticas de venta igual que el vendedor: puede pedir autorizaciones y crear listas de tallas para sus órdenes
@@ -73,6 +79,8 @@ Todos los roles tienen además el **buscador global** (solo busca en los módulo
 
 - ✅ Crear órdenes multiproducto y ventas rápidas de mostrador
 - ✅ Hacer **cotizaciones** (`/cotizaciones`): enviarlas en PDF o WhatsApp, marcarlas aceptadas o rechazadas y convertirlas en orden con un clic (`sql/cotizaciones.sql`)
+- 🔗 **Cotización en línea** (`sql/herramientas_vendedor.sql`): cada cotización tiene un enlace (`/cotizacion/…`, acción "Copiar enlace para el cliente"; también va en el mensaje de envío) donde el cliente, sin cuenta, ve productos, precios y vigencia y responde **Acepto**, **Pedir cambios** (con lo que hay que ajustar) o **No me interesa** (con el motivo). Le llega el aviso al vendedor; en el listado ve si el cliente ya la abrió (y cuántas veces) y si pidió cambios. Al editarla, el cliente ve la versión nueva en el mismo enlace. Las vistas del propio vendedor (con sesión) no cuentan
+- 📋 **Mis pendientes** (`/pendientes`, también en su Dashboard): una sola bandeja con lo que tiene que atender hoy, de urgente a esta semana, cada renglón con su botón: seguimientos de clientes, cotizaciones aceptadas o con cambios pedidos, por vencer, sin respuesta o sin enviar, autorizaciones aprobadas sin usar, saldos vencidos, órdenes listas/atrasadas/por entregar, bocetos por enviar o sin respuesta, listas de tallas por cerrar y facturas rechazadas (función `mis_pendientes`; los admins ven lo suyo)
 - ✅ Dar de alta y actualizar clientes al capturar una orden (sin cambiar su límite ni sus días de crédito: eso lo asigna el admin primario)
 - ⚖️ **Políticas de venta** (`sql/politicas_venta.sql`, también aplican al admin secundario):
   - Descuento máximo del 10 % del subtotal (el admin primario lo cambia en Catálogo de Clientes).
@@ -87,7 +95,7 @@ Todos los roles tienen además el **buscador global** (solo busca en los módulo
 - 💰 **Cobranza** (`/cobranza`, `sql/cobranza.sql`): antigüedad de sus saldos (al corriente, 1–30, 31–60 y +60 días vencido), abonos, mensajes de cobro por WhatsApp/correo y estado de cuenta en PDF. Cada día a las 8:00 recibe un aviso cuando un saldo suyo entra a 1, 31 o 61 días vencido (a +60 días también se avisa al admin primario)
 - 🏭 **Avance de pedidos** (`/avance`, `sql/avance_produccion.sql`): tablero con todas sus órdenes por etapa (sin iniciar, en cada taller, lista para entrega), con lo atrasado y un mensaje de avance para el cliente. El estado de la orden sigue solo al avance de los talleres; cuando todo está terminado la marca como **entregada** desde el tablero o el detalle de la orden
 - 📇 **Historial de clientes** (`/clientes/historial`, `sql/historial_clientes.sql`): qué ha comprado cada cliente, tallas y colores que suele pedir, última compra, frecuencia, clientes inactivos por recontactar y bitácora de seguimiento (llamadas, WhatsApp, próximo contacto). Desde el historial o la orden puede **repetir un pedido**. Solo ve sus clientes y sus órdenes
-- 📏 **Tallas del cliente** (`/tallas`, `sql/listas_tallas.sql`): arma una lista con las prendas, colores y tallas disponibles y manda el enlace (`/captura-tallas/…`) al contacto del cliente; cada empleado elige su talla desde el celular sin cuenta. Ve el concentrado por prenda y talla, corrige o captura a mano, y con "Crear orden" se arma la orden con una partida por talla (la lista queda ligada y cerrada)
+- 📏 **Tallas del cliente** (`/tallas`, `sql/listas_tallas.sql`): arma una lista con las prendas, colores y tallas disponibles y manda el enlace (`/captura-tallas/…`) al contacto del cliente; cada empleado elige su talla desde el celular sin cuenta. Lo que captura cada persona se guarda en el **padrón de tallas** del cliente (se ve en su historial); en la siguiente lista, "Precargar del padrón" agrega a esas personas con su talla anterior y en el enlace solo tocan su nombre para confirmarla o cambiarla (quedan "Por confirmar" mientras tanto). Ve el concentrado por prenda y talla, corrige o captura a mano, y con "Crear orden" se arma la orden con una partida por talla (la lista queda ligada y cerrada)
 - 🔗 **Seguimiento para el cliente** (`sql/seguimiento_publico.sql`): cada orden tiene un enlace público (`/pedido/…`, botón "Enlace de seguimiento" en el detalle) donde el cliente ve en qué etapa va cada producto, la fecha estimada y lo pagado, sin llamar. El enlace va solo en los mensajes de resumen y avance
 - 🔁 **Recordatorios de recompra** (`sql/recordatorios_recompra.sql`): cada día a las 8:05 le llega un aviso cuando a un cliente suyo le faltan 14 días para su próxima compra estimada (última compra + frecuencia promedio, si compra cada 21 días o más) y cuando llega la fecha de "próximo contacto" que anotó en la bitácora. En el Historial de clientes ve la próxima compra estimada
 - ↩️ **Devoluciones y cambios de talla** (`/devoluciones`, `sql/devoluciones.sql`): desde el detalle de la orden registra piezas terminadas que regresa el cliente (con reingreso al inventario si están en buen estado) y lo que se lleva a cambio del inventario; el total se recalcula y, si ya había pagado de más, se registra el reembolso (pago negativo que también descuenta su comisión)
@@ -137,6 +145,7 @@ Sublimación, Corte, Costura y Bordado tienen además **`/tableta`** (`sql/repor
 | Inventario Materiales (`/inventario/materiales`) | ✅ | 👁️ | 👁️ | ❌ |
 | Inventario Productos (`/inventario/productos`) | ✅ | 👁️ | 👁️ | ❌ |
 | Órdenes de Producción (`/ordenes`) | ✅ | 👁️ | ✅ las suyas | ❌ |
+| Mis pendientes (`/pendientes`) | ✅ los suyos | ✅ los suyos | ✅ los suyos | ❌ |
 | Cotizaciones (`/cotizaciones`) | ✅ | 👁️ todas · ✅ las suyas | ✅ las suyas | ❌ |
 | Listas de precios (`/catalogos/precios`) | ✅ | 👁️ | 👁️ | ❌ |
 | Cobranza (`/cobranza`) | ✅ | 👁️ toda la cartera · abona a las suyas | ✅ las suyas | ❌ |
@@ -154,12 +163,17 @@ Sublimación, Corte, Costura y Bordado tienen además **`/tableta`** (`sql/repor
 | Gestión de Usuarios (`/usuarios`) | ✅ | ❌ ¹ | ❌ | ❌ |
 | Permisos Vacacionales (`/vacaciones`) | ✅ | ❌ | ❌ | ❌ |
 | Activo Fijo (`/activo-fijo`) | ✅ | ❌ | ❌ | ❌ |
+| Carga de talleres (`/produccion/carga`) | ✅ | 👁️ | ❌ ⁴ | ❌ |
+| Costos y márgenes (`/costos`) | ✅ | ❌ | ❌ | ❌ |
+| Prenómina (`/prenomina`) | ✅ | ❌ | ❌ | ❌ |
 
 **Leyenda:** ✅ ver, crear, editar y eliminar · 👁️ solo lectura · ❌ sin acceso (oculto en el menú)
 
 ² El vendedor ve su propia meta y comisión en su Dashboard.
 
 ³ El vendedor pide la factura y ve en qué va desde el detalle de la orden.
+
+⁴ El vendedor ve la fecha de entrega sugerida al capturar una orden nueva.
 
 ¹ `permissions.ts` le da lectura (aparece en el menú), pero `GestionUsuarios.tsx` bloquea la página a todo rol distinto de `admin_primario`.
 
@@ -175,6 +189,8 @@ Resumen; el detalle tabla por tabla está en [Políticas.txt](Pol%C3%ADticas.txt
 |-------|:-:|:-:|:-:|:-:|
 | Órdenes, detalles, personalizaciones, producción | CRUD | Lectura | CRUD de las suyas | Lectura de las de su taller; editar avance de su taller |
 | Cotizaciones y sus partidas | Todo | Lectura de todas; crear y editar las suyas | Las suyas (se guardan solo con `guardar_cotizacion`) | — |
+| Cotización en línea (página pública `/cotizacion/:token`) | Ve vistas y respuesta | Ve vistas y respuesta | Copia el enlace; recibe el aviso de la respuesta | El cliente (sin sesión) ve la cotización y responde una vez aceptada o rechazada (cambios: las veces que haga falta); solo funciona vigente |
+| Padrón de tallas (`padron_tallas`) | Consulta y quita personas | Consulta y quita personas | Consulta y quita personas; precarga sus listas | — (se llena solo con un trigger al capturar en una lista de un cliente del catálogo) |
 | Pagos e historial de órdenes | CRUD | Lectura | De sus órdenes | — |
 | Cartera por cobrar (`cartera_por_cobrar`) y recordatorios | Toda; puede correr los recordatorios | Toda (lectura) | Solo sus órdenes | — |
 | Bocetos y aprobación del diseño (`propuestas_diseno`, bucket `disenos`) | Todo; puede completar Diseño sin aprobación | Lectura | Los de sus órdenes; envía y registra la respuesta del cliente | Diseñador: sube versiones de las órdenes de su taller; los demás talleres ven el diseño de sus órdenes |

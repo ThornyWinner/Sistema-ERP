@@ -156,6 +156,17 @@ movimientos_material
 
 Los movimientos deben conservar trazabilidad del stock anterior y nuevo.
 
+Todo movimiento pasa por funciones de la base de datos (solo el administrador primario), que bloquean la fila del material y escriben el kárdex:
+
+| Movimiento | Función | Efecto en el precio |
+|---|---|---|
+| Compra (`entrada`, con proveedor y factura/remisión) | `registrar_entrada_material` | Promedio ponderado: (existencia × precio + cantidad × costo) ÷ nueva existencia |
+| Consumo de una orden (`salida` con `orden_id`) | `registrar_consumo_material` | Ninguno; congela el precio vigente en `costo_unitario` |
+| Devolución de un consumo (`entrada` con `salida_id`) | `devolver_consumo_material` | Ninguno; regresa al costo del consumo |
+| Conteo físico (`ajuste`) | `ajustar_existencia_material` | Ninguno; no se carga a ninguna orden |
+
+Scripts: `sql/costeo_ordenes.sql` (consumos) y `sql/entradas_material_prenomina.sql` (compras y conteo). En la pantalla, cada material tiene "Compra", "Conteo" y "Kárdex".
+
 ---
 
 ### 3.4 Inventario de productos
@@ -223,6 +234,15 @@ El sistema debe permitir flujos variables según el tipo de producto y los requi
 
 Al terminar un taller, el trigger `trg_produccion_taller_avisos` crea notificaciones para el siguiente taller y, si la orden terminó, para el vendedor y los administradores primarios.
 
+**Carga de talleres y fecha sugerida** (`sql/carga_talleres.sql`, `/produccion/carga`). La cola de cada taller son las piezas pendientes de órdenes vivas (en Diseño, los diseños). La capacidad diaria es la fijada a mano en `talleres.capacidad_diaria` o, si no hay, la mayor entre lo reportado en la tableta y lo terminado en los últimos 30 días. `sugerir_fecha_entrega` recorre los talleres de la orden en secuencia y por FIFO, suma los días de colchón y cuenta días hábiles (sin domingos ni `dias_inhabiles`). Se muestra al capturar la fecha de entrega de una orden nueva.
+
+**Costeo y margen** (`sql/costeo_ordenes.sql`, `/costos`, solo administrador primario). Costo de una orden = mercancía + materiales + mano de obra + indirectos:
+
+- Mercancía: solo en comercialización y venta directa. Usa el costo congelado de la partida (`costos_partida`) o, si no hay, el de compra vigente (`costos_compra`), marcado "estimado". En fabricación el costo sale de materiales y mano de obra.
+- Materiales: salidas de `movimientos_material` con `orden_id`, menos sus devoluciones.
+- Mano de obra: el costo diario de cada persona (`salario_diario × factor_mano_obra`, 7/6 por omisión) se reparte entre las piezas que reportó ese día en la tableta.
+- Indirectos: porcentaje de `parametros_produccion`.
+
 ---
 
 ### 3.7 Notificaciones
@@ -253,6 +273,15 @@ empleados
 ```
 
 Exclusivo del administrador primario. Reglas de la LFT en `lib/vacaciones.ts` y `lib/laboral.ts`, repetidas en la base de datos donde es posible.
+
+**Prenómina semanal** (`/prenomina`). Se calcula en el navegador (`lib/prenomina.ts`) con checadas, incidencias, vacaciones y días inhábiles, y queda en la tabla `prenominas` (`sql/entradas_material_prenomina.sql`):
+
+- Una fila por semana, con estado `borrador` o `cerrada`.
+- Al guardar se conservan los ajustes por persona, si se pagan horas extra y una foto de lo calculado (conceptos y total).
+- Solo se escribe con `guardar_prenomina` y `reabrir_prenomina`. Una semana cerrada no cambia hasta que se reabre.
+- Si después del cierre cambian las checadas, la pantalla avisa que el total de hoy ya no coincide.
+
+El control de asistencia de cada persona empieza en `empleados.asistencia_desde`. Mientras esté vacío, los días sin checada se pagan y el proceso nocturno `procesar_faltas` no registra faltas.
 
 ---
 

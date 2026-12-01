@@ -6,6 +6,7 @@
  *  - Órdenes: con "Repetir pedido", que abre una orden nueva con los mismos productos,
  *    tallas, colores, talleres y bordado (lib/clientesCrm.ts → capturaDesdeOrden).
  *  - Seguimiento: bitácora de contactos y botón para escribirle por WhatsApp o correo.
+ *  - Padrón de tallas: su personal y la talla de cada prenda (PadronTallasCard).
  *
  * El vendedor ve solo sus órdenes con el cliente (RLS).
  */
@@ -32,6 +33,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../../components/Card"
 import StatusBadge from "../../components/StatusBadge";
 import ContactarClienteDialog from "../../components/ContactarClienteDialog";
 import RegistrarContactoDialog from "../../components/clientes/RegistrarContactoDialog";
+import PadronTallasCard from "../../components/clientes/PadronTallasCard";
 import NuevaOrdenMultiProducto, { type CapturaInicial } from "../../components/NuevaOrdenMultiProducto";
 import { Button } from "../../components/ui/button";
 import {
@@ -424,6 +426,13 @@ export default function HistorialCliente() {
           )}
         </CardContent>
       </Card>
+
+      {cliente && (
+        <PadronTallasCard
+          clienteId={cliente.id}
+          puedeEditar={user?.rol === "admin_primario" || user?.rol === "admin_secundario" || user?.rol === "vendedor"}
+        />
+      )}
 
       {contactar && cliente && (
         <ContactarClienteDialog
