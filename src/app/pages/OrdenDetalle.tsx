@@ -30,6 +30,8 @@ import MuestraBordadoCard from "../components/disenos/MuestraBordadoCard";
 import FacturaOrdenCard from "../components/facturacion/FacturaOrdenCard";
 import DevolucionesCard from "../components/devoluciones/DevolucionesCard";
 import CosteoOrdenCard from "../components/costos/CosteoOrdenCard";
+import { CalificacionOrden } from "../components/encuestas/CalificacionesCard";
+import ComprobantesOrdenCard from "../components/comprobantes/ComprobantesCard";
 import EntregarOrdenDialog from "../components/EntregarOrdenDialog";
 import NuevaOrdenMultiProducto, { type CapturaInicial } from "../components/NuevaOrdenMultiProducto";
 import { avanceOrden, claseEtapa, textoEtapa } from "../lib/avanceProduccion";
@@ -151,7 +153,11 @@ export default function OrdenDetalle() {
   const entregar = async (comentario: string) => {
     try {
       await marcarEntregada(orden.id, comentario);
-      toast.success("Orden entregada", { description: orden.numero });
+      toast.success("Orden entregada", {
+        description: `${orden.numero}: mándale al cliente la encuesta de satisfacción.`,
+        duration: 10000,
+        action: { label: "Pedir calificación", onClick: () => setContactoAbierto(true) },
+      });
       setEntregarAbierto(false);
     } catch (err: any) {
       toast.error("No se pudo marcar como entregada", { description: err?.message });
@@ -348,6 +354,16 @@ export default function OrdenDetalle() {
           </Button>
         )}
       </div>
+
+      {/* Calificación del cliente al recibir (encuesta del enlace de seguimiento) */}
+      {orden.estadoNombre === "Entregada" && <CalificacionOrden ordenId={orden.id} />}
+
+      {/* Comprobantes de transferencia que subió el cliente desde su enlace */}
+      <ComprobantesOrdenCard
+        ordenId={orden.id}
+        conSaldo={saldo > 0 && orden.estadoNombre !== "Cancelada"}
+        puedeModificar={puedeModificar}
+      />
 
       {/* Flujo de Trabajo: por producto (formato actual) o único (formato antiguo) */}
       {orden.productos && orden.productos.length > 0 ? (

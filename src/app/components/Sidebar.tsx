@@ -18,6 +18,7 @@
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   BarChart3,
+  BookOpen,
   Building2,
   Calculator,
   CalendarDays,
@@ -52,6 +53,7 @@ import {
   Sparkles,
   Tablet,
   UserCheck,
+  UserPlus,
   Store,
   Tags,
   Target,
@@ -98,9 +100,12 @@ const MENU: GrupoMenu[] = [
     label: "Ventas",
     icon: Store,
     items: [
+      { route: "/prospectos", icon: UserPlus },
       { route: "/cotizaciones", icon: Calculator },
+      { route: "/catalogos/compartidos", icon: BookOpen },
       { route: "/ordenes", icon: ClipboardList, label: "Órdenes de producción" },
       { route: "/tallas", icon: Ruler },
+      { route: "/muestras", icon: Shirt },
       { route: "/autorizaciones", icon: ShieldCheck },
       { route: "/devoluciones", icon: Undo2 },
       { route: "/comisiones", icon: Target, label: "Metas y comisiones" },

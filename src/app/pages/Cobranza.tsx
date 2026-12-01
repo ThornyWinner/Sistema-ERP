@@ -7,6 +7,7 @@
  *    vista "Por orden" (vencimiento, días vencido, último pago y último recordatorio).
  *  - Acciones: registrar abono, contactar al cliente (WhatsApp/correo con plantillas de
  *    cobro), estado de cuenta en PDF y ver la orden.
+ *  - Comprobantes por revisar: los que subieron los clientes desde su enlace de seguimiento.
  *  - El admin primario puede correr los recordatorios automáticos en ese momento (el cron
  *    los envía cada día a las 08:00).
  *
@@ -36,6 +37,7 @@ import { useBusquedaUrl } from "../hooks/useBusquedaUrl";
 import { Card, CardContent } from "../components/Card";
 import ContactarClienteDialog from "../components/ContactarClienteDialog";
 import RegistrarAbonoDialog from "../components/RegistrarAbonoDialog";
+import { ComprobantesPorRevisar } from "../components/comprobantes/ComprobantesCard";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { formatMonto } from "../lib/pagos";
@@ -230,6 +232,9 @@ export default function Cobranza() {
           </CardContent>
         </Card>
       )}
+
+      {/* Comprobantes que subieron los clientes desde su enlace (solo si hay) */}
+      <ComprobantesPorRevisar />
 
       {/* Tarjetas por tramo: también filtran la tabla */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -54,7 +54,50 @@ export interface Seguimiento {
   saldo: number;
   empresa?: string;
   productos: ProductoSeguimiento[];
+  /** Solo con la orden entregada (sql/encuesta_muestras.sql). */
+  encuesta?: { respondida: boolean; calificacion?: number };
+  /**
+   * Con saldo pendiente (sql/cuentas_deposito.sql): las cuentas que aplican (las dos si la
+   * orden no dice si lleva factura), los correos para avisar del depósito y el permiso
+   * para subir el comprobante.
+   */
+  pago?: PagoSeguimiento;
+  /** Comprobantes que ha enviado el cliente y cómo van. */
+  comprobantes: ComprobanteEnviado[];
   consultado: string;
+}
+
+export type UsoCuenta = "con_factura" | "sin_factura";
+
+export interface CuentaDeposito {
+  uso: UsoCuenta;
+  banco: string;
+  titular: string;
+  rfc?: string;
+  cuenta?: string;
+  clabe?: string;
+  tarjeta?: string;
+  /** "folio" = poner el número de pedido; "nombre" = solo el nombre del cliente. */
+  concepto: "folio" | "nombre";
+  nota?: string;
+}
+
+export interface PagoSeguimiento {
+  aceptaComprobantes: boolean;
+  /** null = la orden aún no dice si lleva factura. */
+  conFactura: boolean | null;
+  cuentas: CuentaDeposito[];
+  /** Correo del vendedor para avisar del depósito, y la copia. */
+  correo?: string;
+  correoCopia?: string;
+}
+
+export interface ComprobanteEnviado {
+  enviado: string;
+  fechaPago: string;
+  monto: number;
+  estado: "pendiente" | "confirmado" | "rechazado";
+  motivo?: string;
 }
 
 /** null = el enlace no existe (o se cambió). */
@@ -75,6 +118,35 @@ export async function cargarSeguimiento(token: string): Promise<Seguimiento | nu
     saldo: Number(d.saldo ?? 0),
     empresa: d.empresa ?? undefined,
     consultado: d.consultado,
+    encuesta: d.encuesta
+      ? { respondida: !!d.encuesta.respondida, calificacion: d.encuesta.calificacion == null ? undefined : Number(d.encuesta.calificacion) }
+      : undefined,
+    pago: d.pago
+      ? {
+          aceptaComprobantes: !!d.pago.acepta_comprobantes,
+          conFactura: typeof d.pago.con_factura === "boolean" ? d.pago.con_factura : null,
+          cuentas: ((d.pago.cuentas ?? []) as any[]).map((c) => ({
+            uso: c.uso,
+            banco: c.banco,
+            titular: c.titular,
+            rfc: c.rfc ?? undefined,
+            cuenta: c.cuenta ?? undefined,
+            clabe: c.clabe ?? undefined,
+            tarjeta: c.tarjeta ?? undefined,
+            concepto: c.concepto === "nombre" ? "nombre" : "folio",
+            nota: c.nota ?? undefined,
+          })),
+          correo: d.pago.correo ?? undefined,
+          correoCopia: d.pago.correo_copia ?? undefined,
+        }
+      : undefined,
+    comprobantes: ((d.comprobantes ?? []) as any[]).map((c) => ({
+      enviado: c.enviado,
+      fechaPago: c.fecha_pago,
+      monto: Number(c.monto ?? 0),
+      estado: c.estado,
+      motivo: c.motivo ?? undefined,
+    })),
     productos: ((d.productos ?? []) as any[]).map((p) => ({
       descripcion: p.descripcion,
       talla: p.talla ?? undefined,

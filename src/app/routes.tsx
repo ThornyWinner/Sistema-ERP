@@ -5,8 +5,9 @@
  *  - "/login": página pública de inicio de sesión.
  *  - "/checar": reloj checador (QR de cada sede), con sesión pero sin menú lateral.
  *  - "/pedido/:token", "/captura-tallas/:token", "/aprobar-diseno/:token" y
- *    "/cotizacion/:token": páginas públicas para el cliente (avance de su pedido,
- *    captura de tallas, aprobación del boceto y respuesta a la cotización), SIN sesión; los datos salen de funciones
+ *    "/cotizacion/:token" y "/catalogo/:token": páginas públicas para el cliente (avance de
+ *    su pedido y comprobante de pago, captura de tallas, aprobación del boceto, respuesta a
+ *    la cotización y catálogo de productos), SIN sesión; los datos salen de funciones
  *    de la BD que solo entregan lo necesario.
  *  - "/":      ruta protegida (requiere sesión). Renderiza RootLayout (sidebar +
  *              header) y, dentro de su <Outlet />, la página hija que coincida.
@@ -74,6 +75,7 @@ export const router = createBrowserRouter([
   { path: "/captura-tallas/:token", lazy: pagina(() => import("./pages/publico/CapturaTallas")) },
   { path: "/aprobar-diseno/:token", lazy: pagina(() => import("./pages/publico/AprobarDiseno")) },
   { path: "/cotizacion/:token", lazy: pagina(() => import("./pages/publico/CotizacionCliente")) },
+  { path: "/catalogo/:token", lazy: pagina(() => import("./pages/publico/CatalogoPublico")) },
   // Ruta raíz protegida: si no hay sesión, ProtectedRoute redirige a /login.
   {
     path: "/",
@@ -107,12 +109,17 @@ export const router = createBrowserRouter([
       // Listas de tallas que llena el cliente desde un enlace (arman la orden).
       { path: "tallas", lazy: pagina(() => import("./pages/tallas/ListasTallas")) },
       { path: "tallas/:id", lazy: pagina(() => import("./pages/tallas/ListaTallasDetalle")) },
+      // Muestras y muestrarios prestados a clientes.
+      { path: "muestras", lazy: pagina(() => import("./pages/Muestras")) },
       // Excepciones de descuento / crédito: el vendedor las pide, el admin primario aprueba.
       { path: "autorizaciones", lazy: pagina(() => import("./pages/Autorizaciones")) },
       // Mis pendientes del día (vendedor y admins).
       { path: "pendientes", lazy: pagina(() => import("./pages/Pendientes")) },
       // Cotizaciones a clientes (se convierten en orden).
       { path: "cotizaciones", lazy: pagina(() => import("./pages/Cotizaciones")) },
+      // Prospectos por etapa y catálogos compartidos por enlace.
+      { path: "prospectos", lazy: pagina(() => import("./pages/Prospectos")) },
+      { path: "catalogos/compartidos", lazy: pagina(() => import("./pages/CatalogosCompartidos")) },
       // Cobranza: antigüedad de saldos y recordatorios.
       { path: "cobranza", lazy: pagina(() => import("./pages/Cobranza")) },
       // Tableros de cada taller del flujo de producción.

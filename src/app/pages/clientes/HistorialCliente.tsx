@@ -7,10 +7,11 @@
  *    tallas, colores, talleres y bordado (lib/clientesCrm.ts → capturaDesdeOrden).
  *  - Seguimiento: bitácora de contactos y botón para escribirle por WhatsApp o correo.
  *  - Padrón de tallas: su personal y la talla de cada prenda (PadronTallasCard).
+ *  - Satisfacción (encuesta al entregar) y muestras prestadas (sql/encuesta_muestras.sql).
  *
  * El vendedor ve solo sus órdenes con el cliente (RLS).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import {
@@ -34,6 +35,9 @@ import StatusBadge from "../../components/StatusBadge";
 import ContactarClienteDialog from "../../components/ContactarClienteDialog";
 import RegistrarContactoDialog from "../../components/clientes/RegistrarContactoDialog";
 import PadronTallasCard from "../../components/clientes/PadronTallasCard";
+import CalificacionesCard from "../../components/encuestas/CalificacionesCard";
+import MuestrasClienteCard from "../../components/muestras/MuestrasClienteCard";
+import { encuestasDeCliente } from "../../lib/encuestas";
 import NuevaOrdenMultiProducto, { type CapturaInicial } from "../../components/NuevaOrdenMultiProducto";
 import { Button } from "../../components/ui/button";
 import {
@@ -86,6 +90,7 @@ export default function HistorialCliente() {
 
   const puedeCrearOrden = !!user && hasPermission(user.rol, "/ordenes", "canCreate");
   const puedeRegistrar = !!user && hasPermission(user.rol, "/clientes/historial", "canCreate");
+  const cargarCalificaciones = useCallback(() => encuestasDeCliente(id), [id]);
 
   const cargarSeguimiento = async () => {
     try {
@@ -426,6 +431,21 @@ export default function HistorialCliente() {
           )}
         </CardContent>
       </Card>
+
+      {cliente && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <CalificacionesCard
+            titulo="Satisfacción del cliente"
+            cargar={cargarCalificaciones}
+            vacio="Aún no califica ningún pedido. La encuesta le llega en el enlace de seguimiento al entregarle."
+          />
+          <MuestrasClienteCard
+            clienteId={cliente.id}
+            clienteNombre={nombre}
+            puedeEditar={user?.rol === "admin_primario" || user?.rol === "admin_secundario" || user?.rol === "vendedor"}
+          />
+        </div>
+      )}
 
       {cliente && (
         <PadronTallasCard

@@ -222,7 +222,12 @@ export default function AvancePedidos() {
         onConfirmar={async (comentario) => {
           if (!entregar) return;
           await marcarEntregada(entregar.orden.id, comentario);
-          toast.success(`Orden ${entregar.orden.numero} entregada`);
+          const entregada = { ...entregar.orden, estadoNombre: "Entregada" };
+          toast.success(`Orden ${entregar.orden.numero} entregada`, {
+            description: "Mándale al cliente la encuesta de satisfacción.",
+            duration: 10000,
+            action: { label: "Pedir calificación", onClick: () => void abrirContacto(entregada) },
+          });
           setEntregar(null);
         }}
       />

@@ -2,11 +2,12 @@
  * DashboardVendedor.tsx — Panel personal de ventas (rol vendedor).
  *
  * Solo resume las órdenes del vendedor que inició sesión: sus pendientes del día
- * (PendientesCard), avance de su meta del mes y
+ * (PendientesCard), avance de su meta del mes, satisfacción de sus clientes y
  * comisión (MetaMensualCard), lo vendido, órdenes activas,
  * saldo por cobrar, entregas próximas, tipos de venta, órdenes con saldo pendiente,
  * órdenes recientes y estado financiero.
  */
+import { useCallback } from "react";
 import { Link, useNavigate } from "react-router";
 import { AlertTriangle, CalendarClock, Clock, DollarSign, Wallet } from "lucide-react";
 import StatCard from "../StatCard";
@@ -31,6 +32,8 @@ import {
 } from "./secciones";
 import MetaMensualCard from "./MetaMensualCard";
 import PendientesCard from "./PendientesCard";
+import CalificacionesCard from "../encuestas/CalificacionesCard";
+import { encuestasDeVendedor } from "../../lib/encuestas";
 
 /** Lo que falta por cobrar de una orden: total − pagos registrados. */
 const saldoDe = (o: Orden) => saldoPendiente(o);
@@ -39,6 +42,7 @@ export default function DashboardVendedor() {
   const { ordenes } = useErpData();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const cargarCalificaciones = useCallback(() => (user?.id ? encuestasDeVendedor(user.id, 90) : Promise.resolve([])), [user?.id]);
 
   const misOrdenes = ordenes.filter((o) => o.vendedorId === user?.id);
   const activas = misOrdenes.filter((o) => o.estado !== "completed");
@@ -93,6 +97,13 @@ export default function DashboardVendedor() {
       <PendientesCard />
 
       <MetaMensualCard vendedorId={user?.id} />
+
+      <CalificacionesCard
+        titulo="Satisfacción de tus clientes (90 días)"
+        cargar={cargarCalificaciones}
+        mostrarCliente
+        vacio="Aún no hay calificaciones. Al entregar una orden, mándale al cliente la encuesta desde «Contactar cliente»."
+      />
 
       <TarjetasTiposVenta ordenes={misOrdenes} />
 

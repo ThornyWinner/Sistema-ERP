@@ -127,7 +127,7 @@ export function imprimirNotaOrden(orden: Orden) {
 
 // ---------------------------------------------------------------- Mensajes al cliente
 
-export type TipoMensaje = "resumen" | "avance" | "lista" | "saldo";
+export type TipoMensaje = "resumen" | "avance" | "lista" | "saldo" | "encuesta";
 
 export interface PlantillaMensaje {
   /** Identificador de la plantilla (TipoMensaje en órdenes; otros en cotizaciones). */
@@ -165,6 +165,24 @@ export function plantillasMensaje(
       : [];
 
   const plantillas: PlantillaMensaje[] = [];
+
+  // Entregada: agradecer y pedir la calificación (encuesta en el mismo enlace).
+  if (entregada && opciones.enlaceSeguimiento) {
+    plantillas.push({
+      tipo: "encuesta",
+      titulo: "Gracias y encuesta de satisfacción",
+      texto: [
+        saludo,
+        "",
+        `Gracias por su compra. Esperamos que su pedido ${orden.numero} haya llegado a su entera satisfacción.`,
+        "",
+        "¿Nos ayuda calificándolo? Son solo 2 preguntas y nos toma un minuto:",
+        opciones.enlaceSeguimiento,
+        "",
+        firma,
+      ].join("\n"),
+    });
+  }
 
   if (!cancelada && !entregada && lista) {
     plantillas.push({
@@ -247,7 +265,9 @@ export function plantillasMensaje(
           orden.total
         )}, pagado ${formatMonto(pagado)}).`,
         "",
-        "Si ya realizó el pago, le agradeceremos nos comparta el comprobante para registrarlo.",
+        opciones.enlaceSeguimiento
+          ? `Puede pagar por transferencia y subir su comprobante en este enlace, donde también verá los datos bancarios: ${opciones.enlaceSeguimiento}`
+          : "Si ya realizó el pago, le agradeceremos nos comparta el comprobante para registrarlo.",
         "",
         firma,
       ].join("\n"),

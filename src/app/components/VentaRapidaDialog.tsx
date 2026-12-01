@@ -17,6 +17,8 @@ import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
 import { useErpData } from "../context/ErpDataContext";
 import CampoAutocompletar from "./CampoAutocompletar";
+import ComisionEstimada, { textoDescuentoComision } from "./ComisionEstimada";
+import { useMiComisionPct } from "../lib/metas";
 import { useSugerenciasCliente } from "../lib/sugerenciasCaptura";
 import { describirVariante, type MetodoPago, type Producto } from "../data/modelo";
 import { hoyISO } from "../lib/fechas";
@@ -74,6 +76,7 @@ export default function VentaRapidaDialog({
   const { user } = useAuth();
   const { ordenes } = useErpData();
   const sugerenciasCliente = useSugerenciasCliente(isOpen, ordenes);
+  const comisionPct = useMiComisionPct(isOpen, user?.id, user?.rol);
   // Datos del formulario (cliente, contacto opcional y forma de pago).
   const [formData, setFormData] = useState<{
     cliente: string;
@@ -497,9 +500,12 @@ export default function VentaRapidaDialog({
                           : "border-transparent focus:border-primary focus:ring-primary/20"
                       }`}
                     />
-                    <span className="text-xs text-muted-foreground">Máximo {politicas.descuentoMax} % del subtotal</span>
+                    <span className="text-xs text-muted-foreground">
+                      Máximo {politicas.descuentoMax} % del subtotal. {textoDescuentoComision(importesCarrito, comisionPct)}
+                    </span>
                   </div>
                   <DesgloseImportes importes={importesCarrito} className="text-base" />
+                  <ComisionEstimada importes={importesCarrito} pct={comisionPct} />
                 </div>
               </CardContent>
             </Card>

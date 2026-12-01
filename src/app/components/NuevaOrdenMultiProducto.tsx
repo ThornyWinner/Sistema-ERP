@@ -33,6 +33,8 @@ import { calcularImportes } from "../lib/impuestos";
 import DesgloseImportes from "./DesgloseImportes";
 import SugerenciaFechaEntrega from "./SugerenciaFechaEntrega";
 import CampoAutocompletar from "./CampoAutocompletar";
+import ComisionEstimada, { textoDescuentoComision } from "./ComisionEstimada";
+import { useMiComisionPct } from "../lib/metas";
 import { sugerenciasProducto, useSugerenciasCliente, type ProductoSugerido } from "../lib/sugerenciasCaptura";
 import PanelPoliticasVenta from "./PanelPoliticasVenta";
 import { usePoliticasVenta } from "../lib/politicasVenta";
@@ -287,6 +289,8 @@ export default function NuevaOrdenMultiProducto({
     formData.descuento
   );
   const totalOrden = importesOrden.total;
+  // Comisión del vendedor (sql/metas_comisiones.sql): cuánto gana y cuánto le quita el descuento.
+  const comisionPct = useMiComisionPct(isOpen, user?.id, user?.rol);
 
   // Límite de crédito del cliente y tope de descuento (sql/politicas_venta.sql).
   const politicas = usePoliticasVenta({
@@ -923,7 +927,8 @@ export default function NuevaOrdenMultiProducto({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {politicas.exento
                       ? `Tope para vendedores: ${politicas.descuentoMax} % del subtotal.`
-                      : `Máximo ${politicas.descuentoMax} % del subtotal.`}
+                      : `Máximo ${politicas.descuentoMax} % del subtotal.`}{" "}
+                    {textoDescuentoComision(importesOrden, comisionPct)}
                   </p>
                 </div>
               </div>
@@ -1412,6 +1417,7 @@ export default function NuevaOrdenMultiProducto({
                 <p className="text-lg font-semibold mb-2">Total de la Orden</p>
                 <DesgloseImportes importes={importesOrden} className="text-base" />
               </div>
+              <ComisionEstimada importes={importesOrden} pct={comisionPct} cotizacion={esCotizacion} />
 
               {/* Desglose de anticipo y saldo pendiente (solo si hay anticipo) */}
               {formData.anticipo > 0 && (

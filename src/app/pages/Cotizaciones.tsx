@@ -9,11 +9,14 @@
  *    eliminar y convertir en orden (abre el formulario de orden ya lleno; al
  *    guardarse, la cotización queda "convertida" y ligada a la orden).
  *
+ * Con `state.nuevaCotizacion` en la navegación (desde Prospectos o una solicitud del
+ * catálogo compartido) abre el formulario de nueva cotización ya lleno.
+ *
  * Ven: admin primario y secundario (todas) y el vendedor (las suyas). Editan: el
  * admin primario cualquiera; admin secundario y vendedor las suyas (lo exige la BD).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
   CalendarClock,
@@ -46,6 +49,7 @@ import StatCard from "../components/StatCard";
 import DesgloseImportes from "../components/DesgloseImportes";
 import ContactarClienteDialog from "../components/ContactarClienteDialog";
 import NuevaOrdenMultiProducto, {
+  productoVacio,
   type CapturaInicial,
   type CotizacionCapturada,
 } from "../components/NuevaOrdenMultiProducto";
@@ -151,6 +155,15 @@ interface Accion {
   principal?: boolean;
 }
 
+/** Datos con los que otra pantalla abre una cotización nueva (navigate state). */
+export interface NuevaCotizacionEstado {
+  cliente?: string;
+  telefono?: string;
+  email?: string;
+  notas?: string;
+  productos?: CapturaInicial["productos"];
+}
+
 /** Formulario abierto: nueva/editar/duplicar cotización, o convertirla en orden. */
 type Formulario =
   | { tipo: "cotizacion"; editando: Cotizacion | null; inicial: CapturaInicial | null; titulo: string }
@@ -172,6 +185,28 @@ export default function Cotizaciones() {
   const [rechazo, setRechazo] = useState<{ c: Cotizacion; motivo: string } | null>(null);
   const [borrar, setBorrar] = useState<Cotizacion | null>(null);
   const [trabajando, setTrabajando] = useState(false);
+  const location = useLocation();
+
+  // Cotización pedida desde otra pantalla (prospecto o solicitud del catálogo).
+  useEffect(() => {
+    const nueva = (location.state as { nuevaCotizacion?: NuevaCotizacionEstado } | null)?.nuevaCotizacion;
+    if (!nueva) return;
+    navigate(location.pathname + location.search, { replace: true, state: null });
+    if (!puedeCrear) return;
+    setFormulario({
+      tipo: "cotizacion",
+      editando: null,
+      titulo: "Nueva Cotización",
+      inicial: {
+        cliente: nueva.cliente ?? "",
+        clienteTelefono: nueva.telefono ?? "",
+        clienteEmail: nueva.email ?? "",
+        descuento: 0,
+        notas: nueva.notas ?? "",
+        productos: nueva.productos?.length ? nueva.productos : [productoVacio()],
+      },
+    });
+  }, [location.state, location.pathname, location.search, navigate, puedeCrear]);
 
   const cargar = useCallback(async () => {
     setCargando(true);

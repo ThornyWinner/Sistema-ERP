@@ -7,6 +7,7 @@
  * La BD calcula todo en public.desempeno_vendedores; los admins ven a todos y el
  * vendedor solo su fila. Solo el administrador primario fija metas y porcentajes.
  */
+import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { fechaISO } from "./fechas";
 
@@ -137,4 +138,27 @@ export async function guardarComisionGlobal(pct: number, usuarioId?: string) {
     .update({ comision_pct: pct, updated_at: new Date().toISOString(), updated_by: usuarioId ?? null })
     .eq("id", true);
   if (error) throw error;
+}
+
+/**
+ * % de comisión del usuario en el mes actual (el propio o el global), para mostrarle al
+ * capturar cuánto gana con la orden. null mientras carga o si su rol no cobra comisión
+ * (el administrador primario no la ve).
+ */
+export function useMiComisionPct(activo: boolean, usuarioId?: string, rol?: string): number | null {
+  const [pct, setPct] = useState<number | null>(null);
+  const aplica = activo && !!usuarioId && (rol === "vendedor" || rol === "admin_secundario");
+  useEffect(() => {
+    if (!aplica || pct !== null) return;
+    let vivo = true;
+    obtenerDesempeno(inicioMes())
+      .then((filas) => filas.find((f) => f.vendedorId === usuarioId)?.comisionPct ?? obtenerComisionGlobal())
+      .catch(() => obtenerComisionGlobal())
+      .then((p) => vivo && setPct(p))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [aplica, usuarioId, pct]);
+  return aplica ? pct : null;
 }

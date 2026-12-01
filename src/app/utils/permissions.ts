@@ -110,10 +110,31 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Prospectos por etapa (nuevo → ganado/perdido); se ligan solos al cotizar y al vender.
+      route: '/prospectos',
+      label: 'Prospectos',
+      icon: 'UserPlus',
+      permission: noPermission,
+    },
+    {
+      // Catálogos por enlace (con o sin precios) y las solicitudes de cotización que llegan por ellos.
+      route: '/catalogos/compartidos',
+      label: 'Catálogos compartidos',
+      icon: 'BookOpen',
+      permission: noPermission,
+    },
+    {
       // Enlace para que el cliente capture las tallas de su personal; arma la orden.
       route: '/tallas',
       label: 'Tallas del cliente',
       icon: 'Ruler',
+      permission: noPermission,
+    },
+    {
+      // Muestras y muestrarios prestados a clientes: qué, cuándo regresa y cuántas volvieron.
+      route: '/muestras',
+      label: 'Muestras prestadas',
+      icon: 'Shirt',
       permission: noPermission,
     },
     {
@@ -348,7 +369,8 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
         if (r.route === '/catalogos/clientes' || r.route === '/clientes/historial') return { ...r, permission: clientesPermission };
         if (r.route === '/devoluciones') return { ...r, permission: ordenesPropiasPermission };
         // Tallas y autorizaciones: las suyas (pide autorizaciones; no las aprueba).
-        if (r.route === '/tallas' || r.route === '/autorizaciones') return { ...r, permission: ordenesPropiasPermission };
+        if (r.route === '/tallas' || r.route === '/autorizaciones' || r.route === '/muestras' ||
+            r.route === '/prospectos' || r.route === '/catalogos/compartidos') return { ...r, permission: ordenesPropiasPermission };
         return { ...r, permission: readOnlyPermission };
       });
 
@@ -360,7 +382,8 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
         if (
           r.route === '/' || r.route === '/ordenes' || r.route === '/cotizaciones' || r.route === '/cobranza' ||
           r.route === '/avance' || r.route === '/devoluciones' || r.route === '/clientes/historial' ||
-          r.route === '/tallas' || r.route === '/autorizaciones' || r.route === '/pendientes'
+          r.route === '/tallas' || r.route === '/autorizaciones' || r.route === '/pendientes' || r.route === '/muestras' ||
+          r.route === '/prospectos' || r.route === '/catalogos/compartidos'
         ) {
           return { ...r, permission: fullPermission };
         }

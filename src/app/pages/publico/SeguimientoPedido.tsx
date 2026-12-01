@@ -6,16 +6,23 @@
  * avance de cada producto por taller, la fecha estimada de entrega y cuánto lleva
  * pagado. Los datos salen de public.seguimiento_orden (sql/seguimiento_publico.sql),
  * que solo entrega lo necesario.
+ *
+ * Ya entregado, pide una calificación de 1 a 5 y un comentario (EncuestaEntrega,
+ * sql/encuesta_muestras.sql). Se contesta una sola vez.
+ *
+ * Con saldo pendiente muestra la CLABE y permite subir el comprobante de la
+ * transferencia (PagoTransferencia, sql/comprobantes_prospectos_catalogo.sql).
  */
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { CheckCircle2, Circle, Clock, Loader2, PackageCheck, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, Circle, Clock, Loader2, PackageCheck, RefreshCw, Star, XCircle } from "lucide-react";
 import PaginaPublica, { TarjetaPublica } from "../../components/PaginaPublica";
 import { cargarSeguimiento, ordenDeSeguimiento, type Seguimiento } from "../../lib/seguimientoPublico";
 import { FLUJO_TALLERES, NOMBRE_TALLER, avanceOrden, avanceProducto, haceCuanto } from "../../lib/avanceProduccion";
 import { formatFecha, textoDiasRestantes } from "../../lib/fechas";
-import { formatMonto } from "../../lib/pagos";
 import type { ProductoOrden } from "../../data/modelo";
+import { TEXTO_CALIFICACION, responderEncuesta } from "../../lib/encuestas";
+import PagoTransferencia from "../../components/comprobantes/PagoTransferencia";
 
 const FECHA = { year: "numeric", month: "long", day: "numeric" } as const;
 
@@ -171,6 +178,15 @@ export default function SeguimientoPedido() {
         </dl>
       </TarjetaPublica>
 
+      {entregada && datos.encuesta && (
+        <EncuestaEntrega
+          token={token}
+          vendedor={datos.vendedor}
+          respondida={datos.encuesta.respondida}
+          calificacion={datos.encuesta.calificacion}
+        />
+      )}
+
       {!cancelada && datos.productos.length > 0 && (
         <TarjetaPublica className="space-y-4">
           <h2 className="font-semibold">Productos</h2>
@@ -182,27 +198,7 @@ export default function SeguimientoPedido() {
         </TarjetaPublica>
       )}
 
-      {!cancelada && datos.total > 0 && (
-        <TarjetaPublica>
-          <h2 className="font-semibold mb-3">Pagos</h2>
-          <dl className="grid grid-cols-3 gap-2 text-sm">
-            <div>
-              <dt className="text-xs text-muted-foreground">Total</dt>
-              <dd className="font-medium">{formatMonto(datos.total)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Pagado</dt>
-              <dd className="font-medium">{formatMonto(datos.pagado)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Saldo</dt>
-              <dd className={`font-medium ${datos.saldo > 0 ? "" : "text-status-completed-text"}`}>
-                {datos.saldo > 0 ? formatMonto(datos.saldo) : "Liquidado"}
-              </dd>
-            </div>
-          </dl>
-        </TarjetaPublica>
-      )}
+      {!cancelada && datos.total > 0 && <PagoTransferencia token={token} datos={datos} onEnviado={() => void cargar()} />}
 
       <p className="text-center text-xs text-muted-foreground">
         Actualizado {haceCuanto(datos.consultado) || "hace un momento"}
@@ -252,5 +248,129 @@ function ProductoAvance({ producto, entregada }: { producto: ProductoOrden; entr
         </ol>
       )}
     </li>
+  );
+}
+
+/** Calificación del pedido entregado (una sola vez por orden). */
+function EncuestaEntrega({
+  token,
+  vendedor,
+  respondida,
+  calificacion,
+}: {
+  token: string;
+  vendedor?: string;
+  respondida: boolean;
+  calificacion?: number;
+}) {
+  const [valor, setValor] = useState(0);
+  const [comentario, setComentario] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hecho, setHecho] = useState<number | null>(respondida ? calificacion ?? 0 : null);
+
+  if (hecho !== null) {
+    return (
+      <TarjetaPublica className="text-center py-6 space-y-2" aria-live="polite">
+        <div className="flex justify-center gap-1" aria-label={hecho ? `Calificaste con ${hecho} de 5` : undefined}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Star key={n} className={`w-6 h-6 ${n <= hecho ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`} aria-hidden />
+          ))}
+        </div>
+        <h2 className="font-semibold">¡Gracias por tu calificación!</h2>
+        <p className="text-sm text-muted-foreground">
+          {hecho > 0 && hecho <= 3
+            ? `Lamentamos que no haya sido lo que esperabas. ${vendedor ?? "Tu asesor"} se pondrá en contacto contigo.`
+            : "Nos ayuda a seguir mejorando."}
+        </p>
+      </TarjetaPublica>
+    );
+  }
+
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!valor) return setError("Toca las estrellas para calificar.");
+    setEnviando(true);
+    try {
+      await responderEncuesta(token, { calificacion: valor, comentario, nombre });
+      setHecho(valor);
+    } catch (err) {
+      setError((err as Error).message || "No se pudo enviar. Inténtalo de nuevo.");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <TarjetaPublica>
+      <form onSubmit={enviar} className="space-y-4">
+        <div>
+          <h2 className="font-semibold">¿Cómo te fue con tu pedido?</h2>
+          <p className="text-sm text-muted-foreground">Son 2 preguntas y nos ayudan mucho.</p>
+        </div>
+        <fieldset>
+          <legend className="text-sm font-medium mb-2">1. Califica tu pedido</legend>
+          <div className="flex items-center gap-1" role="radiogroup" aria-label="Calificación de 1 a 5">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={valor === n}
+                aria-label={`${n} de 5: ${TEXTO_CALIFICACION[n]}`}
+                onClick={() => setValor(n)}
+                className="p-1.5 rounded-lg hover:bg-secondary"
+              >
+                <Star className={`w-9 h-9 ${n <= valor ? "fill-amber-400 text-amber-400" : "text-muted-foreground/50"}`} aria-hidden />
+              </button>
+            ))}
+            {valor > 0 && <span className="ml-2 text-sm font-medium">{TEXTO_CALIFICACION[valor]}</span>}
+          </div>
+        </fieldset>
+        <div className="space-y-1.5">
+          <label htmlFor="enc-comentario" className="text-sm font-medium">
+            2. {valor > 0 && valor <= 3 ? "¿Qué podemos mejorar?" : "¿Algo que quieras contarnos?"}{" "}
+            <span className="font-normal text-muted-foreground">(opcional)</span>
+          </label>
+          <textarea
+            id="enc-comentario"
+            rows={3}
+            maxLength={1000}
+            value={comentario}
+            onChange={(e) => setComentario(e.target.value)}
+            className="w-full px-3 py-3 bg-input-background border border-border rounded-lg focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 text-base"
+            placeholder="Calidad de las prendas, bordado, tiempo de entrega, atención…"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="enc-nombre" className="text-sm font-medium">
+            Tu nombre <span className="font-normal text-muted-foreground">(opcional)</span>
+          </label>
+          <input
+            id="enc-nombre"
+            value={nombre}
+            maxLength={120}
+            autoComplete="name"
+            onChange={(e) => setNombre(e.target.value)}
+            className="w-full px-3 py-3 bg-input-background border border-border rounded-lg focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 text-base"
+          />
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={enviando}
+          className="w-full py-3 rounded-lg bg-primary text-primary-foreground font-medium disabled:opacity-60 flex items-center justify-center gap-2"
+        >
+          {enviando && <Loader2 className="w-4 h-4 animate-spin" />}
+          Enviar calificación
+        </button>
+      </form>
+    </TarjetaPublica>
   );
 }

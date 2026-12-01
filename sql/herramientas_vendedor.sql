@@ -544,6 +544,8 @@ revoke execute on function public.registrar_tallas_publica(uuid, text, text, jso
 grant execute on function public.registrar_tallas_publica(uuid, text, text, jsonb, text) to anon, authenticated;
 
 -- ================================================================== 3. MIS PENDIENTES
+-- Nota: sql/encuesta_muestras.sql redefine esta función (agrega muestras y encuestas);
+-- si se vuelve a correr este script, hay que correr aquel después.
 -- Cada pendiente: { tipo, prioridad (1 urgente, 2 hoy, 3 esta semana), titulo, detalle,
 -- fecha, enlace, accion, monto }. Solo lo del usuario que pregunta (sus clientes,
 -- cotizaciones, órdenes y listas).

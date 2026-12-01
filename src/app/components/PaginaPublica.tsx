@@ -1,16 +1,16 @@
 /**
  * PaginaPublica.tsx — Marco de las páginas que abre el cliente sin iniciar sesión
  * (seguimiento de su pedido y captura de tallas): logotipo, contenido centrado y pie.
- * Pensado primero para celular.
+ * Pensado primero para celular. `amplio` da más ancho (catálogo de productos).
  */
 import type { ReactNode } from "react";
 import ThemeToggle from "./ThemeToggle";
 
-export default function PaginaPublica({ children, empresa }: { children: ReactNode; empresa?: string }) {
+export default function PaginaPublica({ children, empresa, amplio = false }: { children: ReactNode; empresa?: string; amplio?: boolean }) {
   return (
     <div className="relative min-h-screen bg-neutral-50 dark:bg-background">
       <ThemeToggle className="absolute top-3 right-3" />
-      <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:py-10">
+      <div className={`mx-auto w-full ${amplio ? "max-w-6xl" : "max-w-2xl"} px-4 py-6 sm:py-10`}>
         <header className="text-center mb-6">
           <img
             src="/logo-uis.png"
