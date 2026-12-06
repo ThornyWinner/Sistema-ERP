@@ -126,11 +126,12 @@ export default function UserGuide({ open, onClose }: UserGuideProps) {
       title: 'Sublimador',
       description: 'Gestiona el proceso de sublimación de telas.',
       permissions: [
-        'Ver órdenes listas para sublimar',
-        'Actualizar estado del proceso',
-        'Marcar sublimación completada',
+        'Ver en el inicio qué sigue por sublimar y si falta el archivo final de Diseño',
+        'Consultar el tablero de Sublimación (ficha técnica y archivos)',
+        'Registrar las piezas del día en la tableta al terminar el turno',
       ],
       tips: [
+        'Al terminar tu turno, toca «Registrar mis piezas del día»',
         'Verifica la calidad antes de marcar como completado',
         'Reporta cualquier problema con el material',
         'Atiende las órdenes en orden de llegada (FIFO): la más antigua primero',
@@ -140,11 +141,12 @@ export default function UserGuide({ open, onClose }: UserGuideProps) {
       title: 'Cortador',
       description: 'Maneja el proceso de corte de materiales.',
       permissions: [
-        'Ver materiales asignados',
-        'Confirmar cortes realizados',
-        'Actualizar cantidad de piezas',
+        'Ver en el inicio qué sigue por cortar, con talla y color',
+        'Consultar el tablero de Corte y las plantillas de prenda',
+        'Registrar las piezas del día en la tableta al terminar el turno',
       ],
       tips: [
+        'Al terminar tu turno, toca «Registrar mis piezas del día»',
         'Verifica las medidas antes de cortar',
         'Optimiza el uso de material',
         'Reporta desperdicios significativos',
@@ -154,11 +156,12 @@ export default function UserGuide({ open, onClose }: UserGuideProps) {
       title: 'Costurera',
       description: 'Controla el proceso de costura de prendas.',
       permissions: [
-        'Ver órdenes pendientes',
-        'Registrar avances',
-        'Marcar piezas terminadas',
+        'Ver en el inicio qué sigue por coser y lo que todavía está en otro taller',
+        'Consultar el tablero de Costura (ficha técnica)',
+        'Registrar las piezas del día en la tableta al terminar el turno',
       ],
       tips: [
+        'Al terminar tu turno, toca «Registrar mis piezas del día»',
         'Revisa la calidad de las costuras',
         'Mantén organizado tu espacio de trabajo',
         'Reporta problemas de calidad inmediatamente',

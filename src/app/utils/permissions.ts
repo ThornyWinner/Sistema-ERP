@@ -484,18 +484,12 @@ export const getAccessibleRoutes = (role: UserRole): RoutePermission[] => {
   return permissions.filter(p => p.permission.canView);
 };
 
-/** Roles de taller que reportan en la tableta. */
-export const ROLES_TABLETA: UserRole[] = ['sublimador', 'cortador', 'costurera', 'bordador'];
-
 /**
- * Roles de tableta que entran al Dashboard de su taller y abren la tableta al terminar el
- * turno (Bordado consulta durante el día qué sigue, hilos y muestras).
+ * Página a la que entra cada rol al iniciar sesión (o al intentar abrir algo que no le toca).
+ * Todos entran al Dashboard; los talleres con tableta la abren desde ahí al terminar el
+ * turno para registrar sus piezas del día.
  */
-const TABLETA_CON_DASHBOARD: UserRole[] = ['bordador'];
-
-/** Página a la que entra cada rol al iniciar sesión (o al intentar abrir algo que no le toca). */
-export const rutaInicio = (role: UserRole): string =>
-  ROLES_TABLETA.includes(role) && !TABLETA_CON_DASHBOARD.includes(role) ? '/tableta' : '/';
+export const rutaInicio = (_role: UserRole): string => '/';
 
 /**
  * Rutas del router que no coinciden por prefijo con un módulo del menú: indican a qué

@@ -139,7 +139,7 @@ Sublimación, Corte, Costura y Bordado tienen además **`/tableta`** (`sql/repor
 - PIN con hash bcrypt en `empleado_pin` (sin acceso por la API); 5 intentos fallidos bloquean 5 minutos.
 - No deja reportar más piezas de las que faltan ni bordar una serie sin muestra aprobada.
 - **Producción por persona** (`/produccion/personal`): el admin primario asigna taller y PIN, administra máquinas, cambia el modo y corrige reportes; el secundario solo consulta. El primario también abre la tableta de cualquier taller y puede capturar a nombre de alguien sin PIN (queda marcado como "captura").
-- Al iniciar sesión, las cuentas de Sublimación, Corte y Costura entran directo a `/tableta`. Bordado entra a su Dashboard (qué sigue, hilos, muestras, puntadas por bordar) y abre la tableta al terminar el turno para registrar sus piezas.
+- Al iniciar sesión, las cuentas de Sublimación, Corte, Costura y Bordado entran a su Dashboard (qué sigue, avisos antes de empezar, urgentes; Bordado además hilos, muestras y puntadas por bordar) y abren la tableta al terminar el turno para registrar sus piezas.
 - Los tableros `/talleres/sublimacion`, `/corte`, `/costura` y `/bordado` quedan **de supervisión**: cada tarjeta muestra "piezas hechas / total" y quién las hizo (el reparto por persona solo lo ve el admin primario, que es quien lee `empleados`). Solo el **admin primario** tiene Iniciar / Completar, para corregir; si completa con piezas faltantes, el sistema pide confirmación. Los roles de taller los ven en solo lectura (ficha técnica, ponchado, muestra física de Bordado). Diseño sigue trabajando en su tablero como antes.
 
 ---
@@ -278,8 +278,8 @@ Reglas generales:
 
 ### 🎯 Control de Acceso en la Interfaz
 - Sidebar dinámico: solo muestra los módulos con `canView` para el rol
-- `ProtectedRoute` exige sesión iniciada (sin sesión redirige a `/login`) y que el rol pueda abrir la URL (`puedeAbrirRuta`); si no, lo regresa a su página de inicio (`/tableta` para Sublimación, Corte y Costura; `/` para los demás, Bordado incluido) con el aviso «No tienes acceso a esa sección». La verificación se repite en cada cambio de página, así que escribir otra URL en la barra de direcciones no salta la restricción
-- Al iniciar sesión se vuelve a la página de origen solo si el rol puede abrirla; la tableta solo es página de entrada para las cuentas de taller
+- `ProtectedRoute` exige sesión iniciada (sin sesión redirige a `/login`) y que el rol pueda abrir la URL (`puedeAbrirRuta`); si no, lo regresa a su página de inicio (`/`, el Dashboard de su rol) con el aviso «No tienes acceso a esa sección». La verificación se repite en cada cambio de página, así que escribir otra URL en la barra de direcciones no salta la restricción
+- Al iniciar sesión se vuelve a la página de origen solo si el rol puede abrirla; la tableta nunca es página de entrada (los talleres la abren desde su Dashboard)
 - `PermissionButton` y `hasPermission` deshabilitan las altas en materiales, productos y proveedores
 - El buscador global solo busca en los módulos visibles para el rol
 

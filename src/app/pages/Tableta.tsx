@@ -147,7 +147,7 @@ export default function Tableta() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const esAdmin = user?.rol === "admin_primario";
-  // Bordado entra a su Dashboard y viene aquí al terminar el turno: puede regresar.
+  // Las cuentas de taller entran a su Dashboard y vienen aquí al terminar el turno: pueden regresar.
   const conInicio = !!user && rutaInicio(user.rol) === "/";
   const tallerParam = (params.get("taller") as TallerTableta | null) ?? null;
   const tallerPedido = tallerParam && TALLERES_TABLETA.includes(tallerParam) ? tallerParam : null;

@@ -4,7 +4,7 @@
  *  - vendedor                          → DashboardVendedor (sus ventas).
  *  - disenador                         → DashboardDisenador (lo suyo: qué le toca y qué espera).
  *  - bordador                          → DashboardBordado (qué bordar, avisos y acceso a la tableta).
- *  - otros roles de taller             → DashboardTaller (el trabajo de su taller).
+ *  - sublimador / cortador / costurera  → DashboardTaller (qué sigue y acceso a la tableta).
  *
  * También muestra la guía de usuario (UserGuide), que se abre automáticamente la
  * primera vez que cada usuario entra (se recuerda en localStorage) y con el botón
@@ -98,7 +98,7 @@ export default function Dashboard() {
           {user.rol === "vendedor" && <DashboardVendedor />}
           {user.rol === "disenador" && <DashboardDisenador />}
           {user.rol === "bordador" && <DashboardBordado />}
-          {taller && user.rol !== "disenador" && user.rol !== "bordador" && <DashboardTaller taller={taller} />}
+          {(taller === "sublimacion" || taller === "corte" || taller === "costura") && <DashboardTaller taller={taller} />}
         </>
       )}
     </div>

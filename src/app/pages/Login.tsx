@@ -4,8 +4,8 @@
  * Pide correo y contraseña y los valida con Supabase Auth (a través de useAuth().login).
  * - Credenciales incorrectas → mensaje "Usuario o contraseña incorrectos".
  * - Cuenta sin perfil o inactiva → se muestra el mensaje de error que lanza AuthContext.
- * - Éxito → redirige a la página que el usuario intentaba abrir (o al Dashboard; las
- *   cuentas de Sublimación, Corte, Costura y Bordado van directo a la tableta del taller).
+ * - Éxito → redirige a la página que el usuario intentaba abrir o al Dashboard de su rol
+ *   (los talleres abren la tableta desde ahí al terminar el turno).
  * Si ya hay sesión iniciada, redirige directamente sin mostrar el formulario.
  * Si la sesión se cerró por inactividad, muestra el aviso "Tu sesión expiró"; al
  * volver a entrar regresa a la página en la que estaba.
@@ -37,9 +37,9 @@ export default function Login() {
   const origen = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
   // Se vuelve a la ruta de origen solo si el rol de quien entra puede abrirla (la sesión
   // pudo haberla dejado otra cuenta en el mismo equipo). La tableta solo es destino de
-  // inicio para las cuentas cuya página de inicio es la tableta: un administrador (o
-  // Bordado, que entra a su Dashboard) que inicia sesión en el equipo del taller va a su
-  // inicio. En cualquier otro caso, a la página de inicio del rol.
+  // inicio para las cuentas cuya página de inicio es la tableta (hoy ninguna: los talleres
+  // entran a su Dashboard y abren la tableta al terminar el turno). En cualquier otro
+  // caso, a la página de inicio del rol.
   const destino = (() => {
     if (!user) return '/';
     const inicio = rutaInicio(user.rol);

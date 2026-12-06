@@ -1,23 +1,32 @@
 /**
- * DashboardTaller.tsx — Panel personal de un taller (diseño, sublimación, corte,
- * costura o bordado). No muestra importes: solo el trabajo del taller.
+ * DashboardTaller.tsx — Inicio de las cuentas de Sublimación, Corte y Costura.
  *
- *  - KPIs: trabajos pendientes, en proceso, terminados y unidades por procesar.
- *  - Avance del taller (porcentaje de trabajos terminados).
- *  - Cola de trabajo en orden FIFO (la orden más antigua primero), indicando si cada
- *    trabajo ya está listo (los talleres anteriores de su flujo terminaron) o si
- *    sigue en espera, y su fecha de entrega.
+ * Igual que Bordado (DashboardBordado.tsx), la cuenta del taller entra aquí al iniciar
+ * sesión: durante el turno consulta qué sigue y, al terminar, abre la tableta para que
+ * cada persona registre sus piezas del día. No muestra importes.
  *
- * Un "trabajo" es un producto de una orden que pasa por este taller.
+ *  - Botón grande «Registrar mis piezas del día» (abre /tableta).
+ *  - KPIs: trabajos listos para empezar, en proceso, piezas por hacer de lo que ya llegó
+ *    y urgentes (entregan en 3 días o menos, o vencidos).
+ *  - Antes de empezar (Sublimación y Corte): trabajos sin el archivo final de Diseño
+ *    para este taller.
+ *  - «Qué sigue»: lo que ya llegó al taller, primero lo que está en proceso y luego por
+ *    fecha de entrega, con talla, color, archivo final y piezas reportadas.
+ *  - «Todavía no llega»: lo que espera a otro taller (y si regresó a Diseño por un error
+ *    que reportó un taller).
+ *
+ * Se actualiza en vivo con los archivos finales y los errores de diseño.
  */
 import { Link } from "react-router";
-import { CheckCircle2, Clock, Hourglass, Layers, PlayCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, FileCheck2, FileX2, Hourglass, Inbox, Layers, PlayCircle, Siren, Sparkles } from "lucide-react";
 import StatCard from "../StatCard";
-import StatusBadge from "../StatusBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import { useErpData } from "../../context/ErpDataContext";
-import type { Taller } from "../../data/modelo";
-import { claseDiasRestantes, diasRestantes, formatFecha, textoDiasRestantes } from "../../lib/fechas";
+import { useArchivosProduccion } from "../../lib/archivosProduccion";
+import { textoTipoError, useErroresDiseno } from "../../lib/erroresDiseno";
+import { useCambiosEnVivo } from "../../lib/enVivo";
+import { BarraAvance, EtiquetaEntrega, RegistroTurnoCard, esUrgente } from "./comunTaller";
+import type { Orden, ProductoOrden, Taller } from "../../data/modelo";
 
 /** Nombre legible de cada taller. */
 export const nombreTaller: Record<Taller, string> = {
@@ -28,146 +37,209 @@ export const nombreTaller: Record<Taller, string> = {
   bordado: "Bordado",
 };
 
-export default function DashboardTaller({ taller }: { taller: Taller }) {
-  const { ordenes } = useErpData();
+export type TallerConDashboard = "sublimacion" | "corte" | "costura";
 
-  // Trabajos del taller en orden FIFO (las órdenes ya vienen de la más antigua a la
-  // más reciente). Un trabajo está listo cuando todos los talleres anteriores de su
-  // flujo están terminados.
-  const trabajos = ordenes.flatMap((orden) =>
+const CONFIG: Record<TallerConDashboard, { verbo: string; participio: string; archivoFinal: boolean }> = {
+  sublimacion: { verbo: "sublimaste", participio: "sublimadas", archivoFinal: true },
+  corte: { verbo: "cortaste", participio: "cortadas", archivoFinal: true },
+  costura: { verbo: "cosiste", participio: "cosidas", archivoFinal: false },
+};
+
+interface Trabajo {
+  orden: Orden;
+  producto: ProductoOrden;
+  estado: "pending" | "in-progress";
+  enEspera?: Taller;
+  hechas: number;
+  faltan: number;
+  /** null = este taller no usa archivo final o Diseño no aplica. */
+  conArchivo: boolean | null;
+  /** Tipos de error de diseño abiertos (el producto regresó a Diseño). */
+  errores: string[];
+}
+
+export default function DashboardTaller({ taller }: { taller: TallerConDashboard }) {
+  const { ordenes } = useErpData();
+  const archivos = useArchivosProduccion();
+  const errores = useErroresDiseno();
+  const cfg = CONFIG[taller];
+
+  useCambiosEnVivo(`inicio-${taller}`, [{ tabla: "archivos_produccion" }, { tabla: "errores_diseno" }], (tablas) => {
+    if (tablas.has("archivos_produccion")) void archivos.recargar();
+    if (tablas.has("errores_diseno")) void errores.recargar();
+  });
+
+  const trabajos: Trabajo[] = ordenes.flatMap((orden) =>
     orden.productos
-      .filter((p) => p.talleres.includes(taller))
-      .map((p) => {
-        const anteriores = p.talleres.slice(0, p.talleres.indexOf(taller));
-        const enEspera = anteriores.find((t) => p.progreso[t] !== "completed");
+      .filter((p) => p.talleres.includes(taller) && (p.progreso[taller] ?? "pending") !== "completed")
+      .map((producto) => {
+        const anteriores = producto.talleres.slice(0, producto.talleres.indexOf(taller));
+        const hechas = producto.piezasTaller?.[taller] ?? 0;
+        const usaArchivo = cfg.archivoFinal && archivos.disponible && producto.talleres.includes("diseno");
         return {
-          id: `${orden.id}::${p.id}`,
-          ordenId: orden.id,
-          folio: orden.numero,
-          cliente: orden.cliente,
-          fechaEntrega: orden.fechaEntrega,
-          producto: p.nombre,
-          cantidad: p.cantidad,
-          estado: p.progreso[taller] ?? "pending",
-          enEspera,
+          orden,
+          producto,
+          estado: (producto.progreso[taller] === "in-progress" ? "in-progress" : "pending") as Trabajo["estado"],
+          enEspera: anteriores.find((t) => producto.progreso[t] !== "completed"),
+          hechas,
+          faltan: Math.max(producto.cantidad - hechas, 0),
+          conArchivo: usaArchivo ? archivos.de(producto.id, taller as "sublimacion" | "corte").length > 0 : null,
+          errores: errores.disponible ? errores.abiertos(producto.id).map((e) => textoTipoError(e.tipo)) : [],
         };
       })
   );
 
-  const pendientes = trabajos.filter((t) => t.estado === "pending");
-  const enProceso = trabajos.filter((t) => t.estado === "in-progress");
-  const terminados = trabajos.filter((t) => t.estado === "completed");
-  const cola = trabajos.filter((t) => t.estado !== "completed");
-  const unidadesPorProcesar = cola.reduce((acc, t) => acc + t.cantidad, 0);
-  const listos = cola.filter((t) => !t.enEspera).length;
-  const avance = trabajos.length ? Math.round((terminados.length / trabajos.length) * 100) : 0;
+  const porFecha = (a: Trabajo, b: Trabajo) => (a.orden.fechaEntrega || "9999").localeCompare(b.orden.fechaEntrega || "9999");
+  const listos = trabajos
+    .filter((t) => !t.enEspera)
+    .sort((a, b) => Number(b.estado === "in-progress") - Number(a.estado === "in-progress") || porFecha(a, b));
+  const enEspera = trabajos.filter((t) => t.enEspera).sort(porFecha);
+  const enProceso = listos.filter((t) => t.estado === "in-progress");
+  const piezasPorHacer = listos.reduce((s, t) => s + t.faltan, 0);
+  const urgentes = trabajos.filter((t) => esUrgente(t.orden.fechaEntrega)).length;
+  const sinArchivo = listos.filter((t) => t.conArchivo === false);
 
   return (
     <>
+      <RegistroTurnoCard verbo={cfg.verbo} />
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
-          title="Pendientes"
-          value={pendientes.length}
-          icon={Hourglass}
-          color="danger"
-          footer={`${listos} listos para iniciar o continuar`}
-        />
-        <StatCard title="En Proceso" value={enProceso.length} icon={PlayCircle} color="warning" footer="Trabajando ahora" />
-        <StatCard title="Terminados" value={terminados.length} icon={CheckCircle2} color="success" footer={`De ${trabajos.length} trabajos`} />
-        <StatCard
-          title="Unidades por Procesar"
-          value={unidadesPorProcesar}
-          icon={Layers}
+          title="Listos para empezar"
+          value={listos.length - enProceso.length}
+          icon={Sparkles}
           color="primary"
-          footer={
-            <Link to={`/talleres/${taller}`} className="text-primary hover:underline">
-              Ir al tablero →
-            </Link>
-          }
+          footer={`${enEspera.length} todavía en otro taller`}
         />
+        <StatCard title="En proceso" value={enProceso.length} icon={PlayCircle} color="warning" footer="Ya se empezaron" />
+        <StatCard title="Piezas por hacer" value={piezasPorHacer.toLocaleString("es-MX")} icon={Layers} color="success" footer="De lo que ya llegó al taller" />
+        <StatCard title="Urgentes" value={urgentes} icon={Siren} color="danger" footer="Entregan en 3 días o menos, o vencidos" />
       </div>
 
-      {/* Avance del taller */}
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex items-center gap-4">
-            <div className="flex-1">
-              <p className="text-sm text-muted-foreground">Avance de {nombreTaller[taller]}</p>
-              <p className="text-2xl font-semibold mt-1">{avance}%</p>
-            </div>
-            <div className="flex-[3] h-3 bg-secondary rounded-full overflow-hidden">
-              <div className="h-full bg-primary transition-all" style={{ width: `${avance}%` }}></div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {sinArchivo.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-status-pending-text" /> Antes de empezar
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm">
+            <p className="flex items-start gap-2">
+              <FileX2 className="mt-0.5 w-4 h-4 shrink-0 text-muted-foreground" />
+              <span>
+                {sinArchivo.length} trabajo(s) sin el archivo final de Diseño para {nombreTaller[taller]}: pídelo antes de empezar (
+                {sinArchivo.map((t) => t.orden.numero).join(", ")}).
+              </span>
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
-      {/* Cola de trabajo FIFO */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-primary" />
-            Cola de Trabajo
+            <Sparkles className="w-5 h-5 text-primary" /> Qué sigue
           </CardTitle>
           <Link to={`/talleres/${taller}`} className="text-sm text-primary hover:underline font-medium">
             Ver tablero →
           </Link>
         </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-secondary">
-                <tr>
-                  {["Turno", "Orden", "Producto", "Cantidad", "Disponibilidad", "Entrega", "Estado"].map((h) => (
-                    <th key={h} className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {cola.map((t, i) => {
-                  const dias = diasRestantes(t.fechaEntrega);
-                  return (
-                    <tr key={t.id} className="hover:bg-secondary/50 transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap font-semibold text-muted-foreground">#{i + 1}</td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <p className="font-medium text-foreground">{t.folio}</p>
-                        <p className="text-sm text-muted-foreground">{t.cliente}</p>
-                      </td>
-                      <td className="px-6 py-4 text-foreground">{t.producto}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-foreground">{t.cantidad} uds</td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        {t.enEspera ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-secondary text-muted-foreground border border-border">
-                            Espera a {nombreTaller[t.enEspera]}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-completed-bg text-status-completed-text">
-                            Listo
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <p className="text-sm text-foreground">{formatFecha(t.fechaEntrega)}</p>
-                        <p className={`text-xs ${claseDiasRestantes(dias)}`}>{textoDiasRestantes(dias)}</p>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <StatusBadge status={t.estado} size="sm" />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {cola.length === 0 && (
-            <p className="p-6 text-center text-sm text-muted-foreground">
-              No hay trabajos pendientes en {nombreTaller[taller]}
-            </p>
+        <CardContent className="space-y-3">
+          {listos.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
+              <Inbox className="w-8 h-8" />
+              <p>
+                {enEspera.length
+                  ? `No hay nada listo en ${nombreTaller[taller]}; lo que sigue está en otro taller.`
+                  : `No hay trabajos pendientes en ${nombreTaller[taller]}.`}
+              </p>
+            </div>
+          ) : (
+            listos.map((t) => <FilaTrabajo key={t.producto.id} t={t} taller={taller} participio={cfg.participio} />)
           )}
         </CardContent>
       </Card>
+
+      {enEspera.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Hourglass className="w-5 h-5 text-primary" /> Todavía no llega
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <ul className="divide-y divide-border">
+              {enEspera.map((t) => (
+                <li key={t.producto.id} className="flex flex-wrap items-center gap-3 px-6 py-3 text-sm">
+                  <span className="font-medium">{t.orden.numero}</span>
+                  <span className="flex-1 min-w-40 text-muted-foreground truncate">
+                    {t.producto.cantidad} × {t.producto.nombre} · {t.orden.cliente}
+                  </span>
+                  {t.errores.length > 0 ? (
+                    <span className="rounded px-2 py-0.5 text-xs bg-status-pending-bg text-status-pending-text">
+                      Regresó a Diseño: {t.errores.join(", ").toLowerCase()}
+                    </span>
+                  ) : (
+                    <span className="rounded px-2 py-0.5 text-xs bg-secondary text-muted-foreground border border-border">
+                      Está en {nombreTaller[t.enEspera!]}
+                    </span>
+                  )}
+                  <EtiquetaEntrega fecha={t.orden.fechaEntrega} />
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </>
+  );
+}
+
+function FilaTrabajo({ t, taller, participio }: { t: Trabajo; taller: TallerConDashboard; participio: string }) {
+  const datos = [t.producto.talla && `Talla ${t.producto.talla}`, t.producto.color && `Color ${t.producto.color}`].filter(Boolean).join(" · ");
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-border p-3">
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{t.orden.numero}</span>
+          <span className="text-sm text-muted-foreground truncate">
+            {t.producto.cantidad} × {t.producto.nombre} · {t.orden.cliente}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {t.estado === "in-progress" ? (
+            <span className="rounded-full px-2 py-0.5 text-xs font-medium bg-status-in-progress-bg text-status-in-progress-text">En proceso</span>
+          ) : (
+            <span className="rounded-full px-2 py-0.5 text-xs font-medium bg-status-completed-bg text-status-completed-text">Listo para empezar</span>
+          )}
+          <EtiquetaEntrega fecha={t.orden.fechaEntrega} />
+          {t.conArchivo === true && (
+            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs bg-secondary text-foreground">
+              <FileCheck2 className="w-3 h-3 text-primary" /> Archivo final listo
+            </span>
+          )}
+          {t.conArchivo === false && (
+            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs bg-status-pending-bg text-status-pending-text">
+              <FileX2 className="w-3 h-3" /> Falta el archivo final
+            </span>
+          )}
+        </div>
+        {(datos || t.producto.notas) && (
+          <p className="text-sm text-muted-foreground">
+            {datos}
+            {datos && t.producto.notas ? " · " : ""}
+            {t.producto.notas}
+          </p>
+        )}
+        <BarraAvance hechas={t.hechas} total={t.producto.cantidad} participio={participio} />
+      </div>
+      <Link
+        to={`/talleres/${taller}`}
+        className="mt-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+        aria-label={`Ver ${t.orden.numero} en el tablero`}
+      >
+        <ArrowRight className="w-4 h-4" />
+      </Link>
+    </div>
   );
 }

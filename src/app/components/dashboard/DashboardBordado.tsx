@@ -20,7 +20,6 @@ import { Link } from "react-router";
 import {
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
   FileWarning,
   Gauge,
   Hourglass,
@@ -29,7 +28,6 @@ import {
   PlayCircle,
   ShieldAlert,
   Sparkles,
-  Tablet,
 } from "lucide-react";
 import StatCard from "../StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
@@ -41,9 +39,9 @@ import { buscarHilo, textoProblemasHilo, useCatalogoHilos } from "../../lib/hilo
 import { ESTADO_MUESTRA, useMuestrasBordado, type MuestraBordado } from "../../lib/muestraBordado";
 import { useMermas } from "../../lib/mermas";
 import { textoHoras, useMaquinasBordado, useParametrosDiseno } from "../../lib/parametrosDiseno";
-import { SEMAFORO, diasParaEntrega, semaforoEntrega } from "../../lib/asignacionDiseno";
 import { useCambiosEnVivo } from "../../lib/enVivo";
 import { nombreTaller } from "./DashboardTaller";
+import { BarraAvance, EtiquetaEntrega, RegistroTurnoCard } from "./comunTaller";
 import type { Orden, ProductoOrden, Taller } from "../../data/modelo";
 
 interface TrabajoBordado {
@@ -133,22 +131,7 @@ export default function DashboardBordado() {
   return (
     <>
       {/* Registro del día: lo más importante para el bordador, grande y arriba */}
-      <Card>
-        <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-lg font-semibold">¿Terminaste tu turno?</p>
-            <p className="text-muted-foreground">
-              Abre la tableta, toca tu nombre, escribe tu PIN y anota las piezas que bordaste hoy.
-            </p>
-          </div>
-          <Link
-            to="/tableta"
-            className="inline-flex shrink-0 items-center justify-center gap-3 rounded-xl bg-primary px-6 py-4 text-lg font-semibold text-primary-foreground hover:bg-primary/90"
-          >
-            <Tablet className="h-6 w-6" /> Registrar mis piezas del día
-          </Link>
-        </CardContent>
-      </Card>
+      <RegistroTurnoCard verbo="bordaste" />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
@@ -271,18 +254,7 @@ export default function DashboardBordado() {
   );
 }
 
-function EtiquetaEntrega({ fecha }: { fecha: string | undefined }) {
-  const s = semaforoEntrega(fecha);
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${SEMAFORO[s].clase}`}>
-      <span className={`h-2 w-2 rounded-full ${SEMAFORO[s].punto}`} aria-hidden />
-      {SEMAFORO[s].texto(diasParaEntrega(fecha))}
-    </span>
-  );
-}
-
 function FilaBordado({ t, hilosCatalogo }: { t: TrabajoBordado; hilosCatalogo: Parameters<typeof buscarHilo>[1] }) {
-  const pct = t.producto.cantidad ? Math.min(100, Math.round((t.hechas / t.producto.cantidad) * 100)) : 0;
   const textosHilo = [...new Set([...(t.producto.personalizacion?.coloresHilo ?? []), ...t.logos.flatMap((l) => l.hilos)])];
   const logo = t.logos[0];
   return (
@@ -327,20 +299,7 @@ function FilaBordado({ t, hilosCatalogo }: { t: TrabajoBordado; hilosCatalogo: P
             ))}
           </div>
         )}
-        <div className="flex items-center gap-3">
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary">
-            <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
-          </div>
-          <span className="text-xs text-muted-foreground whitespace-nowrap">
-            {t.hechas >= t.producto.cantidad ? (
-              <span className="inline-flex items-center gap-1 text-status-completed-text">
-                <CheckCircle2 className="w-3 h-3" /> {t.hechas} de {t.producto.cantidad}
-              </span>
-            ) : (
-              `${t.hechas} de ${t.producto.cantidad} bordadas`
-            )}
-          </span>
-        </div>
+        <BarraAvance hechas={t.hechas} total={t.producto.cantidad} participio="bordadas" />
       </div>
       <Link
         to="/talleres/bordado"
