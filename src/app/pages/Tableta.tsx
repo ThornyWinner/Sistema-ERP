@@ -16,6 +16,14 @@
  * El admin primario puede abrir la tableta de cualquier taller (?taller=costura) y
  * capturar a nombre de alguien sin su PIN (queda marcado como "captura").
  *
+ * Sublimación, Corte y Bordado tienen en cada trabajo el botón «Error en el diseño»: se
+ * elige qué está mal (mosaicos grandes) y el producto regresa a Diseño con el aviso
+ * (sql/diseno_marcas_errores_tiempos.sql).
+ *
+ * Bordado (modo detallado) tiene además «Pieza dañada»: cuántas piezas, qué les pasó
+ * (mosaicos grandes), la máquina y una nota; avisa al encargado y, si la prenda es del
+ * cliente, al vendedor (sql/bordado_mejoras.sql, lib/mermas.ts).
+ *
  * Mientras está abierta mantiene viva la sesión (no aplica el cierre por inactividad de
  * 30 min) y, si nadie la toca en 2 minutos, regresa a la lista de nombres.
  */
@@ -32,6 +40,7 @@ import {
 } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle2,
@@ -39,6 +48,7 @@ import {
   Delete,
   Expand,
   Loader2,
+  ShieldAlert,
   Lock,
   Minus,
   PenLine,
@@ -48,9 +58,20 @@ import {
   UserRound,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { rutaInicio } from "../utils/permissions";
 import { registrarActividadAhora } from "../hooks/useSesionInactividad";
 import { NOMBRE_TALLER } from "../lib/avanceProduccion";
 import { formatFecha } from "../lib/fechas";
+import { CAUSAS_MERMA, reportarMerma, type CausaMerma } from "../lib/mermas";
+import {
+  NOMBRE_TALLER_ERROR,
+  TIPOS_ERROR,
+  erroresAbiertosDeTrabajos,
+  reportarErrorDiseno,
+  textoTipoError,
+  type TallerErrorDiseno,
+  type TipoErrorDiseno,
+} from "../lib/erroresDiseno";
 import {
   NOMBRE_TALLER_TABLETA,
   TALLERES_TABLETA,
@@ -126,6 +147,8 @@ export default function Tableta() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const esAdmin = user?.rol === "admin_primario";
+  // Bordado entra a su Dashboard y viene aquí al terminar el turno: puede regresar.
+  const conInicio = !!user && rutaInicio(user.rol) === "/";
   const tallerParam = (params.get("taller") as TallerTableta | null) ?? null;
   const tallerPedido = tallerParam && TALLERES_TABLETA.includes(tallerParam) ? tallerParam : null;
 
@@ -142,6 +165,12 @@ export default function Tableta() {
   const [notas, setNotas] = useState("");
   const [resultado, setResultado] = useState<ResultadoEnvio | null>(null);
   const claveRef = useRef<string | null>(null);
+  // Errores de diseño ya reportados (abiertos) por trabajo, y el trabajo que se está reportando.
+  const [errores, setErrores] = useState<Map<string, TipoErrorDiseno[]>>(new Map());
+  const [reportando, setReportando] = useState<TrabajoTableta | null>(null);
+  // Piezas dañadas reportadas en esta sesión por trabajo, y el trabajo que se está reportando.
+  const [danadas, setDanadas] = useState<Map<string, number>>(new Map());
+  const [danando, setDanando] = useState<TrabajoTableta | null>(null);
 
   const sencillo = datos?.taller.modo !== "detallado";
 
@@ -181,6 +210,10 @@ export default function Tableta() {
     setDigitalizaciones([]);
     setNotas("");
     setResultado(null);
+    setErrores(new Map());
+    setReportando(null);
+    setDanadas(new Map());
+    setDanando(null);
     claveRef.current = null;
     void cargar();
   }, [cargar]);
@@ -214,6 +247,7 @@ export default function Tableta() {
       if (!r.ok) return r.error;
       setSesion({ persona: p, pin, trabajos: r.trabajos, hoy: r.hoy, piezasSemana: r.piezas_semana });
       setPaso("trabajos");
+      void erroresAbiertosDeTrabajos(r.trabajos.map((t) => t.id)).then(setErrores);
       return null;
     } catch (e) {
       return mensajeError(e);
@@ -280,6 +314,8 @@ export default function Tableta() {
   }
 
   const nombreTaller = NOMBRE_TALLER_TABLETA[datos.taller.nombre];
+  // Costura no reporta errores de diseño (no usa archivo).
+  const tallerError = datos.taller.nombre === "costura" ? null : (datos.taller.nombre as TallerErrorDiseno);
   const fechaHoy = formatFecha(datos.hoy, { weekday: "long", day: "numeric", month: "long" });
 
   // ----- 1. ¿Quién eres? -------------------------------------------------------------
@@ -288,8 +324,8 @@ export default function Tableta() {
       <Marco
         titulo={nombreTaller}
         subtitulo={fechaHoy}
-        onSalir={esAdmin ? () => setParams({}) : undefined}
-        textoSalir="Cambiar taller"
+        onSalir={esAdmin ? () => setParams({}) : conInicio ? () => navigate("/") : undefined}
+        textoSalir={esAdmin ? "Cambiar taller" : "Volver al inicio"}
         extra={<BotonPantallaCompleta />}
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
@@ -364,7 +400,64 @@ export default function Tableta() {
           setDigitalizaciones={setDigitalizaciones}
           notas={notas}
           setNotas={setNotas}
+          errores={errores}
+          onReportarError={tallerError ? setReportando : undefined}
+          danadas={danadas}
+          onReportarDano={!sencillo && datos.taller.nombre === "bordado" ? setDanando : undefined}
         />
+        {danando && (
+          <ReportarPiezaDanada
+            trabajo={danando}
+            maquinasTaller={datos.maquinas}
+            maquinaElegida={maquinas[danando.id]}
+            onCerrar={() => setDanando(null)}
+            onEnviar={async (cantidad, causa, maquina, descripcion) => {
+              try {
+                const r = await reportarMerma({
+                  taller: datos.taller.nombre,
+                  empleado: sesion.persona.id,
+                  pin: sesion.pin,
+                  trabajo: danando.id,
+                  cantidad,
+                  causa,
+                  maquina,
+                  descripcion,
+                });
+                if (!r.ok) return r.error;
+                setDanadas((m) => new Map(m).set(danando.id, (m.get(danando.id) ?? 0) + cantidad));
+                return null;
+              } catch (e) {
+                return mensajeError(e);
+              }
+            }}
+          />
+        )}
+        {reportando && tallerError && (
+          <ReportarErrorDiseno
+            trabajo={reportando}
+            taller={tallerError}
+            sencillo={sencillo}
+            yaReportados={errores.get(reportando.id) ?? []}
+            onCerrar={() => setReportando(null)}
+            onEnviar={async (tipo, descripcion) => {
+              try {
+                const r = await reportarErrorDiseno({
+                  taller: tallerError,
+                  empleado: sesion.persona.id,
+                  pin: sesion.pin,
+                  trabajo: reportando.id,
+                  tipo,
+                  descripcion,
+                });
+                if (!r.ok) return r.error;
+                setErrores((m) => new Map(m).set(reportando.id, [...new Set([...(m.get(reportando.id) ?? []), tipo])]));
+                return null;
+              } catch (e) {
+                return mensajeError(e);
+              }
+            }}
+          />
+        )}
         <BarraInferior>
           <BotonGrande
             disabled={partidas.length === 0}
@@ -742,6 +835,10 @@ function TarjetaTrabajo({
   maquina,
   setMaquina,
   onTeclado,
+  errorReportado,
+  onReportarError,
+  danadas,
+  onReportarDano,
 }: {
   trabajo: TrabajoTableta;
   sencillo: boolean;
@@ -751,6 +848,12 @@ function TarjetaTrabajo({
   maquina: string | undefined;
   setMaquina: (id: string) => void;
   onTeclado: () => void;
+  /** Tipos de error de diseño ya reportados y sin resolver. */
+  errorReportado?: TipoErrorDiseno[];
+  onReportarError?: () => void;
+  /** Piezas dañadas ya reportadas en esta sesión. */
+  danadas?: number;
+  onReportarDano?: () => void;
 }) {
   const max = faltan(trabajo);
   const anterior = textoAnterior(trabajo, NOMBRE_TALLER);
@@ -832,6 +935,13 @@ function TarjetaTrabajo({
             </button>
           </div>
 
+          {errorReportado && errorReportado.length > 0 && (
+            <p className={`mt-4 flex items-center gap-3 rounded-xl bg-status-pending-bg text-status-pending-text p-3 ${sencillo ? "text-xl" : "text-lg"}`}>
+              <AlertTriangle className="w-6 h-6 shrink-0" />
+              Ya se avisó a Diseño: {errorReportado.map(textoTipoError).join(", ").toLowerCase()}. Espera el archivo corregido.
+            </p>
+          )}
+
           {!sencillo && activo && maquinasTaller.length > 1 && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="text-lg text-muted-foreground mr-1">Máquina:</span>
@@ -850,6 +960,308 @@ function TarjetaTrabajo({
           )}
         </>
       )}
+
+      {!!danadas && (
+        <p className="mt-4 flex items-center gap-3 rounded-xl bg-status-in-progress-bg text-status-in-progress-text p-3 text-lg">
+          <ShieldAlert className="w-6 h-6 shrink-0" /> Reportaste {danadas} pieza{danadas === 1 ? "" : "s"} dañada{danadas === 1 ? "" : "s"}.
+        </p>
+      )}
+
+      {(onReportarError || onReportarDano) && (
+        <div className={`mt-4 grid gap-3 ${onReportarError && onReportarDano ? "grid-cols-2" : "grid-cols-1"}`}>
+          {onReportarDano && (
+            <button
+              type="button"
+              onClick={onReportarDano}
+              className="h-14 text-xl w-full flex items-center justify-center gap-3 rounded-2xl border-2 border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-400 font-semibold active:bg-amber-50 dark:active:bg-amber-950/40"
+            >
+              <ShieldAlert className="w-7 h-7" /> Pieza dañada
+            </button>
+          )}
+          {onReportarError && (
+            <button
+              type="button"
+              onClick={onReportarError}
+              className={`w-full flex items-center justify-center gap-3 rounded-2xl border-2 border-red-300 text-red-700 dark:border-red-800 dark:text-red-400 font-semibold active:bg-red-50 dark:active:bg-red-950/40 ${
+                sencillo ? "h-16 text-2xl" : "h-14 text-xl"
+              }`}
+            >
+              <AlertTriangle className="w-7 h-7" /> Error en el diseño
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Pantalla para reportar piezas dañadas en Bordado (con su causa y máquina). */
+function ReportarPiezaDanada({
+  trabajo,
+  maquinasTaller,
+  maquinaElegida,
+  onCerrar,
+  onEnviar,
+}: {
+  trabajo: TrabajoTableta;
+  maquinasTaller: { id: string; nombre: string; cabezas: number | null }[];
+  maquinaElegida?: string;
+  onCerrar: () => void;
+  onEnviar: (cantidad: number, causa: CausaMerma, maquina: string | null, descripcion: string | null) => Promise<string | null>;
+}) {
+  const [cantidad, setCantidad] = useState(1);
+  const [causa, setCausa] = useState<CausaMerma | null>(null);
+  const [maquina, setMaquina] = useState<string | null>(maquinaElegida ?? (maquinasTaller.length === 1 ? maquinasTaller[0].id : null));
+  const [nota, setNota] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [listo, setListo] = useState(false);
+  const faltaNota = causa === "otro" && !nota.trim();
+
+  const enviar = async () => {
+    if (!causa || faltaNota) return;
+    setEnviando(true);
+    setError(null);
+    const e = await onEnviar(cantidad, causa, maquina, nota.trim() || null);
+    setEnviando(false);
+    if (e) setError(e);
+    else setListo(true);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center" onClick={enviando ? undefined : onCerrar}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pieza-danada-titulo"
+        className="bg-background w-full sm:max-w-2xl max-h-[95dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-6 space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {listo ? (
+          <div className="text-center space-y-5 py-4">
+            <CheckCircle2 className="w-24 h-24 mx-auto text-emerald-600" />
+            <p className="text-3xl font-bold">Listo, quedó reportado</p>
+            <p className="text-xl text-muted-foreground">Ya se avisó al encargado. Aparta las piezas dañadas.</p>
+            <BotonGrande onClick={onCerrar} className="w-full bg-primary text-primary-foreground">
+              Entendido
+            </BotonGrande>
+          </div>
+        ) : (
+          <>
+            <div>
+              <p id="pieza-danada-titulo" className="text-2xl font-bold flex items-center gap-3">
+                <ShieldAlert className="w-8 h-8 text-amber-600 shrink-0" /> ¿Qué le pasó a la pieza?
+              </p>
+              <p className="text-lg text-muted-foreground mt-1">
+                {trabajo.cliente} · {trabajo.producto}
+                {trabajo.folio ? ` · ${trabajo.folio}` : ""}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {CAUSAS_MERMA.map((c) => (
+                <button
+                  key={c.causa}
+                  type="button"
+                  aria-pressed={causa === c.causa}
+                  onClick={() => setCausa(c.causa)}
+                  className={`min-h-20 rounded-2xl border-2 p-3 text-left transition ${
+                    causa === c.causa ? "border-amber-600 bg-amber-50 dark:bg-amber-950/40" : "border-border bg-card"
+                  }`}
+                >
+                  <span className="block font-bold text-xl">{c.texto}</span>
+                  <span className="block text-base text-muted-foreground">{c.ayuda}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xl font-semibold mr-auto">¿Cuántas piezas?</span>
+              <button
+                type="button"
+                className="w-16 h-16 rounded-2xl border-2 border-border flex items-center justify-center disabled:opacity-30"
+                disabled={cantidad <= 1}
+                onClick={() => setCantidad(cantidad - 1)}
+                aria-label="Una menos"
+              >
+                <Minus className="w-9 h-9" />
+              </button>
+              <span className="min-w-16 text-center text-4xl font-bold tabular-nums" aria-live="polite">
+                {cantidad}
+              </span>
+              <button
+                type="button"
+                className="w-16 h-16 rounded-2xl border-2 border-border flex items-center justify-center disabled:opacity-30"
+                disabled={cantidad >= Math.max(trabajo.cantidad, 1)}
+                onClick={() => setCantidad(cantidad + 1)}
+                aria-label="Una más"
+              >
+                <Plus className="w-9 h-9" />
+              </button>
+            </div>
+            {maquinasTaller.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-lg text-muted-foreground mr-1">Máquina:</span>
+                {maquinasTaller.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMaquina(maquina === m.id ? null : m.id)}
+                    className={`h-12 px-4 rounded-xl border-2 text-lg font-medium ${
+                      maquina === m.id ? "bg-primary border-primary text-primary-foreground" : "border-border"
+                    }`}
+                  >
+                    {m.cabezas ? `${m.cabezas} cab.` : m.nombre}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="space-y-2">
+              <label htmlFor="pieza-danada-nota" className="text-xl font-semibold">
+                Nota {causa === "otro" ? "(escribe qué pasó)" : "(opcional)"}
+              </label>
+              <textarea
+                id="pieza-danada-nota"
+                rows={2}
+                maxLength={500}
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+                placeholder="Ej. la cabeza 4 rompió la aguja y perforó la playera"
+                className="w-full rounded-2xl border-2 border-border bg-card px-4 py-3 text-lg outline-none focus:border-primary select-text"
+              />
+            </div>
+            {error && <p className="text-xl text-status-pending-text" role="alert">{error}</p>}
+            <div className="grid grid-cols-2 gap-3">
+              <BotonGrande onClick={onCerrar} disabled={enviando} className="border-2 border-border">
+                Cancelar
+              </BotonGrande>
+              <BotonGrande
+                onClick={() => void enviar()}
+                disabled={!causa || faltaNota || enviando}
+                className="bg-amber-600 text-white disabled:bg-muted disabled:text-muted-foreground"
+              >
+                {enviando ? <Loader2 className="w-7 h-7 animate-spin" /> : "Reportar"}
+              </BotonGrande>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Pantalla para avisar a Diseño que el archivo trae un error. */
+function ReportarErrorDiseno({
+  trabajo,
+  taller,
+  sencillo,
+  yaReportados,
+  onCerrar,
+  onEnviar,
+}: {
+  trabajo: TrabajoTableta;
+  taller: TallerErrorDiseno;
+  sencillo: boolean;
+  yaReportados: TipoErrorDiseno[];
+  onCerrar: () => void;
+  onEnviar: (tipo: TipoErrorDiseno, descripcion: string | null) => Promise<string | null>;
+}) {
+  const [tipo, setTipo] = useState<TipoErrorDiseno | null>(null);
+  const [nota, setNota] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [listo, setListo] = useState(false);
+  const tipos = TIPOS_ERROR.filter((t) => t.talleres.includes(taller));
+  const faltaNota = tipo === "otro" && !nota.trim();
+
+  const enviar = async () => {
+    if (!tipo || faltaNota) return;
+    setEnviando(true);
+    setError(null);
+    const e = await onEnviar(tipo, nota.trim() || null);
+    setEnviando(false);
+    if (e) setError(e);
+    else setListo(true);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center" onClick={enviando ? undefined : onCerrar}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="error-diseno-titulo"
+        className="bg-background w-full sm:max-w-2xl max-h-[95dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-6 space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {listo ? (
+          <div className="text-center space-y-5 py-4">
+            <CheckCircle2 className="w-24 h-24 mx-auto text-emerald-600" />
+            <p className="text-3xl font-bold">Listo, ya se avisó a Diseño</p>
+            <p className="text-xl text-muted-foreground">El producto regresó a Diseño. Aparta este trabajo hasta que llegue el archivo corregido.</p>
+            <BotonGrande onClick={onCerrar} className="w-full bg-primary text-primary-foreground">
+              Entendido
+            </BotonGrande>
+          </div>
+        ) : (
+          <>
+            <div>
+              <p id="error-diseno-titulo" className={`${sencillo ? "text-3xl" : "text-2xl"} font-bold flex items-center gap-3`}>
+                <AlertTriangle className="w-8 h-8 text-red-600 shrink-0" /> ¿Qué está mal en el diseño?
+              </p>
+              <p className="text-lg text-muted-foreground mt-1">
+                {trabajo.cliente} · {trabajo.producto}
+                {trabajo.folio ? ` · ${trabajo.folio}` : ""}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {tipos.map((t) => {
+                const ya = yaReportados.includes(t.tipo);
+                return (
+                  <button
+                    key={t.tipo}
+                    type="button"
+                    disabled={ya}
+                    aria-pressed={tipo === t.tipo}
+                    onClick={() => setTipo(t.tipo)}
+                    className={`min-h-24 rounded-2xl border-2 p-3 text-left transition disabled:opacity-50 ${
+                      tipo === t.tipo ? "border-red-600 bg-red-50 dark:bg-red-950/40" : "border-border bg-card"
+                    }`}
+                  >
+                    <span className={`block font-bold ${sencillo ? "text-2xl" : "text-xl"}`}>{t.texto}</span>
+                    <span className="block text-base text-muted-foreground">{ya ? "Ya reportado" : t.ayuda}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="error-diseno-nota" className="text-xl font-semibold">
+                Nota {tipo === "otro" ? "(escribe qué pasa)" : "(opcional)"}
+              </label>
+              <textarea
+                id="error-diseno-nota"
+                rows={2}
+                maxLength={500}
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+                placeholder="Ej. el logo mide 8 cm y el molde pide 10"
+                className="w-full rounded-2xl border-2 border-border bg-card px-4 py-3 text-lg outline-none focus:border-primary select-text"
+              />
+            </div>
+            {error && <p className="text-xl text-status-pending-text" role="alert">{error}</p>}
+            <p className="text-base text-muted-foreground">Se avisa a Diseño ({NOMBRE_TALLER_ERROR[taller]} reporta) y el producto regresa a corregirse.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <BotonGrande onClick={onCerrar} disabled={enviando} className="border-2 border-border">
+                Cancelar
+              </BotonGrande>
+              <BotonGrande
+                onClick={() => void enviar()}
+                disabled={!tipo || faltaNota || enviando}
+                className="bg-red-600 text-white disabled:bg-muted disabled:text-muted-foreground"
+              >
+                {enviando ? <Loader2 className="w-7 h-7 animate-spin" /> : "Avisar a Diseño"}
+              </BotonGrande>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -867,6 +1279,10 @@ function PantallaTrabajos({
   setDigitalizaciones,
   notas,
   setNotas,
+  errores,
+  onReportarError,
+  danadas,
+  onReportarDano,
 }: {
   sencillo: boolean;
   esBordado: boolean;
@@ -880,6 +1296,10 @@ function PantallaTrabajos({
   setDigitalizaciones: Dispatch<SetStateAction<Digitalizacion[]>>;
   notas: string;
   setNotas: (s: string) => void;
+  errores: Map<string, TipoErrorDiseno[]>;
+  onReportarError?: (t: TrabajoTableta) => void;
+  danadas: Map<string, number>;
+  onReportarDano?: (t: TrabajoTableta) => void;
 }) {
   const [teclado, setTeclado] = useState<TrabajoTableta | null>(null);
   const [verNoLlegan, setVerNoLlegan] = useState(false);
@@ -898,6 +1318,10 @@ function PantallaTrabajos({
       maquina={maquinas[t.id]}
       setMaquina={(m) => setMaquina(t.id, m)}
       onTeclado={() => setTeclado(t)}
+      errorReportado={errores.get(t.id)}
+      onReportarError={onReportarError ? () => onReportarError(t) : undefined}
+      danadas={danadas.get(t.id)}
+      onReportarDano={onReportarDano ? () => onReportarDano(t) : undefined}
     />
   );
 

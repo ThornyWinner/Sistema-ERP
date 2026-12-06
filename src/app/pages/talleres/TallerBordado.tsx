@@ -15,12 +15,19 @@
  *  - Muestra física: con 50 piezas o más del mismo producto y color, Bordado sube la
  *    foto de la muestra cosida y no puede completar hasta que el vendedor registre el
  *    visto bueno del cliente (el admin primario puede saltarlo).
+ *
+ * Y (sql/bordado_mejoras.sql):
+ *  - Hoja de máquina por producto: orden de colores con aguja y puntadas (del ponchado
+ *    leído), hilo y entretela a gastar contra existencia, y registro del consumo.
+ *  - Nombres a bordar: los nombres/números de las listas de tallas, como en Diseño.
+ *  - Piezas dañadas: cuántas se reportaron por producto y, arriba, el resumen de los
+ *    últimos 30 días por causa (el admin primario puede borrar un reporte equivocado).
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import TallerKanban from "../../components/TallerKanban";
 import { useErpData } from "../../context/ErpDataContext";
 import { useAuth } from "../../context/AuthContext";
-import { AlertTriangle, Camera, Download, Lock, Sparkles, Waypoints as Spool } from "lucide-react";
+import { AlertTriangle, Camera, ClipboardList, Download, Lock, ShieldAlert, Sparkles, Trash2, Type, Waypoints as Spool } from "lucide-react";
 import { toast } from "sonner";
 import { useFichaTaller } from "../../components/disenos/useFichaTaller";
 import LogoMiniatura from "../../components/disenos/LogoMiniatura";
@@ -31,7 +38,15 @@ import { descargarArchivoLogo, resumenMedidas } from "../../lib/logosCliente";
 import { buscarHilo, textoProblemasHilo, useCatalogoHilos } from "../../lib/hilos";
 import { ESTADO_MUESTRA, useMuestrasBordado } from "../../lib/muestraBordado";
 import { useSupervisionTaller } from "../../components/SupervisionTaller";
-import type { TallerEstado } from "../../data/modelo";
+import type { Orden, ProductoOrden, TallerEstado } from "../../data/modelo";
+import HojaBordadoDialog, { type DatosHojaBordado } from "../../components/disenos/HojaBordadoDialog";
+import EstampadoDialog from "../../components/disenos/EstampadoDialog";
+import { confirmar } from "../../components/Confirmar";
+import { useOrdenesConEstampado } from "../../lib/estampado";
+import { usePonchados } from "../../lib/ponchados";
+import { useConsumosBordado } from "../../lib/consumoBordado";
+import { borrarMerma, resumenPorCausa, textoCausa, useMermas } from "../../lib/mermas";
+import { formatFecha } from "../../lib/fechas";
 
 export default function TallerBordado() {
   const { user } = useAuth();
@@ -42,6 +57,30 @@ export default function TallerBordado() {
   const supervision = useSupervisionTaller("bordado");
   const [muestra, setMuestra] = useState<DatosMuestra | null>(null);
   const [catalogo, setCatalogo] = useState(false);
+  const [hoja, setHoja] = useState<DatosHojaBordado | null>(null);
+  const [estampado, setEstampado] = useState<{ orden: Orden; producto: ProductoOrden } | null>(null);
+  const [verMermas, setVerMermas] = useState(false);
+  const conEstampado = useOrdenesConEstampado();
+  const consumos = useConsumosBordado();
+  const mermas = useMermas("bordado");
+  const esAdminPrimario = user?.rol === "admin_primario";
+
+  // Lecturas de los ponchados de todos los logos en el tablero (colores y recortes en la tarjeta).
+  const idsLogos = useMemo(
+    () =>
+      ordenes.flatMap((o) =>
+        o.productos.filter((p) => p.talleres.includes("bordado")).flatMap((p) => ficha.logosDe(p.id).map((l) => l.id))
+      ),
+    [ordenes, ficha]
+  );
+  const ponchados = usePonchados(idsLogos);
+
+  // Piezas dañadas por producto (últimos 30 días).
+  const danadasPorDetalle = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const x of mermas.mermas) if (x.ordenDetalleId) m.set(x.ordenDetalleId, (m.get(x.ordenDetalleId) ?? 0) + x.cantidad);
+    return m;
+  }, [mermas.mermas]);
   const puedeSubirMuestra = ["admin_primario", "bordador", "disenador"].includes(user?.rol ?? "");
 
   // Una tarjeta por cada producto (de cualquier orden) que pasa por Bordado.
@@ -55,6 +94,9 @@ export default function TallerBordado() {
         const problemas = hilos.problemas(textosHilo);
         const m = muestras.porDetalle.get(producto.id);
         const requiere = muestras.requieren.has(producto.id) || !!m;
+        const danadas = danadasPorDetalle.get(producto.id) ?? 0;
+        const consumo = consumos.porDetalle.get(producto.id);
+        const conLogosBordado = logos.some((l) => l.tecnica === "bordado");
         return {
           // Id compuesto "ordenId::productoId".
           id: `${orden.id}::${producto.id}`,
@@ -104,6 +146,17 @@ export default function TallerBordado() {
                         {l.puntadas ? ` · ${l.puntadas.toLocaleString("es-MX")} pts` : ""}
                       </p>
                       {l.hilos.length > 0 && <p className="text-muted-foreground">{l.hilos.join(", ")}</p>}
+                      {(() => {
+                        const pon = ponchados.porLogo.get(l.id);
+                        return pon ? (
+                          <p className="text-muted-foreground">
+                            Ponchado: {pon.colores} color{pon.colores === 1 ? "" : "es"} · {pon.recortes} recorte{pon.recortes === 1 ? "" : "s"}
+                            {pon.colores !== l.hilos.length && l.hilos.length > 0 && (
+                              <span className="text-status-pending-text"> · no coincide con los {l.hilos.length} hilos</span>
+                            )}
+                          </p>
+                        ) : null;
+                      })()}
                       {l.archivoPonchado ? (
                         <button
                           type="button"
@@ -157,7 +210,43 @@ export default function TallerBordado() {
                   </button>
                 </div>
               )}
-              {ficha.boton(orden, producto)}
+              {danadas > 0 && (
+                <p className="flex items-center gap-1 text-xs font-medium text-status-pending-text">
+                  <ShieldAlert className="w-3 h-3" /> {danadas} pieza{danadas === 1 ? "" : "s"} dañada{danadas === 1 ? "" : "s"} reportada
+                  {danadas === 1 ? "" : "s"}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-1 text-xs">
+                <button
+                  type="button"
+                  disabled={!conLogosBordado}
+                  title={conLogosBordado ? undefined : "El producto no tiene logos de bordado en la biblioteca"}
+                  onClick={() =>
+                    setHoja({
+                      ordenId: orden.id,
+                      detalleId: producto.id,
+                      folio: orden.numero,
+                      cliente: orden.cliente,
+                      producto: producto.nombre,
+                      piezas: producto.cantidad,
+                      logos,
+                    })
+                  }
+                  className="flex items-center justify-center gap-1 px-2 py-1.5 bg-secondary rounded font-medium hover:bg-secondary/70 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <ClipboardList className="w-3 h-3" /> Hoja de máquina{consumo ? " ✓" : ""}
+                </button>
+                <button
+                  type="button"
+                  disabled={!conEstampado.has(orden.id)}
+                  title={conEstampado.has(orden.id) ? undefined : "La orden no tiene nombres ni números en sus listas de tallas"}
+                  onClick={() => setEstampado({ orden, producto })}
+                  className="flex items-center justify-center gap-1 px-2 py-1.5 bg-secondary rounded font-medium hover:bg-secondary/70 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Type className="w-3 h-3" /> Nombres a bordar
+                </button>
+              </div>
+              {ficha.boton(orden, producto, "bordado")}
             </div>
           ),
           ordenId: orden.id,
@@ -179,6 +268,60 @@ export default function TallerBordado() {
   const encabezado = (
     <div className="space-y-3">
       {supervision.aviso}
+      {mermas.disponible && mermas.mermas.length > 0 && (
+        <div className="rounded-lg border border-border p-3 text-sm space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-status-pending-text" />
+            <span className="font-medium">
+              Piezas dañadas (30 días): {mermas.mermas.reduce((s, x) => s + x.cantidad, 0).toLocaleString("es-MX")}
+            </span>
+            {resumenPorCausa(mermas.mermas).map((r) => (
+              <span key={r.causa} className="rounded-full bg-secondary px-2 py-0.5 text-xs">
+                {textoCausa(r.causa)}: {r.piezas}
+              </span>
+            ))}
+            <button type="button" onClick={() => setVerMermas((v) => !v)} className="ml-auto text-xs text-primary hover:underline">
+              {verMermas ? "Ocultar" : "Ver reportes"}
+            </button>
+          </div>
+          {verMermas && (
+            <ul className="divide-y divide-border text-xs">
+              {mermas.mermas.map((x) => {
+                const o = ordenes.find((o) => o.id === x.ordenId);
+                const p = o?.productos.find((p) => p.id === x.ordenDetalleId);
+                return (
+                  <li key={x.id} className="flex items-center gap-2 py-1.5">
+                    <span className="w-16 text-muted-foreground">{formatFecha(x.fecha, { day: "numeric", month: "short" })}</span>
+                    <span className="flex-1 min-w-0 truncate">
+                      {x.cantidad} × {o ? `${o.numero} · ${p?.nombre ?? ""}` : "Orden no visible"} — {textoCausa(x.causa)}
+                      {x.prendaCliente ? " (prenda del cliente)" : ""}
+                      {x.descripcion ? ` · ${x.descripcion}` : ""}
+                    </span>
+                    {esAdminPrimario && (
+                      <button
+                        type="button"
+                        aria-label="Borrar reporte"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={async () => {
+                          if (!(await confirmar({ titulo: "¿Borrar el reporte?", mensaje: "Úsalo solo si se reportó por error.", peligro: true }))) return;
+                          try {
+                            await borrarMerma(x.id);
+                            void mermas.recargar();
+                          } catch (err: any) {
+                            toast.error("No se pudo borrar", { description: err?.message });
+                          }
+                        }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
       {hilos.disponible && (
         <div className="flex justify-end">
           <button
@@ -211,6 +354,14 @@ export default function TallerBordado() {
           void muestras.recargar();
         }}
       />
+      <HojaBordadoDialog
+        datos={hoja}
+        onClose={() => setHoja(null)}
+        registro={hoja ? consumos.porDetalle.get(hoja.detalleId) ?? null : null}
+        puedeRegistrar={esAdminPrimario && consumos.disponible}
+        onCambio={() => void consumos.recargar()}
+      />
+      <EstampadoDialog datos={estampado} onClose={() => setEstampado(null)} />
       <CatalogoHilosDialog
         open={catalogo}
         onClose={() => {

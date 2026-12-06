@@ -10,6 +10,9 @@
  * tabla no existe aún, el ajuste se guarda en este navegador. Exporta CSV e imprime.
  *
  * Reglas en lib/prenomina.ts. No calcula ISR ni cuotas del IMSS.
+ *
+ * Bono de productividad de Bordado (sql/bordado_mejoras.sql): tarjeta con las puntadas
+ * reportadas en la tableta por persona; el bono se suma al ajuste con un botón.
  */
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -38,6 +41,7 @@ import {
   type PrenominaGuardada,
 } from "../lib/prenominaGuardada";
 import { confirmar } from "../components/Confirmar";
+import BonoBordadoCard from "../components/nomina/BonoBordadoCard";
 import StatCard from "../components/StatCard";
 import { Card, CardContent } from "../components/Card";
 import { Button } from "../components/ui/button";
@@ -494,6 +498,15 @@ export default function Prenomina() {
           </p>
         </CardContent>
       </Card>
+
+      <BonoBordadoCard
+        desde={inicio}
+        hasta={fin}
+        bloqueado={cerrada}
+        onSumar={(empleadoId, monto) =>
+          cambiarAjuste(empleadoId, String(Math.round((ajusteDe(empleadoId) + monto) * 100) / 100))
+        }
+      />
 
       {enBd && historial.length > 0 && (
         <Card>
