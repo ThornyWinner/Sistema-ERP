@@ -38,3 +38,7 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Archivos de muestra que genera scripts/datos_prueba_disenos.mjs
+muestras_revision/
+muestras_disenos/

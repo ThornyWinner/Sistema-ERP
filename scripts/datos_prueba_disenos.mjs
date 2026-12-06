@@ -14,7 +14,27 @@
  *      C. 40 gorras · boceto enviado hace 3 días sin respuesta (aviso de 48 h).
  *      D. 15 chamarras · entrega vencida, solicitud completa, sin boceto.
  *      E. 80 mandiles · solo Bordado: falta la muestra física y lleva un hilo agotado.
- *  Asigna diseñador a A, C y D (B queda sin asignar).
+ *      F. 30 sudaderas · v1 con cambios pedidos y v2 lista para enviar: prueba la marca de
+ *         agua al enviar el boceto y «Comparar versiones».
+ *      G. 22 uniformes de futbol · aprobado y revisado, con archivo final solo para
+ *         Sublimación: el candado pide el de Corte. Lista de tallas con nombre y número
+ *         (uno sin número y un número repetido) para «Nombres y números» y el CSV.
+ *      H. 50 playeras deportivas · el cliente pidió cambios desde el enlace con 3 marcas
+ *         sobre el boceto («Ver marcas» en la tarjeta). F v1 también trae 2 marcas
+ *         (se ven en «Comparar versiones»).
+ *      J. 35 playeras sublimadas · Diseño terminado y revisado, pero Sublimación reportó
+ *         «sin espejo» desde la tableta: regresó a Diseño y no se completa hasta marcarlo
+ *         corregido. Corte puede reportar otro desde su tableta. Logo con cargo de
+ *         desarrollo cobrado en J (horas vs. cargo en Estadísticas).
+ *  Errores del taller: J abierto; A con uno de ponchado ya corregido (historial y estadísticas).
+ *  Cronómetro (del diseñador): tramos cerrados en A, C, G y J, y uno corriendo en F.
+ *  Maqueta: F lleva ligados un logo al frente (25 cm) y otro en la manga (8 cm).
+ *  Enlace público de C (/aprobar-diseno/<token>) para probar las marcas como cliente.
+ *  Revisión de archivos: escribe en muestras_revision/ archivos para subirlos a mano
+ *  (PNG en baja y alta resolución, SVG/PDF vectoriales reales y «falsos», EPS con foto, CDR).
+ *  Archivos finales: A ya cumple Bordado con el logo ponchado (se puede completar).
+ *  Enlace del cliente: se imprime el de B (/archivos-diseno/<token>) para subir lo que falta.
+ *  Asigna diseñador a A, C, D, F y G (B queda sin asignar).
  *
  * Todo lleva la marca [PRUEBA DISEÑO] / [Prueba] / prueba- y se borra con --borrar
  * (también se borra solo al volver a correrlo, para no duplicar).
@@ -26,7 +46,7 @@
  * La URL se toma de VITE_SUPABASE_URL en .env. La llave service_role NO se guarda en
  * ningún archivo: solo vive en la variable de la terminal.
  */
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -258,6 +278,112 @@ function dst(nombre, puntadas) {
   return Buffer.concat([cab, Buffer.from(cuerpo)]);
 }
 
+// ------------------------------------------------------------------ archivos para la revisión
+/** PDF con objetos que pueden traer stream binario: [dict, Buffer|null]. */
+function pdfObjetos(objetos) {
+  const partes = [Buffer.from("%PDF-1.5\n", "latin1")];
+  let largo = partes[0].length;
+  const offsets = [];
+  objetos.forEach(([dict, stream], i) => {
+    offsets.push(largo);
+    const cuerpo = stream
+      ? Buffer.concat([Buffer.from(`${i + 1} 0 obj\n<< ${dict} /Length ${stream.length} >>\nstream\n`, "latin1"), stream, Buffer.from("\nendstream\nendobj\n", "latin1")])
+      : Buffer.from(`${i + 1} 0 obj\n${dict}\nendobj\n`, "latin1");
+    partes.push(cuerpo);
+    largo += cuerpo.length;
+  });
+  let cola = `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
+  cola += offsets.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  cola += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${largo}\n%%EOF\n`;
+  partes.push(Buffer.from(cola, "latin1"));
+  return Buffer.concat(partes);
+}
+
+/** Logo vectorial de verdad: círculos (curvas) y barras, comprimido con Flate. */
+function pdfVectorReal() {
+  const circulo = (cx, cy, r) => {
+    const k = 0.5523 * r;
+    return [
+      `${cx + r} ${cy} m`,
+      `${cx + r} ${cy + k} ${cx + k} ${cy + r} ${cx} ${cy + r} c`,
+      `${cx - k} ${cy + r} ${cx - r} ${cy + k} ${cx - r} ${cy} c`,
+      `${cx - r} ${cy - k} ${cx - k} ${cy - r} ${cx} ${cy - r} c`,
+      `${cx + k} ${cy - r} ${cx + r} ${cy - k} ${cx + r} ${cy} c`,
+    ].join("\n");
+  };
+  const contenido = [
+    "0.78 0.06 0.18 rg",
+    circulo(150, 150, 110),
+    "f",
+    "1 1 1 rg",
+    circulo(150, 150, 80),
+    "f",
+    "0.07 0.07 0.07 rg",
+    "290 190 m 520 190 l 520 215 l 290 215 l h f",
+    "290 140 m 470 140 l 470 160 l 290 160 l h f",
+    "290 95 m 410 95 l 410 112 l 290 112 l h f",
+  ].join("\n");
+  return pdfObjetos([
+    ["<< /Type /Catalog /Pages 2 0 R >>"],
+    ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"],
+    ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 560 300] /Contents 4 0 R >>"],
+    ["/Filter /FlateDecode", deflateSync(Buffer.from(contenido, "latin1"))],
+  ]);
+}
+
+/** «Vector» falso: un PDF (o AI) que solo trae una foto pegada de 1200 × 900 px. */
+function pdfSoloFoto() {
+  const w = 1200;
+  const h = 900;
+  const px = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const dentro = Math.hypot(x - 600, y - 450) < 330;
+      px.set(dentro ? [200, 16, 46] : [240, 236, 228], (y * w + x) * 3);
+    }
+  return pdfObjetos([
+    ["<< /Type /Catalog /Pages 2 0 R >>"],
+    ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"],
+    ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 450] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>"],
+    ["/Filter /FlateDecode", deflateSync(Buffer.from("q 600 0 0 450 0 0 cm /Im0 Do Q", "latin1"))],
+    [`/Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode`, deflateSync(px)],
+  ]);
+}
+
+/** PNG del tamaño pedido con un logo sencillo (para probar la resolución). */
+function pngTamano(w, h, rotulo) {
+  const L = lienzo(w, h);
+  const r = Math.round(Math.min(w, h) * 0.35);
+  L.circulo(Math.round(w / 2), Math.round(h * 0.45), r, "#c8102e");
+  L.circulo(Math.round(w / 2), Math.round(h * 0.45), Math.round(r * 0.8), "#ffffff", Math.max(2, Math.round(r * 0.08)));
+  L.centrado(rotulo, Math.round(h * 0.88), Math.max(1, Math.round(h / 160)), "#333333");
+  return L.png();
+}
+
+/** Escribe los archivos para probar la revisión automática al subir. */
+function escribirMuestrasRevision(dir) {
+  mkdirSync(dir, { recursive: true });
+  const fotoChica = pngTamano(400, 300, "BAJA");
+  const archivos = {
+    "1-logo-baja-resolucion-400px.png": fotoChica,
+    "2-logo-alta-resolucion-1800px.png": pngTamano(1800, 1200, "ALTA RESOLUCION"),
+    "3-vector-real.svg": svgLogo("Vector real", "#c8102e", "#111111"),
+    "4-vector-falso-foto.svg": Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><image width="400" height="300" href="data:image/png;base64,${fotoChica.toString("base64")}"/></svg>`
+    ),
+    "5-vector-real.pdf": pdfVectorReal(),
+    "6-vector-falso-foto.pdf": pdfSoloFoto(),
+    "7-vector-falso-foto.ai": pdfSoloFoto(),
+    "8-eps-con-foto.eps": Buffer.from(
+      "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 400 300\n%%EndComments\n/DeviceRGB setcolorspace\n400 300 8 [400 0 0 -300 0 300]\n{currentfile 3 string readhexstring pop} false 3 colorimage\nC8102EC8102EC8102E\n%%EOF\n",
+      "latin1"
+    ),
+    "9-logo-corel.cdr": Buffer.from("RIFF\x00\x00\x00\x00CDRvvrsn archivo de prueba", "latin1"),
+  };
+  for (const [nombre, datos] of Object.entries(archivos)) writeFileSync(`${dir}/${nombre}`, datos);
+  return Object.keys(archivos).length;
+}
+
 async function subir(bucket, ruta, datos, tipo) {
   ok(await sb.storage.from(bucket).upload(ruta, datos, { contentType: tipo, upsert: true }), `subir ${bucket}/${ruta}`);
   return ruta;
@@ -281,9 +407,18 @@ async function quitarArchivos(bucket, rutas) {
 }
 
 async function borrar() {
+  ok(await sb.from("listas_tallas").delete().like("titulo", `${MARCA}%`), "borrar listas de tallas");
   const ordenes = ok(await sb.from("ordenes").select("id,folio").like("notas", `${MARCA}%`), "buscar órdenes de prueba");
   for (const o of ordenes) await quitarArchivos("disenos", await listarRecursivo("disenos", o.id));
-  if (ordenes.length) ok(await sb.from("ordenes").delete().in("id", ordenes.map((o) => o.id)), "borrar órdenes");
+  if (ordenes.length) {
+    // Si un logo tiene su cargo de desarrollo cobrado en estas órdenes, se borra primero la
+    // partida del cargo: así el logo queda liberado (trg_logo_cargo_liberado) y el candado
+    // trg_logo_cargo_protegido no rechaza el borrado de la orden.
+    const idsO = ordenes.map((o) => o.id);
+    const cobrados = ok(await sb.from("logos_cliente").select("cargo_detalle_id").in("cargo_orden_id", idsO).not("cargo_detalle_id", "is", null), "buscar cargos de logo");
+    if (cobrados.length) ok(await sb.from("orden_detalles").delete().in("id", cobrados.map((l) => l.cargo_detalle_id)), "borrar cargos de logo");
+    ok(await sb.from("ordenes").delete().in("id", idsO), "borrar órdenes");
+  }
 
   const logos = ok(await sb.from("logos_cliente").select("id,cliente_id").like("nombre", `${PREFIJO_LOGO}%`), "buscar logos");
   for (const l of logos) await quitarArchivos("logos_clientes", await listarRecursivo("logos_clientes", `${l.cliente_id}/${l.id}`));
@@ -435,7 +570,7 @@ async function crear() {
           tipo_venta_id: tipoFab, metodo_pago_id: metodo, estado_pago_id: pagoPend, anticipo: 0, descuento: 0,
           notas: `${MARCA} Orden de prueba para Diseño.`,
         })
-        .select("id,folio")
+        .select("id,folio,token_seguimiento")
         .single(),
       "orden"
     );
@@ -512,7 +647,7 @@ async function crear() {
   // C. Gorras: boceto enviado hace 3 días sin respuesta.
   const C = await orden({ cliente: c3, entrega: 12, descripcion: "Gorra de gabardina", prenda: "gorra", color: "Azul marino", cantidad: 40, precio: 140, flujo: ["diseno", "bordado"], estados: { diseno: "in-progress" }, asignar: true, bordado: { lugar: "frente", hilos: [H("1801"), H("1076")] } });
   await solicitud(C, { descripcion: "Repite el logo de la gorra del año pasado.", calidad_logo: "biblioteca", faltantes: [] });
-  await propuesta(C, 1, { notas: "Mismo logo de la biblioteca", estado: "enviada", enviada_at: hace(72), primer_envio_at: hace(72), veces_enviada: 1, canal_envio: "mensaje" }, pngBoceto("GORRA FRENTE", 1, "#1f3f9a", "#f7f7f2"));
+  const c1Propuesta = await propuesta(C, 1, { notas: "Mismo logo de la biblioteca", estado: "enviada", enviada_at: hace(72), primer_envio_at: hace(72), veces_enviada: 1, canal_envio: "mensaje" }, pngBoceto("GORRA FRENTE", 1, "#1f3f9a", "#f7f7f2"));
   await ligar(C, logoGorra);
 
   // D. Chamarras: entrega vencida, solicitud completa y sin boceto.
@@ -523,6 +658,208 @@ async function crear() {
   // E. Mandiles: solo Bordado, falta la muestra física y lleva un hilo agotado.
   const E = await orden({ cliente: c2, entrega: 20, descripcion: "Mandil de gabardina", prenda: "mandil", color: "Negro", cantidad: 80, precio: 150, flujo: ["bordado"], bordado: { lugar: "frente", hilos: [H("1147"), H("1801")], notas: "Nombre del restaurante al frente" } });
 
+  // F. Sudaderas: el cliente pidió cambios a la v1 y la v2 está lista para enviar.
+  //    Al enviarla, el sistema genera la copia con marca de agua (cliente-<id>.jpg).
+  const F = await orden({ cliente: c3, entrega: 8, descripcion: "Sudadera con capucha", prenda: "sudadera", color: "Gris jaspe", cantidad: 30, precio: 420, flujo: ["diseno", "sublimacion", "corte", "costura"], estados: { diseno: "in-progress" }, asignar: true });
+  await solicitud(F, { descripcion: "Logo grande al frente y el año de generación en la manga.", calidad_logo: "vector", colores: "Azul marino y blanco", faltantes: [] });
+  await propuesta(F, 1, { notas: "Logo centrado de 25 cm", estado: "rechazada", enviada_at: hace(50), primer_envio_at: hace(50), veces_enviada: 1, canal_envio: "mensaje", respuesta_fecha: hace(40), respuesta_quien: "Comité de generación", respuesta_canal: "whatsapp", respuesta_comentarios: "Logo más arriba y más chico; agregar 2026 en la manga izquierda.", respuesta_registrada_at: hace(40), respuesta_marcas: [{ x: 0.5875, y: 0.3333, texto: "Logo más arriba y más chico" }, { x: 0.225, y: 0.3, texto: "Agregar 2026 en esta manga" }] }, pngBoceto("SUDADERA", 1, "#1b2a4a", "#ffffff"));
+  await propuesta(F, 2, { notas: "Logo a 20 cm, más arriba; 2026 en manga izquierda", estado: "por_enviar" }, pngBoceto("SUDADERA", 2, "#1b2a4a", "#ffffff", "CON CAMBIOS"));
+
+  // G. Uniformes: aprobado y revisado; archivo final solo para Sublimación (falta Corte).
+  const G = await orden({ cliente: c2, entrega: 4, descripcion: "Uniforme de futbol sublimado", prenda: "playera", color: "Azul / amarillo", cantidad: 22, precio: 260, flujo: ["diseno", "sublimacion", "corte", "costura"], estados: { diseno: "in-progress" }, asignar: true });
+  await solicitud(G, { descripcion: "Playera sublimada completa con nombre y número en la espalda.", calidad_logo: "vector", colores: "Azul 286 C y amarillo 123 C", faltantes: [] });
+  const g1 = await propuesta(G, 1, { notas: "Diseño con franjas diagonales", estado: "aprobada", enviada_at: hace(28), primer_envio_at: hace(28), veces_enviada: 1, canal_envio: "mensaje", respuesta_fecha: hace(24), respuesta_quien: "Entrenador", respuesta_canal: "whatsapp", respuesta_registrada_at: hace(24) }, pngBoceto("UNIFORME FUTBOL", 1, "#0033a0", "#ffc72c"));
+  ok(await sb.from("revisiones_diseno").insert({ orden_detalle_id: G.detalle, orden_id: G.id, propuesta_id: g1, marcados: ["curvas", "escala", "ortografia", "colores", "editable"], notas: "Medidas de la tabla de tallas revisadas.", completa: true, revisado_por: disenador?.id ?? null }), "revisión G");
+  await ligar(G, logoEspalda);
+  const pdfFinal = pdfTexto("Impresion sublimacion - prueba", ["Archivo final de prueba para Sublimacion.", "Espejo: si - 150 dpi - papel 100 g", "Tallas CH a XG en el mismo pliego."]);
+  const rutaFinal = await subir("disenos", `${G.id}/${G.detalle}/final-${ts}-sub.pdf`, pdfFinal, "application/pdf");
+  ok(
+    await sb.from("archivos_produccion").insert({
+      orden_detalle_id: G.detalle, orden_id: G.id, archivo_path: rutaFinal, nombre: "prueba-impresion-sublimacion.pdf",
+      tamano: pdfFinal.length, talleres: ["sublimacion"], notas: "Imprimir en espejo.", subido_por: disenador?.id ?? null,
+    }),
+    "archivo final G"
+  );
+
+  // Lista de tallas de G con nombre y número a estampar (uno sin número y el 7 repetido).
+  const lista = ok(
+    await sb
+      .from("listas_tallas")
+      .insert({
+        vendedor_id: vendedor.id, cliente_id: c2.id, cliente_nombre: nombreCli(c2), titulo: `${MARCA} Uniformes de futbol`, orden_id: G.id,
+        productos: [
+          { clave: "p", nombre: "Playera de juego", color: "Azul / amarillo", tallas: ["CH", "M", "G", "XG"], estampaNombre: true, estampaNumero: true, precioUnitario: 260 },
+          { clave: "s", nombre: "Short", color: "Azul", tallas: ["CH", "M", "G", "XG"] },
+        ],
+      })
+      .select("id,token")
+      .single(),
+    "lista de tallas"
+  );
+  const jugadores = [
+    ["Luis Hernández", "M", "HERNÁNDEZ", "10"], ["Carlos Pérez", "G", "PÉREZ", "7"], ["Jorge Ramírez", "M", "RAMÍREZ", "9"],
+    ["Miguel Torres", "XG", "TORRES", "1"], ["Andrés Gómez", "CH", "GÓMEZ", "11"], ["Diego Flores", "G", "FLORES", "7"],
+    ["Raúl Castillo", "M", "CASTILLO", ""], ["Iván Morales", "G", "IVÁN", "23"],
+  ];
+  ok(
+    await sb.from("listas_tallas_respuestas").insert(
+      jugadores.map(([nombre, talla, estampa, numero]) => ({
+        lista_id: lista.id, nombre, area: "Primera fuerza", tallas: { p: talla, s: talla },
+        estampado: { p: { nombre: estampa, ...(numero ? { numero } : {}) } },
+      }))
+    ),
+    "respuestas de tallas"
+  );
+
+  // ---------------------------------------------------------------- funciones nuevas
+  // (sql/diseno_marcas_errores_tiempos.sql). Si falta la migración, se avisa y se sigue.
+  const faltaMigracion = (e) => /respuesta_marcas|errores_diseno|tiempos_diseno|schema cache|does not exist/i.test(e?.message ?? "");
+  let extras = true;
+
+  // Enlace público de C para probar las marcas como cliente (30 días).
+  const firmado = ok(await sb.storage.from("disenos").createSignedUrl(`${C.id}/${C.detalle}/${ts}-v1.png`, 30 * 24 * 3600), "enlace firmado C");
+  const enlaceC = ok(
+    await sb
+      .from("enlaces_aprobacion")
+      .insert({ propuesta_id: c1Propuesta, orden_id: C.id, url_archivo: firmado.signedUrl, url_expira: dias(30).toISOString() })
+      .select("token")
+      .single(),
+    "enlace de aprobación C"
+  );
+
+  // H. Playeras deportivas: cambios pedidos desde el enlace con 3 marcas sobre el boceto.
+  const Hh = await orden({
+    cliente: c1, entrega: 9, descripcion: "Playera deportiva dry-fit", prenda: "playera", color: "Rojo", cantidad: 50, precio: 210,
+    flujo: ["diseno", "sublimacion", "corte", "costura"], estados: { diseno: "in-progress" }, asignar: true,
+  });
+  await solicitud(Hh, { descripcion: "Logo al pecho, escudo en la manga y número al frente.", calidad_logo: "vector", colores: "Rojo y negro", faltantes: [] });
+  const marcasH = [
+    { x: 0.5875, y: 0.3333, texto: "El logo más chico, como de 8 cm" },
+    { x: 0.225, y: 0.3, texto: "Agregar el escudo en esta manga" },
+    { x: 0.5, y: 0.62, texto: "Número 10 al frente, en negro" },
+  ];
+  try {
+    await propuesta(
+      Hh,
+      1,
+      {
+        notas: "Primera propuesta", estado: "rechazada", enviada_at: hace(30), primer_envio_at: hace(30), veces_enviada: 1, canal_envio: "enlace",
+        respuesta_fecha: hace(6), respuesta_quien: "Mariana Ruiz", respuesta_canal: "enlace", respuesta_registrada_at: hace(6),
+        respuesta_comentarios: "Marcas en el diseño:\n" + marcasH.map((m, i) => `${i + 1}. ${m.texto}`).join("\n"),
+        respuesta_marcas: marcasH,
+      },
+      pngBoceto("PLAYERA DEPORTIVA", 1, "#c8102e", "#111111")
+    );
+  } catch (e) {
+    if (!faltaMigracion(e)) throw e;
+    extras = false;
+    console.warn("  (Falta sql/diseno_marcas_errores_tiempos.sql: no se crean marcas, errores ni cronómetro.)");
+  }
+
+  let J = null;
+  if (extras) {
+    // J. Playeras sublimadas: Diseño terminado, Sublimación reportó «sin espejo».
+    J = await orden({
+      cliente: c3, entrega: 5, descripcion: "Playera sublimada con nombre", prenda: "playera", color: "Blanco", cantidad: 35, precio: 240,
+      flujo: ["diseno", "sublimacion", "corte", "costura"], estados: { diseno: "in-progress", sublimacion: "in-progress" }, asignar: true,
+    });
+    await solicitud(J, { descripcion: "Diseño completo sublimado con el nombre en la espalda.", calidad_logo: "vector", colores: "Azul y gris", faltantes: [] });
+    const j1 = await propuesta(
+      J,
+      1,
+      { notas: "Diseño completo", estado: "aprobada", enviada_at: hace(60), primer_envio_at: hace(60), veces_enviada: 1, canal_envio: "mensaje", respuesta_fecha: hace(50), respuesta_quien: "Recursos Humanos", respuesta_canal: "whatsapp", respuesta_registrada_at: hace(50) },
+      pngBoceto("PLAYERA SUBLIMADA", 1, "#1f3f9a", "#a7a8aa")
+    );
+    ok(await sb.from("revisiones_diseno").insert({ orden_detalle_id: J.detalle, orden_id: J.id, propuesta_id: j1, marcados: ["curvas", "escala", "ortografia", "colores", "editable"], notas: "Revisado.", completa: true, revisado_por: disenador?.id ?? null }), "revisión J");
+    const pdfJ = pdfVectorReal();
+    const rutaJ = await subir("disenos", `${J.id}/${J.detalle}/final-${ts}-j.pdf`, pdfJ, "application/pdf");
+    ok(
+      await sb.from("archivos_produccion").insert({
+        orden_detalle_id: J.detalle, orden_id: J.id, archivo_path: rutaJ, nombre: "prueba-impresion-y-trazo.pdf",
+        tamano: pdfJ.length, talleres: ["sublimacion", "corte"], notas: "Imprimir en espejo.", subido_por: disenador?.id ?? null,
+      }),
+      "archivo final J"
+    );
+    // Logo con cargo de desarrollo ya cobrado en J (para «horas vs. cargo»).
+    const logoJ = await logo(
+      c3,
+      { nombre: "Logo playera sublimada", tecnica: "sublimacion", ubicacion: "frente", ancho_cm: 24, alto_cm: 18, programa: "illustrator", cargo_desarrollo: 400, concepto_desarrollo: "vectorizado", cargo_orden_id: J.id, cargo_detalle_id: J.detalle, cargo_at: hace(55) },
+      ["#1f3f9a", "#a7a8aa"],
+      { fuente: true }
+    );
+    await ligar(J, logoJ);
+
+    const sublimador = usuarios.find((u) => u.roles?.nombre === "sublimador");
+    const ptSub = ok(await sb.from("produccion_taller").select("id").eq("orden_detalle_id", J.detalle).eq("taller_id", talleres.sublimacion).single(), "trabajo de Sublimación J");
+    const empleadoSub = ok(
+      await sb.from("empleados").select("id,nombre").eq("taller_id", talleres.sublimacion).eq("activo", true).is("fecha_baja", null).limit(1),
+      "persona de Sublimación"
+    )[0];
+    ok(
+      await sb.from("errores_diseno").insert({
+        orden_detalle_id: J.detalle, orden_id: J.id, produccion_taller_id: ptSub.id, taller: "sublimacion", tipo: "espejo",
+        descripcion: "La impresión de prueba salió con el nombre al revés.", empleado_id: empleadoSub?.id ?? null,
+        reportado_por: sublimador?.id ?? null, reportado_at: hace(3), disenador_id: disenador?.id ?? null,
+      }),
+      "error abierto J"
+    );
+    if (disenador)
+      ok(
+        await sb.from("notificaciones").insert({
+          envio_id: randomUUID(), destinatario_id: disenador.id, destinatario_nombre: disenador.nombre, remitente_nombre: "Aviso automático",
+          titulo: `Error en el diseño: ${J.folio}`,
+          mensaje: `Sublimación (${empleadoSub?.nombre ?? "tableta"}) reporta en "Playera sublimada con nombre": sin espejo / al revés — La impresión de prueba salió con el nombre al revés. El producto regresó a Diseño; corrígelo y márcalo como resuelto en su tarjeta.`,
+          enlace: "/talleres/diseno",
+        }),
+        "aviso del error"
+      );
+
+    // A: un error de ponchado que ya se corrigió (historial y estadísticas).
+    const ptBorA = ok(await sb.from("produccion_taller").select("id").eq("orden_detalle_id", A.detalle).eq("taller_id", talleres.bordado).single(), "trabajo de Bordado A");
+    ok(
+      await sb.from("errores_diseno").insert({
+        orden_detalle_id: A.detalle, orden_id: A.id, produccion_taller_id: ptBorA.id, taller: "bordado", tipo: "ponchado",
+        descripcion: "Las letras chicas se cierran.", reportado_por: bordador?.id ?? null, reportado_at: hace(40), disenador_id: disenador?.id ?? null,
+        estado: "resuelto", solucion: "Se subió la letra a 7 mm y se bajó la densidad.", resuelto_por: disenador?.id ?? null, resuelto_at: hace(36),
+      }),
+      "error corregido A"
+    );
+
+    // Cronómetro del diseñador: tramos cerrados y uno corriendo en F.
+    if (disenador) {
+      const tramo = (o, desdeH, horas, abierto = false) => ({
+        orden_detalle_id: o.detalle, orden_id: o.id, usuario_id: disenador.id,
+        inicio: hace(desdeH), fin: abierto ? null : hace(desdeH - horas),
+      });
+      ok(
+        await sb.from("tiempos_diseno").insert([
+          tramo(A, 75, 2), tramo(A, 28, 1.5), tramo(C, 74, 0.75), tramo(G, 30, 2), tramo(J, 58, 3), tramo(J, 5, 1.25), tramo(Hh, 26, 1),
+          tramo(F, 25 / 60, 0, true),
+        ]),
+        "tiempos de diseño"
+      );
+    }
+
+    // Maqueta: F (sudadera gris jaspe) con un logo al frente y otro en la manga.
+    const logoFrenteF = await logo(
+      c3,
+      { nombre: "Logo generación frente", tecnica: "sublimacion", ubicacion: "frente", ancho_cm: 25, alto_cm: 20, programa: "illustrator" },
+      ["#1b2a4a", "#ffffff"],
+      { fuente: true }
+    );
+    const logoMangaF = await logo(
+      c3,
+      { nombre: "Año 2026 manga", tecnica: "bordado", ubicacion: "manga_izq", ancho_cm: 8, alto_cm: 3, puntadas: 3200, programa: "corel" },
+      ["#c8102e", "#1b2a4a"],
+      { ponchado: true }
+    );
+    await ligar(F, logoFrenteF);
+    await ligar(F, logoMangaF);
+  }
+
+  // Archivos para probar la revisión automática (se suben a mano desde la app).
+  const nMuestras = escribirMuestrasRevision("muestras_revision");
+
   console.log("Datos de prueba creados:");
   for (const [k, o, txt] of [
     ["A", A, "60 polos · aprobado y revisado · muestra por aprobar · cargo pendiente"],
@@ -530,8 +867,20 @@ async function crear() {
     ["C", C, "40 gorras · boceto sin respuesta hace 72 h"],
     ["D", D, "15 chamarras · entrega vencida, sin boceto"],
     ["E", E, "80 mandiles · solo Bordado, falta muestra, hilo agotado"],
+    ["F", F, "30 sudaderas · v2 lista para enviar (marca de agua) · comparar v1 y v2"],
+    ["G", G, "22 uniformes · falta archivo final de Corte · nombres y números (1 sin número, el 7 repetido)"],
+    ["H", Hh, "50 playeras deportivas · el cliente pidió cambios con 3 marcas sobre el boceto"],
+    ...(J ? [["J", J, "35 playeras sublimadas · Sublimación reportó «sin espejo»: regresó a Diseño"]] : []),
   ])
     console.log(`  ${k}. ${o.folio} — ${txt}`);
+  console.log(`  Enlace de aprobación de C (prueba las marcas como cliente): /aprobar-diseno/${enlaceC.token}`);
+  if (extras)
+    console.log(
+      `  Cronómetro: ${disenador ? `tramos de ${disenador.nombre} en A, C, G, H y J; corriendo en F` : "sin diseñador activo, no se creó"} · Maqueta: F con logo al frente y en la manga`
+    );
+  console.log(`  Revisión de archivos: ${nMuestras} archivos en muestras_revision/ (súbelos en «Archivos finales», «Logos» o «Subir boceto»)`);
+  console.log(`  Enlace para que el cliente de B suba archivos: /archivos-diseno/${B.token_seguimiento}`);
+  console.log(`  Lista de tallas de G: /captura-tallas/${lista.token}`);
   console.log(`  Logos: 4 en ${clientes.map(nombreCli).join(", ")} · Kits de marca: 2 · Hilos: ${HILOS.length}`);
   if (!disenador) console.log("  (No hay diseñador activo: las órdenes quedan sin asignar.)");
 }
@@ -540,7 +889,6 @@ async function crear() {
 // --muestras <carpeta>: solo escribe ejemplos de los archivos (sin tocar la base de datos).
 const iMuestras = process.argv.indexOf("--muestras");
 if (iMuestras > 0) {
-  const { mkdirSync, writeFileSync } = await import("node:fs");
   const dir = process.argv[iMuestras + 1] || "muestras_disenos";
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/logo.png`, pngLogo("PL", "LOGO PECHO", "#c8102e", "#111111"));
@@ -550,6 +898,7 @@ if (iMuestras > 0) {
   writeFileSync(`${dir}/logo.svg`, svgLogo("Logo", "#c8102e", "#111111"));
   writeFileSync(`${dir}/manual.pdf`, pdfTexto("Manual de marca - Prueba", ["Color: Rojo - Pantone 186 C", "Tipografia: Montserrat"]));
   writeFileSync(`${dir}/ponchado.dst`, dst("Logo", 8500));
+  escribirMuestrasRevision(`${dir}/revision`);
   console.log(`Archivos de ejemplo en ${dir}`);
   process.exit(0);
 }
