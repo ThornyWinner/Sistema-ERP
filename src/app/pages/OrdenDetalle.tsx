@@ -10,6 +10,7 @@
  *  - Información de pago (total, método, estado de pago, pagado y saldo). Si queda saldo,
  *    el botón "Registrar abono" permite pagar a plazos hasta liquidar la orden.
  *  - Historial de pagos (con el saldo restante tras cada abono) y notas de la orden.
+ *  - Prendas del cliente (si pasa por Bordado): recepción con folio RP y su cierre.
  *
  * Compatibilidad: varias secciones (marcadas como "órdenes antiguas") soportan el
  * formato del prototipo en el que la orden tenía un solo producto con campos sueltos
@@ -27,6 +28,7 @@ import EditarOrdenDialog from "../components/EditarOrdenDialog";
 import ContactarClienteDialog from "../components/ContactarClienteDialog";
 import AprobacionDisenoCard from "../components/disenos/AprobacionDisenoCard";
 import MuestraBordadoCard from "../components/disenos/MuestraBordadoCard";
+import PrendasClienteCard from "../components/materiales/PrendasClienteCard";
 import FacturaOrdenCard from "../components/facturacion/FacturaOrdenCard";
 import DevolucionesCard from "../components/devoluciones/DevolucionesCard";
 import CosteoOrdenCard from "../components/costos/CosteoOrdenCard";
@@ -532,6 +534,8 @@ export default function OrdenDetalle() {
       {/* Bocetos y aprobación del diseño por el cliente (productos que pasan por Diseño) */}
       <AprobacionDisenoCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
       <MuestraBordadoCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
+      {/* Prendas que trae el cliente para bordar: conteo al recibir y al entregar (sql/bordado_mejoras.sql) */}
+      <PrendasClienteCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
 
       {/* Factura: el vendedor la solicita; el admin la timbra en CONTPAQi y sube XML y PDF aquí */}
       <FacturaOrdenCard orden={orden} puedeSolicitar={puedeModificar} />
