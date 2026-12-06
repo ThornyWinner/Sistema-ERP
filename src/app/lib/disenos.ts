@@ -56,7 +56,23 @@ export interface PropuestaDiseno {
   respuestaQuien: string | null;
   respuestaCanal: CanalRespuesta | null;
   respuestaComentarios: string | null;
+  /** Puntos que marcó el cliente sobre el boceto al pedir cambios (sql/diseno_marcas_errores_tiempos.sql). */
+  respuestaMarcas: MarcaBoceto[];
 }
+
+/** Punto numerado sobre el boceto: x/y de 0 a 1 respecto a la imagen. */
+export interface MarcaBoceto {
+  x: number;
+  y: number;
+  texto: string;
+}
+
+/** Lista numerada de las marcas, para agregarla a los comentarios. */
+export const textoMarcas = (marcas: MarcaBoceto[]) =>
+  marcas
+    .filter((m) => m.texto.trim())
+    .map((m, i) => `${i + 1}. ${m.texto.trim()}`)
+    .join("\n");
 
 export const esPdf = (p: Pick<PropuestaDiseno, "archivoPath">) => p.archivoPath.toLowerCase().endsWith(".pdf");
 
@@ -76,6 +92,7 @@ const desdeFila = (r: any): PropuestaDiseno => ({
   respuestaQuien: r.respuesta_quien,
   respuestaCanal: r.respuesta_canal,
   respuestaComentarios: r.respuesta_comentarios,
+  respuestaMarcas: Array.isArray(r.respuesta_marcas) ? r.respuesta_marcas : [],
 });
 
 /** Propuestas visibles (de una orden, o todas las que el usuario puede ver), versión más nueva primero. */
@@ -89,8 +106,10 @@ export async function cargarPropuestas(ordenId?: string): Promise<PropuestaDisen
     if (ordenId) q = q.eq("orden_id", ordenId);
     return q;
   };
-  let r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada");
-  // Sin sql/diseno_biblioteca_fichas.sql aún no existen primer_envio_at / veces_enviada.
+  let r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas");
+  // Sin sql/diseno_marcas_errores_tiempos.sql aún no existe respuesta_marcas, y sin
+  // sql/diseno_biblioteca_fichas.sql tampoco primer_envio_at / veces_enviada.
+  if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada");
   if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA);
   if (r.error) throw r.error;
   return ((r.data as any[]) ?? []).map(desdeFila);

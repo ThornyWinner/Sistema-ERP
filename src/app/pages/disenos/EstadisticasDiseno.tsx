@@ -8,11 +8,15 @@
  * más se piden y los bocetos que esperan respuesta (en rojo los de más de 48 h).
  * Cada usuario ve lo de las órdenes que puede ver; el admin primario puede mandar los
  * avisos de 48 h en ese momento (también salen solos cada hora).
+ *
+ * Además (sql/diseno_marcas_errores_tiempos.sql): retrabajo — errores que reportaron los
+ * talleres desde la tableta, por diseñador, tipo y taller — y las horas reales del
+ * cronómetro por diseñador y por diseño contra el cargo de desarrollo cobrado.
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { AlarmClock, BellRing, CheckCircle2, Clock, Repeat, Timer } from "lucide-react";
+import { AlarmClock, AlertTriangle, BellRing, CheckCircle2, Clock, Repeat, Timer } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import Esqueleto from "../../components/Esqueleto";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/Card";
@@ -24,9 +28,13 @@ import { tiempoRelativo } from "../../lib/notificaciones";
 import {
   HORAS_SIN_RESPUESTA,
   cargarEstadisticasDiseno,
+  cargarRetrabajoTiempo,
   textoEspera,
   type EstadisticasDiseno as Datos,
+  type RetrabajoTiempo,
 } from "../../lib/estadisticasDiseno";
+import { NOMBRE_TALLER_ERROR, textoTipoError, type TallerErrorDiseno } from "../../lib/erroresDiseno";
+import { pesos } from "../../lib/parametrosDiseno";
 
 type Periodo = "mes" | "mes_pasado" | "90" | "anio" | "personalizado";
 
@@ -52,6 +60,7 @@ export default function EstadisticasDiseno() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [rt, setRt] = useState<RetrabajoTiempo | null>(null);
 
   useEffect(() => {
     if (periodo !== "personalizado") setRango(rango(periodo));
@@ -60,6 +69,10 @@ export default function EstadisticasDiseno() {
   const cargar = async () => {
     if (!desde || !hasta || hasta < desde) return;
     setCargando(true);
+    // Retrabajo y tiempos van aparte: si falla (o falta la migración), lo demás se ve igual.
+    void cargarRetrabajoTiempo(desde, hasta)
+      .then(setRt)
+      .catch(() => setRt(null));
     try {
       setDatos(await cargarEstadisticasDiseno(desde, hasta));
       setError(null);
@@ -245,7 +258,7 @@ export default function EstadisticasDiseno() {
               </Card>
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-6">
               <Tabla
                 titulo="Por diseñador"
                 columnas={["Diseñador", "Aprobados", "Rondas prom.", "A la primera", "Versiones"]}
@@ -267,6 +280,8 @@ export default function EstadisticasDiseno() {
                 filas={(datos?.por_cliente ?? []).map((c) => [c.cliente, n(c.aprobados), n(c.rondas_promedio), n(c.max_rondas)])}
               />
             </div>
+
+            {rt && <SeccionRetrabajoTiempo rt={rt} />}
 
             {(datos?.ultimos_cambios?.length ?? 0) > 0 && (
               <Card>
@@ -310,7 +325,7 @@ function Tabla({ titulo, columnas, filas }: { titulo: string; columnas: string[]
               <thead>
                 <tr className="text-left text-muted-foreground">
                   {columnas.map((c, i) => (
-                    <th key={c} className={`pb-2 font-medium ${i ? "text-right" : ""}`}>
+                    <th key={c} className={`pb-2 align-bottom text-xs font-medium leading-tight ${i ? "pl-3 text-right" : "pr-3"}`}>
                       {c}
                     </th>
                   ))}
@@ -320,7 +335,7 @@ function Tabla({ titulo, columnas, filas }: { titulo: string; columnas: string[]
                 {filas.map((f, i) => (
                   <tr key={i}>
                     {f.map((v, j) => (
-                      <td key={j} className={`py-2 ${j ? "text-right tabular-nums" : ""}`}>
+                      <td key={j} className={`py-2 ${j ? "pl-3 text-right tabular-nums whitespace-nowrap" : "pr-3 min-w-32"}`}>
                         {v}
                       </td>
                     ))}
@@ -332,5 +347,153 @@ function Tabla({ titulo, columnas, filas }: { titulo: string; columnas: string[]
         )}
       </CardContent>
     </Card>
+  );
+}
+
+const horas = (h: number | null | undefined) => (h === null || h === undefined ? "—" : `${h.toLocaleString("es-MX")} h`);
+
+/** Retrabajo (errores reportados por los talleres) y horas del cronómetro. */
+function SeccionRetrabajoTiempo({ rt }: { rt: RetrabajoTiempo }) {
+  const e = rt.errores;
+  const t = rt.tiempo;
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-status-pending" /> Retrabajo: errores que reportó el taller
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {e.total === 0 ? (
+            <p className="text-sm text-muted-foreground">Ningún taller reportó errores de diseño en el periodo.</p>
+          ) : (
+            <>
+              <p className="text-sm">
+                <strong className="tabular-nums">{e.total}</strong> error(es) reportado(s)
+                {e.abiertos ? (
+                  <>
+                    {" · "}
+                    <span className="text-status-pending-text font-medium">{e.abiertos} sin corregir</span>
+                  </>
+                ) : null}
+                {e.horas_resolver != null && <span className="text-muted-foreground"> · se corrigen en {textoEspera(Math.round(e.horas_resolver))} en promedio</span>}
+                <span className="text-muted-foreground"> · no cuentan los descartados por el administrador.</span>
+              </p>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <TablaSimple
+                  titulo="Por diseñador"
+                  columnas={["Diseñador", "Errores", "Abiertos"]}
+                  filas={e.por_disenador.map((d) => [d.nombre, n(d.errores), n(d.abiertos)])}
+                />
+                <TablaSimple titulo="Por tipo" columnas={["Qué falló", "Errores"]} filas={e.por_tipo.map((x) => [textoTipoError(x.tipo), n(x.errores)])} />
+                <TablaSimple
+                  titulo="Por taller que lo detectó"
+                  columnas={["Taller", "Errores"]}
+                  filas={e.por_taller.map((x) => [NOMBRE_TALLER_ERROR[x.taller as TallerErrorDiseno] ?? x.taller, n(x.errores)])}
+                />
+              </div>
+              <ul className="divide-y divide-border">
+                {e.recientes.map((x) => (
+                  <li key={x.id} className="py-2 text-sm">
+                    <p>
+                      <Link to={`/ordenes/${x.orden_id}`} className="font-medium hover:underline">
+                        {x.folio}
+                      </Link>{" "}
+                      · {x.producto} · {NOMBRE_TALLER_ERROR[x.taller as TallerErrorDiseno] ?? x.taller}: {textoTipoError(x.tipo).toLowerCase()}{" "}
+                      <span className="text-xs text-muted-foreground">
+                        {tiempoRelativo(x.fecha)} · {x.disenador}
+                      </span>
+                    </p>
+                    {x.descripcion && <p className="text-muted-foreground">“{x.descripcion}”</p>}
+                    <p className={`text-xs ${x.estado === "abierto" ? "text-status-pending-text font-medium" : "text-muted-foreground"}`}>
+                      {x.estado === "abierto" ? "Sin corregir" : `Corregido${x.solucion ? `: ${x.solucion}` : ""}`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {t && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Timer className="w-5 h-5 text-primary" /> Tiempo de diseño (cronómetro)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {t.horas === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nadie usó el cronómetro en el periodo. Se inicia y pausa desde cada tarjeta del Taller de Diseño.
+              </p>
+            ) : (
+              <>
+                <p className="text-sm">
+                  <strong className="tabular-nums">{horas(t.horas)}</strong> registradas en el periodo.
+                  <span className="text-muted-foreground"> Un tramo olvidado se corta solo a las 10 h.</span>
+                </p>
+                <div className="grid grid-cols-1 xl:grid-cols-[2fr_3fr] gap-6">
+                  <TablaSimple
+                    titulo="Por diseñador"
+                    columnas={["Diseñador", "Horas", "Diseños", "Prom. por diseño"]}
+                    filas={t.por_disenador.map((d) => [d.nombre, horas(d.horas), n(d.disenos), horas(d.promedio)])}
+                  />
+                  <TablaSimple
+                    titulo="Diseños con más horas vs. cargo de desarrollo"
+                    columnas={["Pedido / producto", "Horas", "Cargo", "Por hora"]}
+                    filas={t.por_diseno.map((d) => [
+                      `${d.folio} · ${d.producto}${d.cliente ? ` · ${d.cliente}` : ""}`,
+                      horas(d.horas),
+                      d.cargo == null ? "Sin cargo" : pesos(d.cargo),
+                      d.por_hora == null ? "—" : pesos(d.por_hora),
+                    ])}
+                  />
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/** Tabla sin tarjeta propia (va dentro de otra). */
+function TablaSimple({ titulo, columnas, filas }: { titulo: string; columnas: string[]; filas: string[][] }) {
+  return (
+    <div className="min-w-0">
+      <p className="mb-2 text-sm font-medium">{titulo}</p>
+      {filas.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Sin datos.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-muted-foreground">
+                {columnas.map((c, i) => (
+                  <th key={c} className={`pb-2 align-bottom text-xs font-medium leading-tight ${i ? "pl-3 text-right" : "pr-3"}`}>
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {filas.map((f, i) => (
+                <tr key={i}>
+                  {f.map((v, j) => (
+                    <td key={j} className={`py-2 ${j ? "pl-3 text-right tabular-nums whitespace-nowrap" : "pr-3 min-w-32"}`}>
+                      {v}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

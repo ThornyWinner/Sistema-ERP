@@ -1,33 +1,76 @@
 /**
- * useFichaTaller.tsx — Ficha técnica y logos en los tableros de Corte, Sublimación y
- * Bordado. Carga una sola vez los bocetos y logos que el taller puede ver (RLS) y da:
- *  - `boton(orden, producto)`: botón "Ficha técnica" para la tarjeta;
+ * useFichaTaller.tsx — Ficha técnica, logos y archivos finales en los tableros de Corte,
+ * Sublimación, Costura y Bordado. Carga una sola vez los bocetos, logos y archivos finales
+ * que el taller puede ver (RLS) y da:
+ *  - `boton(orden, producto, taller?)`: los archivos finales de Diseño para ese taller
+ *    (para descargar) y el botón "Ficha técnica", para la tarjeta;
  *  - `logosDe(productoId)`: logos ligados al producto (p. ej. para descargar el ponchado);
  *  - `dialogo`: el diálogo, para ponerlo una vez en la página.
+ * Los archivos finales se actualizan en vivo (sql/diseno_archivos_estampado.sql).
  */
 import { useState } from "react";
-import { FileText } from "lucide-react";
+import { toast } from "sonner";
+import { Download, FileCheck2, FileText } from "lucide-react";
 import FichaTecnicaDialog from "./FichaTecnicaDialog";
 import { usePropuestasDiseno } from "../../lib/disenos";
 import { useLogosOrden } from "../../lib/logosCliente";
+import { descargarArchivoProduccion, textoTamano, useArchivosProduccion, type TallerDestino } from "../../lib/archivosProduccion";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import type { Orden, ProductoOrden } from "../../data/modelo";
 
 export function useFichaTaller() {
   const { porDetalle } = usePropuestasDiseno();
   const logos = useLogosOrden();
+  const archivos = useArchivosProduccion();
   const [abierta, setAbierta] = useState<{ orden: Orden; producto: ProductoOrden } | null>(null);
+
+  useCambiosEnVivo("archivos-finales-taller", [{ tabla: "archivos_produccion" }], () => void archivos.recargar(), archivos.disponible);
 
   const logosDe = (productoId: string) => logos.porDetalle.get(productoId) ?? [];
 
-  const boton = (orden: Orden, producto: ProductoOrden) => (
-    <button
-      type="button"
-      onClick={() => setAbierta({ orden, producto })}
-      className="w-full flex items-center justify-center gap-1 px-2 py-1.5 bg-secondary rounded text-xs font-medium hover:bg-secondary/70 transition-colors"
-    >
-      <FileText className="w-3 h-3" /> Ficha técnica
-    </button>
-  );
+  const boton = (orden: Orden, producto: ProductoOrden, taller?: TallerDestino) => {
+    const finales = taller && archivos.disponible ? archivos.de(producto.id, taller) : [];
+    return (
+      <div className="space-y-2">
+        {taller && archivos.disponible && producto.talleres.includes("diseno") && (
+          <div className="space-y-1 rounded border border-border p-2 text-xs">
+            <p className="flex items-center gap-1 font-medium">
+              <FileCheck2 className="w-3 h-3 text-primary" /> Archivo final de Diseño
+            </p>
+            {finales.length === 0 ? (
+              <p className="text-muted-foreground">
+                {producto.progreso.diseno === "completed" ? "Diseño no subió archivo para este taller." : "Diseño aún no lo sube."}
+              </p>
+            ) : (
+              finales.map((a) => (
+                <div key={a.id}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      descargarArchivoProduccion(a).catch((err) => toast.error("No se pudo descargar", { description: err?.message }))
+                    }
+                    className="inline-flex max-w-full items-center gap-1 text-left text-primary hover:underline"
+                  >
+                    <Download className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{a.nombre}</span>
+                    {a.tamano ? <span className="shrink-0 text-muted-foreground">({textoTamano(a.tamano)})</span> : null}
+                  </button>
+                  {a.notas && <p className="text-muted-foreground">{a.notas}</p>}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setAbierta({ orden, producto })}
+          className="w-full flex items-center justify-center gap-1 px-2 py-1.5 bg-secondary rounded text-xs font-medium hover:bg-secondary/70 transition-colors"
+        >
+          <FileText className="w-3 h-3" /> Ficha técnica
+        </button>
+      </div>
+    );
+  };
 
   const dialogo = (
     <FichaTecnicaDialog

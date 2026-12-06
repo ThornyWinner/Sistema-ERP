@@ -5,8 +5,19 @@
  * puntadas, programa (Corel Draw / Illustrator) y los tres archivos: vista previa,
  * editable (.cdr/.ai/.eps/.svg/.pdf) y ponchado (.dst/.pes/.emb…). Solo diseñadores y
  * el admin primario lo abren (la BD lo exige).
+ *
+ * Ponchado (sql/bordado_mejoras.sql, lib/lectorPonchado.ts): al elegir un .dst, .pes, .exp
+ * o .jef se lee en el navegador y se llenan las puntadas (y las medidas si están vacías);
+ * se dibuja el recorrido y se avisa si el número de colores no coincide con los hilos o
+ * las medidas con las capturadas. Al guardar, la lectura queda en ponchados_logo. Si el
+ * logo ya tenía ponchado, se lee al abrir (y se guarda la lectura si faltaba).
  */
 import { useEffect, useState } from "react";
+import { supabase } from "../../lib/supabase";
+import PonchadoVista from "./PonchadoVista";
+import { diferenciasPonchado, esFormatoLegible, leerPonchado, type ResultadoLectura } from "../../lib/lectorPonchado";
+import { buscarHilo } from "../../lib/hilos";
+import { cargarPonchados, guardarLecturaPonchado, leerPonchadoGuardado } from "../../lib/ponchados";
 import { toast } from "sonner";
 import { Download, Save, Trash2 } from "lucide-react";
 import { Button } from "../ui/button";
@@ -14,6 +25,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import LogoMiniatura from "./LogoMiniatura";
+import AvisoRevisionArchivo from "./AvisoRevisionArchivo";
 import SelectorHilos from "./SelectorHilos";
 import { useCatalogoHilos } from "../../lib/hilos";
 import {
@@ -94,6 +106,9 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
   const [archivos, setArchivos] = useState<Partial<Record<TipoArchivoLogo, File | null>>>({});
   const [vistaLocal, setVistaLocal] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  // Lectura del ponchado (el nuevo elegido o el guardado del logo).
+  const [lectura, setLectura] = useState<ResultadoLectura | null>(null);
+  const [leyendo, setLeyendo] = useState(false);
 
   const logo = destino?.logo;
 
@@ -127,6 +142,19 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
     setPuntadas(base.puntadas?.toString() ?? "");
     setClienteId(logo?.clienteId ?? destino.clienteId ?? "");
     setArchivos(destino.vistaInicial ? { vista: destino.vistaInicial } : {});
+    setLectura(null);
+    if (logo?.archivoPonchado && esFormatoLegible(logo.archivoPonchadoNombre || logo.archivoPonchado)) {
+      let vigente = true;
+      setLeyendo(true);
+      cargarPonchados([logo.id])
+        .then((m) => leerPonchadoGuardado(logo, { guardar: true, guardado: m.get(logo.id) ?? null }))
+        .then((r) => vigente && setLectura(r))
+        .catch(() => undefined)
+        .finally(() => vigente && setLeyendo(false));
+      return () => {
+        vigente = false;
+      };
+    }
     if (!logo && !destino.clienteId) {
       cargarClientesLogos()
         .then(setClientes)
@@ -146,6 +174,34 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
   }, [archivos.vista]);
 
   const set = <K extends keyof DatosLogo>(k: K, v: DatosLogo[K]) => setDatos((d) => ({ ...d, [k]: v }));
+
+  /** Al elegir el ponchado: se lee y llena puntadas (y medidas si están vacías). */
+  const elegirPonchado = async (f: File | null) => {
+    setArchivos((a) => ({ ...a, ponchado: f }));
+    if (!f) {
+      setLectura(null);
+      return;
+    }
+    if (!esFormatoLegible(f.name)) {
+      setLectura({ ok: false, error: "Este formato no se puede leer automáticamente: captura las puntadas a mano." });
+      return;
+    }
+    setLeyendo(true);
+    const r = await leerPonchado(f, f.name);
+    setLeyendo(false);
+    setLectura(r);
+    if (!r.ok) return;
+    setPuntadas(String(r.datos.puntadas));
+    if (!ancho.trim() && !alto.trim()) {
+      setAncho(String(Math.round(r.datos.anchoMm) / 10));
+      setAlto(String(Math.round(r.datos.altoMm) / 10));
+    }
+  };
+
+  const datosLeidos = lectura?.ok ? lectura.datos : null;
+  const avisosPonchado = datosLeidos
+    ? diferenciasPonchado(datosLeidos, { hilos: aLista(hilos), anchoCm: numero(ancho), altoCm: numero(alto) })
+    : [];
 
   const errorArchivo = (Object.entries(archivos) as [TipoArchivoLogo, File | null][])
     .map(([t, f]) => (f ? validarArchivoLogo(t, f) : null))
@@ -188,6 +244,15 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
           conceptoDesarrollo: cargoCobrado ? logo!.conceptoDesarrollo : datos.conceptoDesarrollo,
         },
       });
+      // La lectura del ponchado nuevo queda ligada a la ruta con la que se guardó.
+      if (archivos.ponchado && datosLeidos) {
+        const { data } = await supabase.from("logos_cliente").select("archivo_ponchado").eq("id", id).maybeSingle();
+        if (data?.archivo_ponchado) {
+          await guardarLecturaPonchado(id, data.archivo_ponchado, datosLeidos).catch((err) =>
+            toast.error("El logo se guardó, pero no la lectura del ponchado", { description: err?.message })
+          );
+        }
+      }
       toast.success(logo ? "Logo actualizado" : "Logo guardado en la biblioteca");
       onGuardado(id);
     } catch (err: any) {
@@ -228,10 +293,22 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
         id={`logo-${tipo}`}
         type="file"
         accept={ACCEPT[tipo]}
-        onChange={(e) => setArchivos((a) => ({ ...a, [tipo]: e.target.files?.[0] ?? null }))}
+        onChange={(e) => {
+          const f = e.target.files?.[0] ?? null;
+          if (tipo === "ponchado") void elegirPonchado(f);
+          else setArchivos((a) => ({ ...a, [tipo]: f }));
+        }}
         className={archivoClase}
       />
       {archivos[tipo] && <p className="text-xs text-muted-foreground">Se subirá: {archivos[tipo]!.name}</p>}
+      {tipo !== "ponchado" && (
+        <AvisoRevisionArchivo
+          archivo={archivos[tipo] ?? null}
+          // Para sublimación una imagen grande sí sirve como editable: se revisa su resolución.
+          uso={tipo === "vista" ? "boceto" : datos.tecnica === "sublimacion" ? "sublimacion" : "fuente"}
+          anchoCm={tipo === "fuente" && datos.tecnica === "sublimacion" ? numero(ancho) : null}
+        />
+      )}
       <p className="text-xs text-muted-foreground">{ayuda}</p>
     </div>
   );
@@ -375,6 +452,45 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
               "Archivo de ponchado (bordadora)",
               ".dst, .pes, .emb, .exp, .jef, .vp3, .xxx, .hus…",
               logo?.archivoPonchadoNombre ?? (logo?.archivoPonchado ? "archivo guardado" : null)
+            )}
+            {leyendo && <p className="text-xs text-muted-foreground">Leyendo el ponchado…</p>}
+            {lectura && !lectura.ok && !leyendo && <p className="text-xs text-muted-foreground">{lectura.error}</p>}
+            {datosLeidos && !leyendo && (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                <PonchadoVista
+                  datos={datosLeidos}
+                  colores={aLista(hilos).map((h) => buscarHilo(h, catalogo.hilos)?.hex ?? null)}
+                  className="w-full sm:w-48 h-48 shrink-0"
+                />
+                <div className="space-y-2 text-xs">
+                  <p className="text-muted-foreground">
+                    Puntadas por color (orden de bordado):{" "}
+                    {datosLeidos.puntadasPorColor.map((p) => p.toLocaleString("es-MX")).join(" · ")}
+                  </p>
+                  {avisosPonchado.map((a) => (
+                    <p key={a} className="text-status-in-progress-text">
+                      {a}
+                    </p>
+                  ))}
+                  {(numero(ancho) !== Math.round(datosLeidos.anchoMm) / 10 || numero(alto) !== Math.round(datosLeidos.altoMm) / 10) && (
+                    <button
+                      type="button"
+                      className="text-primary hover:underline"
+                      onClick={() => {
+                        setAncho(String(Math.round(datosLeidos.anchoMm) / 10));
+                        setAlto(String(Math.round(datosLeidos.altoMm) / 10));
+                      }}
+                    >
+                      Usar las medidas del ponchado
+                    </button>
+                  )}
+                  {numero(puntadas) !== datosLeidos.puntadas && (
+                    <button type="button" className="block text-primary hover:underline" onClick={() => setPuntadas(String(datosLeidos.puntadas))}>
+                      Usar las puntadas del ponchado ({datosLeidos.puntadas.toLocaleString("es-MX")})
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
 

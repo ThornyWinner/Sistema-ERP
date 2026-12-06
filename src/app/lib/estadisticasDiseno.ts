@@ -62,3 +62,53 @@ export function textoEspera(horas: number): string {
   const dias = Math.floor(horas / 24);
   return `${dias} ${dias === 1 ? "día" : "días"}`;
 }
+
+/** Retrabajo (errores que reportó un taller) y horas de diseño del periodo (sql/diseno_marcas_errores_tiempos.sql). */
+export interface RetrabajoTiempo {
+  errores: {
+    total: number;
+    abiertos: number;
+    horas_resolver: number | null;
+    por_disenador: { nombre: string; errores: number; abiertos: number }[];
+    por_tipo: { tipo: string; errores: number }[];
+    por_taller: { taller: string; errores: number }[];
+    recientes: {
+      id: string;
+      orden_id: string;
+      folio: string;
+      producto: string;
+      taller: string;
+      tipo: string;
+      descripcion: string | null;
+      estado: "abierto" | "resuelto";
+      solucion: string | null;
+      disenador: string;
+      fecha: string;
+    }[];
+  };
+  /** null para quien no ve tiempos (vendedor). */
+  tiempo: {
+    horas: number;
+    por_disenador: { nombre: string; horas: number; disenos: number; promedio: number | null }[];
+    por_diseno: {
+      orden_id: string;
+      folio: string;
+      cliente: string | null;
+      producto: string;
+      disenadores: string;
+      horas: number;
+      cargo: number | null;
+      por_hora: number | null;
+    }[];
+  } | null;
+}
+
+/** null si la BD aún no tiene la función (sección oculta). */
+export async function cargarRetrabajoTiempo(desde: string, hasta: string): Promise<RetrabajoTiempo | null> {
+  const { data, error } = await supabase.rpc("estadisticas_retrabajo_tiempo", { p_desde: desde, p_hasta: hasta });
+  if (error) {
+    if (["PGRST202", "42883", "42P01"].includes(error.code)) return null;
+    throw error;
+  }
+  return data as RetrabajoTiempo;
+}

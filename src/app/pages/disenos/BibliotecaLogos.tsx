@@ -199,25 +199,28 @@ export default function BibliotecaLogos() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-6">
+          // Un bloque por cliente; los bloques se acomodan en columnas (como un muro) para
+          // que los clientes con uno o dos logos no dejen huecos.
+          <div className="columns-1 lg:columns-2 2xl:columns-3 gap-6">
             {grupos.map(([clienteId, g]) => (
-              <section key={clienteId} className="space-y-3">
-                <h2 className="text-lg font-semibold flex items-center gap-2">
-                  <Shapes className="w-5 h-5 text-primary" /> {g.cliente}
-                  <span className="text-sm font-normal text-muted-foreground">· {g.logos.length} logo(s)</span>
+              <section key={clienteId} className="mb-6 break-inside-avoid rounded-lg border border-border bg-card" aria-label={g.cliente}>
+                <h2 className="flex items-center gap-2 border-b border-border px-4 py-3 text-base font-semibold">
+                  <Shapes className="w-5 h-5 shrink-0 text-primary" aria-hidden />
+                  <span className="min-w-0 truncate">{g.cliente}</span>
+                  <span className="text-sm font-normal text-muted-foreground whitespace-nowrap">· {g.logos.length} logo(s)</span>
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="gap-1 ml-auto"
+                    className="gap-1 ml-auto shrink-0"
                     onClick={() => setKit({ clienteId, cliente: g.cliente, editable: puedeEditar })}
                   >
                     <Palette className="w-4 h-4" /> Kit de marca
                   </Button>
                 </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div className="divide-y divide-border">
                   {g.logos.map((l) => (
-                    <Card key={l.id} className={l.activo ? "" : "opacity-60"}>
-                      <CardContent className="p-4 space-y-3">
+                    <div key={l.id} className={l.activo ? "" : "opacity-60"}>
+                      <div className="p-4 space-y-3">
                         <div className="flex gap-3">
                           <LogoMiniatura logo={l} className="h-20 w-20" />
                           <div className="min-w-0 flex-1 space-y-1">
@@ -279,21 +282,29 @@ export default function BibliotecaLogos() {
                             )}
                           </div>
                         )}
-                        <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-                          <Button size="sm" variant="outline" className="gap-1" disabled={!l.archivoFuente} onClick={() => descargar(l, "fuente")}>
-                            <Download className="w-4 h-4" /> Editable
-                          </Button>
-                          <Button size="sm" variant="outline" className="gap-1" disabled={!l.archivoPonchado} onClick={() => descargar(l, "ponchado")}>
-                            <Download className="w-4 h-4" /> Ponchado
-                          </Button>
+                        {/* Descargas: solo los archivos que existen; si no hay, se dice por qué */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {l.archivoFuente && (
+                            <Button size="sm" variant="outline" className="gap-1" onClick={() => descargar(l, "fuente")}>
+                              <Download className="w-4 h-4" /> Editable
+                            </Button>
+                          )}
+                          {l.archivoPonchado && (
+                            <Button size="sm" variant="outline" className="gap-1" onClick={() => descargar(l, "ponchado")}>
+                              <Download className="w-4 h-4" /> Ponchado
+                            </Button>
+                          )}
+                          {!l.archivoFuente && !l.archivoPonchado && (
+                            <span className="text-xs text-muted-foreground">Diseño aún no sube el editable ni el ponchado</span>
+                          )}
                           {puedeEditar && (
                             <Button size="sm" variant="ghost" className="gap-1 ml-auto" onClick={() => setEditando({ logo: l })}>
                               <Pencil className="w-4 h-4" /> Editar
                             </Button>
                           )}
                         </div>
-                      </CardContent>
-                    </Card>
+                      </div>
+                    </div>
                   ))}
                 </div>
               </section>

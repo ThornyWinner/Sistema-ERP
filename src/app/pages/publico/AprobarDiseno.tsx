@@ -4,19 +4,27 @@
  *
  * Ve el boceto (tocándolo se abre en grande), el producto, piezas y tallas. Para aprobar
  * escribe su nombre y confirma que revisó colores, logotipo, textos y ubicación; para
- * pedir cambios escribe cuáles. La respuesta llega al vendedor y a Diseño al momento.
+ * pedir cambios escribe cuáles y, si quiere, toca la imagen para poner puntos numerados
+ * justo donde va cada cambio (se guardan con la respuesta y Diseño los ve sobre el boceto).
+ * La respuesta llega al vendedor y a Diseño al momento.
  * Si ya respondió, o hay una versión más nueva, la página lo dice. Todo lo valida
  * public.responder_propuesta_publica (sql/aprobacion_enlace_revision.sql).
  */
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { CheckCircle2, ExternalLink, FileText, Loader2, MessageSquareWarning, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileText, Loader2, MapPin, MessageSquareWarning, RefreshCw, Trash2, XCircle } from "lucide-react";
 import PaginaPublica, { TarjetaPublica } from "../../components/PaginaPublica";
+import ContactoAsesor from "../../components/ContactoAsesor";
+import MarcasBoceto from "../../components/disenos/MarcasBoceto";
+import { textoMarcas, type MarcaBoceto } from "../../lib/disenos";
 import { cargarPropuestaPublica, responderPropuestaPublica, type PropuestaPublica } from "../../lib/aprobacionPublica";
 import { formatFecha } from "../../lib/fechas";
+import { cargarRondasPublicas, pesos, type RondasPublicas } from "../../lib/parametrosDiseno";
 
 const claseCampo =
   "w-full px-3 py-3 bg-input-background border border-border rounded-lg focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 text-base";
+
+const MAX_MARCAS = 15;
 
 const REVISAR = [
   "Colores",
@@ -37,6 +45,11 @@ export default function AprobarDiseno() {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hecho, setHecho] = useState<{ estado: "aprobada" | "rechazada"; nombre: string } | null>(null);
+  // Rondas de cambios incluidas (sql/diseno_rondas_bordado_plantillas.sql; si no existe, no se muestra).
+  const [rondas, setRondas] = useState<RondasPublicas | null>(null);
+  // Puntos sobre la imagen al pedir cambios.
+  const [marcas, setMarcas] = useState<MarcaBoceto[]>([]);
+  const [activa, setActiva] = useState<number | null>(null);
 
   const cargar = useCallback(async () => {
     if (!/^[0-9a-f-]{36}$/i.test(token)) {
@@ -45,6 +58,7 @@ export default function AprobarDiseno() {
     }
     setEstado("cargando");
     try {
+      void cargarRondasPublicas(token).then(setRondas);
       const r = await cargarPropuestaPublica(token);
       setP(r);
       setEstado(r ? "listo" : "no_existe");
@@ -56,8 +70,18 @@ export default function AprobarDiseno() {
   useEffect(() => {
     setHecho(null);
     setModo(null);
+    setMarcas([]);
+    setActiva(null);
     void cargar();
   }, [cargar]);
+
+  // Al poner un punto, el cursor pasa a su renglón para escribir el cambio.
+  useEffect(() => {
+    if (activa === null) return;
+    const campo = document.getElementById(`ap-marca-${activa}`) as HTMLInputElement | null;
+    campo?.focus({ preventScroll: true });
+    campo?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [activa]);
 
   useEffect(() => {
     document.title = p ? `Aprobación de diseño — ${p.folio}` : "Aprobación de diseño";
@@ -95,10 +119,19 @@ export default function AprobarDiseno() {
     setError(null);
     if (nombre.trim().length < 2) return setError("Escribe tu nombre completo.");
     if (modo === "aprobar" && !confirmo) return setError("Confirma que revisaste el diseño.");
-    if (modo === "cambios" && !comentarios.trim()) return setError("Cuéntanos qué cambios necesitas.");
+    const conMarcas = modo === "cambios" ? marcas : [];
+    const sinTexto = conMarcas.findIndex((m) => !m.texto.trim());
+    if (sinTexto >= 0) {
+      setActiva(sinTexto);
+      return setError(`Escribe qué cambiar en la marca ${sinTexto + 1} (o bórrala).`);
+    }
+    if (modo === "cambios" && !comentarios.trim() && conMarcas.length === 0) return setError("Cuéntanos qué cambios necesitas.");
+    // Las marcas también van como lista numerada en el texto (lo lee el vendedor en la notificación).
+    const texto = [comentarios.trim(), conMarcas.length ? `Marcas en el diseño:\n${textoMarcas(conMarcas)}` : ""].filter(Boolean).join("\n\n");
+    if (texto.length > 2000) return setError("Los cambios son muy largos (máximo 2000 letras). Resume un poco.");
     setEnviando(true);
     try {
-      setHecho(await responderPropuestaPublica(token, { aprobada: modo === "aprobar", nombre, comentarios }));
+      setHecho(await responderPropuestaPublica(token, { aprobada: modo === "aprobar", nombre, comentarios: texto, marcas: conMarcas }));
       await cargar();
     } catch (err) {
       setError((err as Error).message || "No se pudo enviar. Inténtalo de nuevo.");
@@ -108,6 +141,17 @@ export default function AprobarDiseno() {
   };
 
   const vendedor = p.vendedor ? `tu vendedor (${p.vendedor})` : "tu vendedor";
+  const marcando = modo === "cambios" && !hecho && p.pendiente && !!p.url && !p.esPdf;
+  const agregarMarca = (x: number, y: number) => {
+    if (marcas.length >= MAX_MARCAS) return setError(`Máximo ${MAX_MARCAS} marcas. Escribe lo demás en el texto.`);
+    setError(null);
+    setMarcas((m) => [...m, { x, y, texto: "" }]);
+    setActiva(marcas.length);
+  };
+  const quitarMarca = (i: number) => {
+    setMarcas((m) => m.filter((_, j) => j !== i));
+    setActiva(null);
+  };
 
   return (
     <PaginaPublica empresa={p.empresa}>
@@ -154,9 +198,29 @@ export default function AprobarDiseno() {
               <FileText className="w-10 h-10" />
               <span className="font-medium">Abrir el diseño (PDF)</span>
             </a>
+          ) : marcando ? (
+            <div className="space-y-2">
+              <p className="flex items-center justify-center gap-1.5 rounded-md bg-primary/10 px-2 py-1.5 text-center text-sm font-medium text-primary">
+                <MapPin className="h-4 w-4 shrink-0" /> Toca la imagen donde quieras un cambio
+              </p>
+              <MarcasBoceto
+                src={p.url}
+                alt={`Diseño versión ${p.version}`}
+                marcas={marcas}
+                onAgregar={agregarMarca}
+                activa={activa}
+                onElegir={setActiva}
+              />
+            </div>
           ) : (
             <a href={p.url} target="_blank" rel="noreferrer" className="block" title="Toca para verlo en grande">
-              <img src={p.url} alt={`Diseño versión ${p.version}`} className="w-full max-h-[70vh] object-contain rounded-lg bg-white" />
+              <img
+                src={p.url}
+                alt={`Diseño versión ${p.version}`}
+                draggable={false}
+                onContextMenu={(e) => e.preventDefault()}
+                className="w-full max-h-[70vh] object-contain rounded-lg bg-white select-none"
+              />
               <span className="mt-2 flex items-center justify-center gap-1 text-xs text-muted-foreground">
                 <ExternalLink className="w-3 h-3" /> Toca la imagen para verla en grande
               </span>
@@ -274,9 +338,54 @@ export default function AprobarDiseno() {
                   placeholder="Nombre y apellido"
                 />
               </div>
+              {marcando && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Marcas en el diseño</p>
+                  {marcas.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+                      Opcional: toca la imagen de arriba para señalar exactamente dónde va cada cambio.
+                    </p>
+                  ) : (
+                    <ol className="space-y-2">
+                      {marcas.map((m, i) => (
+                        <li key={i} className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiva(i)}
+                            aria-label={`Ver marca ${i + 1}`}
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${
+                              activa === i ? "bg-red-600" : "bg-primary"
+                            }`}
+                          >
+                            {i + 1}
+                          </button>
+                          <input
+                            id={`ap-marca-${i}`}
+                            value={m.texto}
+                            maxLength={300}
+                            onFocus={() => setActiva(i)}
+                            onChange={(e) => setMarcas((lista) => lista.map((x, j) => (j === i ? { ...x, texto: e.target.value } : x)))}
+                            placeholder="¿Qué cambiamos aquí?"
+                            aria-label={`Cambio de la marca ${i + 1}`}
+                            className={`${claseCampo} py-2`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => quitarMarca(i)}
+                            aria-label={`Borrar la marca ${i + 1}`}
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label htmlFor="ap-comentarios" className="text-sm font-medium">
-                  {modo === "cambios" ? "¿Qué cambiamos?" : "Comentarios (opcional)"}
+                  {modo === "cambios" ? (marcas.length ? "¿Algo más? (opcional)" : "¿Qué cambiamos?") : "Comentarios (opcional)"}
                 </label>
                 <textarea
                   id="ap-comentarios"
@@ -288,6 +397,17 @@ export default function AprobarDiseno() {
                   placeholder={modo === "cambios" ? "Logo un poco más grande, azul más oscuro, corregir el teléfono…" : ""}
                 />
               </div>
+              {modo === "cambios" && rondas && rondas.incluidas > 0 && (
+                <p
+                  className={`rounded-lg px-3 py-2 text-sm ${
+                    rondas.siguienteConCargo ? "bg-status-pending-bg text-status-pending-text" : "bg-secondary text-muted-foreground"
+                  }`}
+                >
+                  {rondas.siguienteConCargo
+                    ? `Tu pedido incluye ${rondas.incluidas} ronda(s) de cambios y ya se usaron. Esta ronda tiene un costo de ${pesos(rondas.precio)} + IVA; tu asesor te lo confirmará.`
+                    : `Tu pedido incluye ${rondas.incluidas} ronda(s) de cambios sin costo. Esta es la ${rondas.cambios + 1}.ª: escribe todos los cambios juntos.`}
+                </p>
+              )}
               {modo === "aprobar" && (
                 <label className="flex items-start gap-3 text-sm">
                   <input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} className="mt-1 h-5 w-5" />
@@ -314,6 +434,7 @@ export default function AprobarDiseno() {
           )}
         </TarjetaPublica>
       )}
+      <ContactoAsesor tipo="diseno" token={token} nombre={p.vendedor} referencia={`el diseño de mi pedido ${p.folio}`} />
     </PaginaPublica>
   );
 }

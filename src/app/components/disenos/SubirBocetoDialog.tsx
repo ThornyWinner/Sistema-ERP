@@ -8,6 +8,7 @@ import { Upload } from "lucide-react";
 import { TAMANO_MAX, TIPOS_ARCHIVO, subirPropuesta } from "../../lib/disenos";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
+import AvisoRevisionArchivo from "./AvisoRevisionArchivo";
 import {
   Dialog,
   DialogContent,
@@ -86,6 +87,7 @@ export default function SubirBocetoDialog({ destino, onClose, onSubido }: Props)
               className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-secondary/80"
             />
             {error && <p className="text-sm text-status-pending">{error}</p>}
+            {!error && <AvisoRevisionArchivo archivo={archivo} uso="boceto" />}
           </div>
           {vista && (
             <img src={vista} alt="Vista previa del boceto" className="max-h-64 w-full rounded-md border border-border object-contain bg-secondary" />

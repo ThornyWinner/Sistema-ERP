@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
-import type { PropuestaDiseno } from "./disenos";
+import type { MarcaBoceto, PropuestaDiseno } from "./disenos";
 
 /** Vigencia de la imagen en el enlace del cliente. */
 export const DIAS_ENLACE = 30;
@@ -25,10 +25,12 @@ const faltaFuncion = (err: any) => ["PGRST202", "42883", "PGRST205", "42P01"].in
 /**
  * Crea o renueva el enlace de aprobación de una versión. Devuelve la URL para el cliente,
  * o null si la BD aún no tiene sql/aprobacion_enlace_revision.sql (se usa el enlace directo).
+ * `ruta` es el archivo que verá el cliente: la copia con marca de agua (lib/marcaAgua.ts)
+ * o el PDF original.
  */
-export async function prepararEnlaceAprobacion(p: PropuestaDiseno): Promise<string | null> {
+export async function prepararEnlaceAprobacion(p: PropuestaDiseno, ruta = p.archivoPath): Promise<string | null> {
   const segundos = DIAS_ENLACE * 24 * 3600;
-  const { data: firmado, error: errFirma } = await supabase.storage.from("disenos").createSignedUrl(p.archivoPath, segundos);
+  const { data: firmado, error: errFirma } = await supabase.storage.from("disenos").createSignedUrl(ruta, segundos);
   if (errFirma || !firmado) throw errFirma ?? new Error("No se pudo generar el enlace del boceto");
   const { data, error } = await supabase.rpc("preparar_enlace_aprobacion", {
     p_id: p.id,
@@ -138,14 +140,19 @@ export async function cargarPropuestaPublica(token: string): Promise<PropuestaPu
 
 export async function responderPropuestaPublica(
   token: string,
-  r: { aprobada: boolean; nombre: string; comentarios: string }
+  r: { aprobada: boolean; nombre: string; comentarios: string; marcas?: MarcaBoceto[] }
 ): Promise<{ estado: "aprobada" | "rechazada"; nombre: string }> {
-  const { data, error } = await supabase.rpc("responder_propuesta_publica", {
+  const base = {
     p_token: token,
     p_aprobada: r.aprobada,
     p_nombre: r.nombre.trim(),
     p_comentarios: r.comentarios.trim() || null,
-  });
+  };
+  const marcas = !r.aprobada && r.marcas?.length ? r.marcas.map((m) => ({ x: m.x, y: m.y, texto: m.texto.trim() })) : null;
+  let { data, error } = await supabase.rpc("responder_propuesta_publica", marcas ? { ...base, p_marcas: marcas } : base);
+  // Sin sql/diseno_marcas_errores_tiempos.sql la función no recibe marcas: el texto
+  // numerado ya va en los comentarios, así que se reintenta sin ellas.
+  if (error && marcas && faltaFuncion(error)) ({ data, error } = await supabase.rpc("responder_propuesta_publica", base));
   if (error) throw new Error(error.message);
   return data as { estado: "aprobada" | "rechazada"; nombre: string };
 }
