@@ -167,6 +167,14 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Plantillas oficiales de prenda (CDR/AI/PDF/trazos): Diseño y el primario las
+      // suben; el secundario y los talleres las descargan.
+      route: '/disenos/plantillas',
+      label: 'Plantillas de prenda',
+      icon: 'FileStack',
+      permission: noPermission,
+    },
+    {
       // Rondas de aprobación del boceto y tiempos de respuesta del cliente.
       route: '/disenos/estadisticas',
       label: 'Estadísticas de diseño',
@@ -401,7 +409,7 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
     // propio taller (Diseño lo usa para trabajar; los demás, solo de consulta).
     case 'disenador':
       return routes.map(r => {
-        if (r.route === '/' || r.route === '/talleres/diseno' || r.route === '/disenos/logos') {
+        if (r.route === '/' || r.route === '/talleres/diseno' || r.route === '/disenos/logos' || r.route === '/disenos/plantillas') {
           return { ...r, permission: fullPermission };
         }
         if (r.route === '/disenos/estadisticas') return { ...r, permission: readOnlyPermission };
@@ -425,6 +433,8 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
         }
         // Su tablero queda de consulta (fichas y detalles): el avance se reporta en la tableta.
         if (r.route === '/talleres/corte') return { ...r, permission: readOnlyPermission };
+        // Plantillas y trazos de prenda oficiales (descarga).
+        if (r.route === '/disenos/plantillas') return { ...r, permission: readOnlyPermission };
         return r;
       });
     
@@ -474,12 +484,18 @@ export const getAccessibleRoutes = (role: UserRole): RoutePermission[] => {
   return permissions.filter(p => p.permission.canView);
 };
 
-/** Roles de taller que reportan en la tableta: su página de inicio es /tableta. */
+/** Roles de taller que reportan en la tableta. */
 export const ROLES_TABLETA: UserRole[] = ['sublimador', 'cortador', 'costurera', 'bordador'];
+
+/**
+ * Roles de tableta que entran al Dashboard de su taller y abren la tableta al terminar el
+ * turno (Bordado consulta durante el día qué sigue, hilos y muestras).
+ */
+const TABLETA_CON_DASHBOARD: UserRole[] = ['bordador'];
 
 /** Página a la que entra cada rol al iniciar sesión (o al intentar abrir algo que no le toca). */
 export const rutaInicio = (role: UserRole): string =>
-  ROLES_TABLETA.includes(role) ? '/tableta' : '/';
+  ROLES_TABLETA.includes(role) && !TABLETA_CON_DASHBOARD.includes(role) ? '/tableta' : '/';
 
 /**
  * Rutas del router que no coinciden por prefijo con un módulo del menú: indican a qué

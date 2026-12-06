@@ -8,7 +8,10 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, CircleAlert, Download, Plus, Search, Users } from "lucide-react";
+import { CheckCircle2, CircleAlert, Download, History, Mail, Phone, Plus, Search, Users } from "lucide-react";
+import { Link } from "react-router";
+import FiltroChips from "../../components/FiltroChips";
+import { formatMonto } from "../../lib/pagos";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../context/AuthContext";
 import { hasPermission } from "../../utils/permissions";
@@ -84,7 +87,7 @@ export default function Clientes() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1>Mis Clientes</h1>
-          <p className="text-muted-foreground mt-1">Catálogo de clientes y sus datos para facturar</p>
+          <p className="text-muted-foreground mt-1">Contacto, crédito y datos para facturar de cada cliente. Haz clic en uno para ver o corregir su ficha.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {puedeEditar && (
@@ -93,7 +96,7 @@ export default function Clientes() {
             </Button>
           )}
           <Button variant="outline" onClick={descargar} disabled={filtrados.length === 0}>
-            <Download /> Descarga
+            <Download /> Descargar CSV
           </Button>
         </div>
       </div>
@@ -101,9 +104,26 @@ export default function Clientes() {
       {user?.rol === "admin_primario" && <PoliticasVentaCard />}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Clientes" value={clientes.length} icon={Users} />
-        <StatCard title="Listos para facturar" value={completos} icon={CheckCircle2} color="success" />
-        <StatCard title="Sin datos fiscales completos" value={clientes.length - completos} icon={CircleAlert} color="warning" />
+        <StatCard title="Clientes" value={clientes.length} icon={Users} onClick={() => setFiltro("todos")} activo={filtro === "todos"} footer="Ver todos" />
+        <StatCard
+          title="Listos para facturar"
+          value={completos}
+          icon={CheckCircle2}
+          color="success"
+          onClick={() => setFiltro("completos")}
+          activo={filtro === "completos"}
+          footer="RFC, régimen, CP y uso de CFDI"
+        />
+        <StatCard
+          title="Les faltan datos fiscales"
+          value={clientes.length - completos}
+          icon={CircleAlert}
+          color="warning"
+          resaltar
+          onClick={() => setFiltro("incompletos")}
+          activo={filtro === "incompletos"}
+          footer="Pídeselos antes de facturar"
+        />
       </div>
 
       <Card>
@@ -115,20 +135,21 @@ export default function Clientes() {
                 type="search"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar por razón social, nombre comercial, RFC, correo…"
+                placeholder="Buscar por razón social, nombre comercial, RFC, correo, teléfono…"
+                aria-label="Buscar clientes"
                 className="w-full h-9 pl-9 pr-3 bg-secondary rounded-md border border-transparent text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
-            <select
-              value={filtro}
-              onChange={(e) => setFiltro(e.target.value as Filtro)}
-              className="h-9 rounded-md border border-input bg-input-background px-3 text-sm"
-              aria-label="Filtrar por datos fiscales"
-            >
-              <option value="todos">Todos</option>
-              <option value="completos">Listos para facturar</option>
-              <option value="incompletos">Datos fiscales incompletos</option>
-            </select>
+            <FiltroChips
+              etiqueta="Filtrar por datos fiscales"
+              valor={filtro}
+              onCambio={setFiltro}
+              opciones={[
+                { valor: "todos", texto: "Todos", conteo: clientes.length },
+                { valor: "completos", texto: "Listos para facturar", conteo: completos },
+                { valor: "incompletos", texto: "Faltan datos", conteo: clientes.length - completos, alerta: true },
+              ]}
+            />
           </div>
 
           <p className="text-sm text-muted-foreground">
@@ -139,55 +160,85 @@ export default function Clientes() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Razón social</TableHead>
-                  <TableHead>RFC</TableHead>
-                  <TableHead>Régimen fiscal</TableHead>
-                  <TableHead>CP</TableHead>
-                  <TableHead>Uso CFDI</TableHead>
-                  <TableHead>Correo</TableHead>
-                  <TableHead>Pago</TableHead>
-                  <TableHead>Datos fiscales</TableHead>
+                  <TableHead>Cliente</TableHead>
+                  <TableHead>Contacto</TableHead>
+                  <TableHead>Para facturar</TableHead>
+                  <TableHead>Pago y crédito</TableHead>
+                  <TableHead className="w-10">
+                    <span className="sr-only">Historial</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {cargando && clientes.length === 0 &&
                   Array.from({ length: 6 }).map((_, i) => (
                     <TableRow key={i}>
-                      <TableCell colSpan={8}>
+                      <TableCell colSpan={5}>
                         <div className="h-5 rounded bg-secondary animate-pulse" />
                       </TableCell>
                     </TableRow>
                   ))}
                 {!cargando && filtrados.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={8} className="py-12 text-center text-muted-foreground">
-                      Ningún cliente coincide con la búsqueda.
+                    <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
+                      Ningún cliente coincide con la búsqueda o el filtro.
                     </TableCell>
                   </TableRow>
                 )}
                 {filtrados.slice(0, 300).map((c) => (
                   <TableRow key={c.id} onClick={() => setAbierto({ cliente: c })} className="cursor-pointer">
-                    <TableCell className="max-w-[260px]">
+                    <TableCell className="max-w-[280px]">
                       <span className="block truncate font-medium" title={c.razon_social}>{c.razon_social}</span>
-                      {c.nombre_comercial && <span className="block truncate text-xs text-muted-foreground">{c.nombre_comercial}</span>}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{c.rfc ?? "—"}</TableCell>
-                    <TableCell className="max-w-[200px] truncate text-sm" title={describirSat(REGIMENES_FISCALES, c.regimen_fiscal)}>
-                      {describirSat(REGIMENES_FISCALES, c.regimen_fiscal) || "—"}
-                    </TableCell>
-                    <TableCell>{c.codigo_postal ?? "—"}</TableCell>
-                    <TableCell>{c.uso_cfdi ?? "—"}</TableCell>
-                    <TableCell className="max-w-[200px] truncate text-sm">{c.email ?? "—"}</TableCell>
-                    <TableCell className="text-sm whitespace-nowrap">
-                      {c.metodo_pago_cfdi ?? "—"}
-                      {c.dias_credito ? ` · ${c.dias_credito} días` : ""}
-                    </TableCell>
-                    <TableCell>
-                      {fiscalCompleto(c) ? (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-status-completed-bg text-status-completed-text">Completos</span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-status-in-progress-bg text-status-in-progress-text">Incompletos</span>
+                      {(c.nombre_comercial || c.contacto) && (
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {[c.nombre_comercial, c.contacto].filter(Boolean).join(" · ")}
+                        </span>
                       )}
+                    </TableCell>
+                    <TableCell className="max-w-[240px] text-sm">
+                      {c.telefono && (
+                        <span className="flex items-center gap-1 whitespace-nowrap">
+                          <Phone className="w-3 h-3 text-muted-foreground" aria-hidden /> {c.telefono}
+                        </span>
+                      )}
+                      {c.email && (
+                        <span className="flex items-center gap-1 text-muted-foreground" title={c.email}>
+                          <Mail className="w-3 h-3 shrink-0" aria-hidden /> <span className="truncate">{c.email}</span>
+                        </span>
+                      )}
+                      {!c.telefono && !c.email && <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell className="max-w-[240px]">
+                      {fiscalCompleto(c) ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-status-completed-text">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden /> Listo
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-status-in-progress-text">
+                          <CircleAlert className="w-3.5 h-3.5" aria-hidden /> Faltan datos
+                        </span>
+                      )}
+                      <span className="block truncate text-xs text-muted-foreground" title={describirSat(REGIMENES_FISCALES, c.regimen_fiscal)}>
+                        <span className="font-mono">{c.rfc ?? "Sin RFC"}</span>
+                        {c.codigo_postal ? ` · CP ${c.codigo_postal}` : ""}
+                        {c.uso_cfdi ? ` · ${c.uso_cfdi}` : ""}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">
+                      {c.dias_credito ? `Crédito ${c.dias_credito} días` : c.metodo_pago_cfdi === "PUE" ? "De contado" : c.metodo_pago_cfdi ?? "—"}
+                      {c.limite_credito ? (
+                        <span className="block text-xs text-muted-foreground">Límite {formatMonto(Number(c.limite_credito))}</span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <Link
+                        to={`/clientes/historial/${c.id}`}
+                        className="inline-flex items-center justify-center rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        aria-label={`Historial de compras de ${c.razon_social}`}
+                        title="Historial de compras y seguimiento"
+                      >
+                        <History className="w-4 h-4" />
+                      </Link>
                     </TableCell>
                   </TableRow>
                 ))}

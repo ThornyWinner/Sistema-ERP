@@ -74,6 +74,7 @@ export const router = createBrowserRouter([
   { path: "/pedido/:token", lazy: pagina(() => import("./pages/publico/SeguimientoPedido")) },
   { path: "/captura-tallas/:token", lazy: pagina(() => import("./pages/publico/CapturaTallas")) },
   { path: "/aprobar-diseno/:token", lazy: pagina(() => import("./pages/publico/AprobarDiseno")) },
+  { path: "/archivos-diseno/:token", lazy: pagina(() => import("./pages/publico/ArchivosDiseno")) },
   { path: "/cotizacion/:token", lazy: pagina(() => import("./pages/publico/CotizacionCliente")) },
   { path: "/catalogo/:token", lazy: pagina(() => import("./pages/publico/CatalogoPublico")) },
   // Ruta raíz protegida: si no hay sesión, ProtectedRoute redirige a /login.
@@ -135,6 +136,7 @@ export const router = createBrowserRouter([
       // Diseño: biblioteca de logos por cliente y estadísticas de rondas de aprobación.
       { path: "disenos/logos", lazy: pagina(() => import("./pages/disenos/BibliotecaLogos")) },
       { path: "disenos/estadisticas", lazy: pagina(() => import("./pages/disenos/EstadisticasDiseno")) },
+      { path: "disenos/plantillas", lazy: pagina(() => import("./pages/disenos/PlantillasPrenda")) },
       // Secciones de seguimiento y administración.
       { path: "seguimiento", lazy: pagina(() => import("./pages/Seguimiento")) },
       { path: "proveedores", lazy: pagina(() => import("./pages/Proveedores")) },

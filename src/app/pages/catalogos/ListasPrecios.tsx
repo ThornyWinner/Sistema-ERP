@@ -142,13 +142,18 @@ export default function ListasPrecios() {
       )}
 
       <Card>
-        <CardContent className="p-4 text-sm text-muted-foreground space-y-1">
+        <CardContent className="p-4 text-sm text-muted-foreground space-y-2">
           <p className="font-medium text-foreground">¿Cómo se calcula el precio?</p>
-          <p>
-            1. Si el cliente tiene <b>precio fijo</b> para el producto, se usa ese. 2. Si no, se aplica el <b>mayor</b>{" "}
-            descuento entre el del cliente y el de mayoreo (no se acumulan). El mayoreo cuenta todas las piezas del mismo
-            producto en la orden, aunque sean de tallas distintas. Los descuentos se aplican sobre el precio de cada talla.
-          </p>
+          <ol className="list-decimal pl-5 space-y-1">
+            <li>
+              Si el cliente tiene <b className="text-foreground">precio fijo</b> para el producto, se usa ese.
+            </li>
+            <li>
+              Si no, se aplica el <b className="text-foreground">mayor</b> descuento entre el del cliente y el de mayoreo (no se suman).
+            </li>
+            <li>El mayoreo cuenta todas las piezas del mismo producto en la orden, aunque sean de tallas distintas.</li>
+          </ol>
+          <p className="text-xs">Los descuentos se aplican sobre el precio de cada talla.</p>
         </CardContent>
       </Card>
 
@@ -734,7 +739,8 @@ function Simulador({ listas, productos, clientes }: { listas: Listas; productos:
   const [cliente, setCliente] = useState("");
   const [productoId, setProductoId] = useState<string | null>(null);
   const [cantidad, setCantidad] = useState("50");
-  const [abierto, setAbierto] = useState(false);
+  // Abierto de entrada: es lo que más usa el vendedor ("¿a cuánto se lo dejo?").
+  const [abierto, setAbierto] = useState(true);
   const producto = productoId ? productos.find((p) => p.id === productoId) : undefined;
   const piezas = Math.max(Number(cantidad) || 0, 0);
   const calc = producto
@@ -745,10 +751,10 @@ function Simulador({ listas, productos, clientes }: { listas: Listas; productos:
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2">
-          <Calculator className="w-5 h-5 text-primary" /> Simulador de precio
+          <Calculator className="w-5 h-5 text-primary" /> ¿A cuánto le queda? Simulador de precio
         </CardTitle>
-        <Button size="sm" variant="ghost" onClick={() => setAbierto(!abierto)}>
-          {abierto ? "Ocultar" : "Probar"}
+        <Button size="sm" variant="ghost" aria-expanded={abierto} onClick={() => setAbierto(!abierto)}>
+          {abierto ? "Ocultar" : "Mostrar"}
         </Button>
       </CardHeader>
       {abierto && (

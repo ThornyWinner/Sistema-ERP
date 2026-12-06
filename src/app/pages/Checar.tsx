@@ -226,8 +226,8 @@ export default function Checar() {
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <img src="/logo-uis.png" alt="Uniformes Industriales de Saltillo" className="h-10 w-auto dark:hidden" />
-          <img src="/logo-uis-dark.png" alt="Uniformes Industriales de Saltillo" className="h-10 w-auto hidden dark:block" />
+          <img src="/logo-uis.png" alt="Uniformes Industriales de Saltillo" className="h-10 w-auto dark:hidden print:block!" />
+          <img src="/logo-uis-dark.png" alt="Uniformes Industriales de Saltillo" className="h-10 w-auto hidden dark:block print:hidden!" />
           <ThemeToggle />
         </header>
 
@@ -258,7 +258,7 @@ export default function Checar() {
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="w-4 h-4 text-primary" />
-                  {estado.sede?.nombre ?? "Sin sede"}
+                  {estado.sede?.nombre ?? (token ? "Sede no válida" : "Sede: al escanear el QR")}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-primary" />
@@ -271,8 +271,21 @@ export default function Checar() {
                     : "Sin horario asignado"}
                 </span>
               </div>
+              {/* Qué le toca: la primera checada del día es la entrada, las demás la salida */}
+              <p className="pt-2 border-t border-border text-sm">
+                {estado.checadas.length === 0 ? (
+                  <>
+                    Aún no checas hoy · te toca <span className="font-medium">entrada</span>
+                  </>
+                ) : (
+                  <>
+                    Llevas {estado.checadas.length} checada{estado.checadas.length === 1 ? "" : "s"} hoy · la siguiente cuenta como{" "}
+                    <span className="font-medium">salida</span>
+                  </>
+                )}
+              </p>
               {estado.checadas.length > 0 && (
-                <ul className="pt-2 border-t border-border text-sm space-y-1">
+                <ul className="text-sm space-y-1">
                   {estado.checadas.map((c, i) => (
                     <li key={i} className="flex justify-between">
                       <span className="capitalize">{c.tipo}</span>

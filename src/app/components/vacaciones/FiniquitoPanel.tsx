@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, Printer, Save, Trash2, Undo2 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { imprimirHtml } from "../../lib/impresion";
 import { formatFecha, hoyISO } from "../../lib/fechas";
 import { calcularFiniquito, causaInfo, type CausaTerminacion, type Concepto, type Finiquito } from "../../lib/laboral";
 import type { Empleado, Vacacion } from "../../lib/vacaciones";
@@ -344,20 +345,6 @@ ${avisos.length ? `<ul class="leyenda">${avisos.map((a) => `<li>${escapar(a)}</l
 <div class="firmas"><div>Recibí de conformidad<br>${escapar(empleado.nombre)}</div><div>Por la empresa<br>Nombre y firma</div><div>Testigo<br>Nombre y firma</div><div>Testigo<br>Nombre y firma</div></div>
 </body></html>`;
 
-  // Se imprime desde un iframe oculto para no depender de ventanas emergentes.
-  const iframe = document.createElement("iframe");
-  iframe.style.position = "fixed";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
-  iframe.style.border = "0";
-  document.body.appendChild(iframe);
-  const doc = iframe.contentDocument!;
-  doc.open();
-  doc.write(html);
-  doc.close();
-  setTimeout(() => {
-    iframe.contentWindow!.focus();
-    iframe.contentWindow!.print();
-    setTimeout(() => iframe.remove(), 1000);
-  }, 100);
+  // Mismo mecanismo que el resto de los documentos (iframe oculto y logo de la empresa).
+  imprimirHtml(html);
 }

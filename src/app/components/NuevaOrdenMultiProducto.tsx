@@ -43,6 +43,8 @@ import { autorizacionQueCubre, solicitarAutorizacion, useAutorizacionesAprobadas
 import { piezasMayoreo, precioSugerido, useListasPrecios, type PrecioCalculado } from "../lib/listasPrecios";
 import { formatMonto } from "../lib/pagos";
 import SelectorHilos from "./disenos/SelectorHilos";
+import CalculadoraBordadoDialog from "./disenos/CalculadoraBordadoDialog";
+import { Calculator } from "lucide-react";
 import { useCatalogoHilos } from "../lib/hilos";
 import {
   X,
@@ -167,6 +169,8 @@ export type ProductoCaptura = {
   bordadoUbicacion: "frente" | "espalda" | "bolsillo" | "personalizado";
   bordadoColores: string;
   bordadoNotas: string;
+  /** Puntadas por pieza de la calculadora de bordado (solo para la fecha sugerida; no se guarda). */
+  bordadoPuntadas?: number;
 };
 
 export const productoVacio = (): ProductoCaptura => ({
@@ -233,6 +237,8 @@ export default function NuevaOrdenMultiProducto({
   const { proveedores: mockProveedores, productos: catalogo, ordenes } = useErpData();
   // Catálogo de hilos (sql/diseno_organizacion.sql): sugiere hilos estandarizados y avisa si están agotados.
   const catalogoHilos = useCatalogoHilos();
+  // Partida con la calculadora de bordado abierta (índice).
+  const [calcBordado, setCalcBordado] = useState<number | null>(null);
   const { user } = useAuth();
   // Datos generales de la orden.
   const [formData, setFormData] = useState(formVacio);
@@ -449,6 +455,27 @@ export default function NuevaOrdenMultiProducto({
   };
 
   /**
+   * Fabricación / comercialización: llena la partida con una variante del producto del
+   * catálogo (talla, color, corte, manga, marca y precio), igual que en venta directa
+   * pero sin apartar stock (no se guarda la variante) ni limitar la cantidad.
+   */
+  const elegirVarianteCatalogo = (index: number, producto: Producto, variante: VarianteProducto) => {
+    const precioLista = variante.precio || producto.precio;
+    actualizarCampos(index, {
+      productoId: producto.id,
+      varianteId: undefined,
+      nombre: producto.nombre,
+      tipoPrenda: producto.tipo,
+      corte: variante.corte || undefined,
+      manga: variante.manga || undefined,
+      talla: variante.talla,
+      color: variante.color,
+      marca: marcaDe(producto),
+      ...(precioLista > 0 ? { precioLista, precioUnitario: precioLista } : {}),
+    });
+  };
+
+  /**
    * Llena la partida con un producto sugerido: lo que el cliente pidió antes (prenda,
    * talla, color, corte, marca, bordado, talleres y último precio) o un producto del
    * catálogo (con su precio de lista). La cantidad capturada no se toca.
@@ -457,11 +484,33 @@ export default function NuevaOrdenMultiProducto({
     const actual = productos[index];
     if (s.origen === "catalogo") {
       const p = s.producto;
+      // Talla, color, corte y manga: si el producto solo tiene una opción se toma; si la
+      // que ya estaba capturada existe en el producto se conserva; si no, se limpia para
+      // que no quede la del producto anterior.
+      const opcion = (opciones: string[], actualValor: string | undefined) =>
+        opciones.length === 1 ? opciones[0] : actualValor && opciones.includes(actualValor) ? actualValor : "";
+      const talla = opcion(p.tallas, actual.talla);
+      const color = opcion(p.colores, actual.color);
+      const corte = opcion(p.cortes, actual.corte) || undefined;
+      const manga = opcion(p.mangas, actual.manga) || undefined;
+      // Precio de la variante que coincide (con su sobreprecio por talla), o el del producto.
+      const variante = talla && color
+        ? p.variantes.find(
+            (v) => v.talla === talla && v.color === color && (!corte || v.corte === corte) && (!manga || v.manga === manga)
+          )
+        : undefined;
+      const precio = variante?.precio || p.precio;
       actualizarCampos(index, {
         nombre: p.nombre,
         tipoPrenda: p.tipo,
         productoId: p.id,
-        ...(p.precio > 0 ? { precioLista: p.precio, precioUnitario: p.precio } : {}),
+        varianteId: undefined,
+        talla,
+        color,
+        corte,
+        manga,
+        marca: marcaDe(p),
+        ...(precio > 0 ? { precioLista: precio, precioUnitario: precio } : {}),
       });
       return;
     }
@@ -991,6 +1040,10 @@ export default function NuevaOrdenMultiProducto({
                   directa && producto.varianteId
                     ? disponibleVariante(producto.varianteId, index)
                     : undefined;
+                // Producto del catálogo elegido: sus tallas y colores se ofrecen como opciones.
+                const delCatalogo = !directa && producto.productoId
+                  ? catalogo.find((p) => p.id === producto.productoId)
+                  : undefined;
                 return (
                   <div
                     key={index}
@@ -1114,6 +1167,14 @@ export default function NuevaOrdenMultiProducto({
                             }
                           />
                         ) : (
+                        <>
+                        {delCatalogo && delCatalogo.variantes.length > 0 && (
+                          <SelectorVarianteCatalogo
+                            producto={delCatalogo}
+                            seleccion={producto}
+                            onElegir={(v) => elegirVarianteCatalogo(index, delCatalogo, v)}
+                          />
+                        )}
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                           <div>
                             <label className="block text-sm font-medium mb-2">
@@ -1141,12 +1202,20 @@ export default function NuevaOrdenMultiProducto({
                             <input
                               type="text"
                               required
+                              list={delCatalogo?.tallas.length ? `tallas-${index}` : undefined}
                               value={producto.talla}
                               onChange={(e) =>
                                 actualizarProducto(index, "talla", e.target.value)
                               }
                               className="w-full px-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                             />
+                            {delCatalogo && delCatalogo.tallas.length > 0 && (
+                              <datalist id={`tallas-${index}`}>
+                                {delCatalogo.tallas.map((t) => (
+                                  <option key={t} value={t} />
+                                ))}
+                              </datalist>
+                            )}
                           </div>
                           <div>
                             <label className="block text-sm font-medium mb-2">
@@ -1155,12 +1224,20 @@ export default function NuevaOrdenMultiProducto({
                             <input
                               type="text"
                               required
+                              list={delCatalogo?.colores.length ? `colores-${index}` : undefined}
                               value={producto.color}
                               onChange={(e) =>
                                 actualizarProducto(index, "color", e.target.value)
                               }
                               className="w-full px-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                             />
+                            {delCatalogo && delCatalogo.colores.length > 0 && (
+                              <datalist id={`colores-${index}`}>
+                                {delCatalogo.colores.map((c) => (
+                                  <option key={c} value={c} />
+                                ))}
+                              </datalist>
+                            )}
                           </div>
                           <div>
                             <label className="block text-sm font-medium mb-2">
@@ -1176,6 +1253,7 @@ export default function NuevaOrdenMultiProducto({
                             />
                           </div>
                         </div>
+                        </>
                         )}
 
                         <div className="grid grid-cols-2 gap-4">
@@ -1323,6 +1401,15 @@ export default function NuevaOrdenMultiProducto({
                                 <Shirt className="w-4 h-4 text-primary" />
                                 Configurar Bordado
                               </label>
+                              {producto.requiereBordado && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCalcBordado(index)}
+                                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary"
+                                >
+                                  <Calculator className="w-4 h-4 text-primary" /> Calcular precio del bordado
+                                </button>
+                              )}
                             </div>
 
                             {producto.requiereBordado && (
@@ -1526,6 +1613,35 @@ export default function NuevaOrdenMultiProducto({
           }}
         />
       )}
+      <CalculadoraBordadoDialog
+        datos={
+          calcBordado !== null && productos[calcBordado]
+            ? {
+                titulo: `${productos[calcBordado].nombre || "Producto"} · ${productos[calcBordado].cantidad || 1} pzas`,
+                cantidad: productos[calcBordado].cantidad || 1,
+                ubicaciones: [
+                  {
+                    nombre: { frente: "Frente", espalda: "Espalda", bolsillo: "Pecho / bolsillo", personalizado: "Personalizado" }[
+                      productos[calcBordado].bordadoUbicacion
+                    ],
+                    puntadas: null,
+                  },
+                ],
+              }
+            : null
+        }
+        onClose={() => setCalcBordado(null)}
+        onAplicar={(precioPieza, resumen, puntadas) => {
+          if (calcBordado === null) return;
+          const p = productos[calcBordado];
+          actualizarCampos(calcBordado, {
+            precioUnitario: Math.round(((p.precioUnitario || 0) + precioPieza) * 100) / 100,
+            bordadoNotas: [p.bordadoNotas, resumen].filter(Boolean).join(" · ").slice(0, 500),
+            bordadoPuntadas: puntadas,
+          });
+          toast.success("Bordado sumado al precio", { description: resumen });
+        }}
+      />
     </div>
   );
 }
@@ -1575,6 +1691,92 @@ function AvisoPrecioLista({
         <p className="text-muted-foreground">
           Con {calculo.siguiente.cantidadMin} pzs o más de este producto: −{calculo.siguiente.descuentoPct} %
         </p>
+      )}
+    </div>
+  );
+}
+
+/** Marca de un producto del catálogo (se guarda en la categoría; "Sin marca" = vacía). */
+function marcaDe(p: Producto): string {
+  const marca = (p.categoria ?? "").trim();
+  return /^sin marca$/i.test(marca) ? "" : marca;
+}
+
+/**
+ * Fabricación / comercialización: variantes del producto del catálogo elegido. Al tocar
+ * una se llenan talla, color, marca y precio (los campos siguen editables). No filtra
+ * por existencia: lo que se fabrica o se compra no sale del stock.
+ */
+function SelectorVarianteCatalogo({
+  producto,
+  seleccion,
+  onElegir,
+}: {
+  producto: Producto;
+  seleccion: ProductoCaptura;
+  onElegir: (variante: VarianteProducto) => void;
+}) {
+  const [busqueda, setBusqueda] = useState("");
+  const texto = busqueda.trim().toLowerCase();
+  const variantes = producto.variantes.filter(
+    (v) =>
+      !texto ||
+      [v.corte, v.manga, v.talla, v.color, v.modelo ?? "", v.sku ?? ""].join(" ").toLowerCase().includes(texto)
+  );
+  const esLaElegida = (v: VarianteProducto) =>
+    v.talla === seleccion.talla &&
+    v.color === seleccion.color &&
+    (v.corte || undefined) === seleccion.corte &&
+    (v.manga || undefined) === seleccion.manga;
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">
+        Variantes de {producto.nombre}
+        <span className="ml-2 font-normal text-muted-foreground">
+          Elige una para llenar talla, color y marca, o captúralos abajo.
+        </span>
+      </p>
+      {producto.variantes.length > 6 && (
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar por corte, manga, talla, color o SKU…"
+            className="w-full pl-9 pr-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+        </div>
+      )}
+      {variantes.length === 0 ? (
+        <p className="py-4 text-center text-sm text-muted-foreground border border-dashed border-border rounded-lg">
+          Ninguna variante coincide con la búsqueda.
+        </p>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
+          {variantes.map((v) => {
+            const elegida = esLaElegida(v);
+            return (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => onElegir(v)}
+                aria-pressed={elegida}
+                className={`flex items-center justify-between gap-2 p-2.5 text-left rounded-lg border transition-colors ${
+                  elegida
+                    ? "border-2 border-primary bg-primary/5"
+                    : "border-border hover:border-primary hover:bg-primary/5"
+                }`}
+              >
+                <span className="text-sm min-w-0 truncate">{describirVariante(v)}</span>
+                <span className="text-sm font-medium shrink-0">
+                  ${(v.precio || producto.precio).toLocaleString()}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       )}
     </div>
   );

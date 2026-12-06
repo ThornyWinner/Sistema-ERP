@@ -2,6 +2,7 @@
  * SugerenciaFechaEntrega.tsx — Debajo de "Fecha de entrega" en la orden nueva: la fecha
  * que permite la carga actual de los talleres por los que pasan sus productos, con el
  * cálculo por taller y un botón para usarla. Avisa si la fecha elegida es más temprana.
+ * Si la partida trae las puntadas de la calculadora, Bordado las usa para su tiempo.
  */
 import { useState } from "react";
 import { AlertTriangle, ChevronDown, Sparkles } from "lucide-react";
@@ -13,6 +14,7 @@ export interface ProductoParaFecha {
   tipoProduccion: "directa" | "fabricacion" | "comercializacion";
   talleres: Taller[];
   cantidad: number;
+  bordadoPuntadas?: number;
 }
 
 export default function SugerenciaFechaEntrega({
@@ -27,6 +29,7 @@ export default function SugerenciaFechaEntrega({
   const partidas = productos.map((p) => ({
     talleres: p.tipoProduccion === "directa" ? [] : p.talleres,
     cantidad: Number(p.cantidad) || 0,
+    puntadas: p.bordadoPuntadas ?? null,
   }));
   const { sugerencia, error, cargando } = useSugerenciaEntrega(partidas, true);
   const [verCalculo, setVerCalculo] = useState(false);
@@ -76,8 +79,12 @@ export default function SugerenciaFechaEntrega({
                 <span className="text-amber-600 dark:text-amber-400">sin capacidad conocida, se supone 1 día</span>
               ) : (
                 <>
-                  {t.nuevas} {t.unidad} a {t.capacidad} por día
-                  {t.dias_cola ? `, detrás de ${t.pendiente} en cola (${textoDias(t.dias_cola)})` : ", sin cola"}
+                  {t.unidad === "horas"
+                    ? `${t.nuevas} h de máquina a ${t.capacidad} h por día`
+                    : `${t.nuevas} ${t.unidad} a ${t.capacidad} por día`}
+                  {t.dias_cola
+                    ? `, detrás de ${t.pendiente}${t.unidad === "horas" ? " h" : ""} en cola (${textoDias(t.dias_cola)})`
+                    : ", sin cola"}
                   <span className="text-muted-foreground">
                     {" "}· del día {t.inicio.toLocaleString("es-MX")} al {t.fin.toLocaleString("es-MX")}
                     {t.fuente ? ` · capacidad por ${TEXTO_FUENTE[t.fuente]}` : ""}

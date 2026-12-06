@@ -36,6 +36,7 @@ import {
   Landmark,
   LayoutDashboard,
   Library,
+  FileStack,
   ListTodo,
   type LucideIcon,
   Package,
@@ -144,6 +145,7 @@ const MENU: GrupoMenu[] = [
     items: [
       { route: "/talleres/diseno", icon: Palette, label: "Taller de diseño" },
       { route: "/disenos/logos", icon: Library },
+      { route: "/disenos/plantillas", icon: FileStack, label: "Plantillas de prenda" },
       { route: "/disenos/estadisticas", icon: BarChart3, label: "Estadísticas" },
     ],
   },
@@ -217,7 +219,11 @@ const clasesEnlace = (activo: boolean) =>
       : "text-muted-foreground hover:bg-secondary hover:text-foreground"
   }`;
 
-export default function Sidebar() {
+/**
+ * En pantallas grandes (lg) el menú va fijo a la izquierda. En celular y tableta va
+ * oculto y se desliza encima del contenido con el botón ☰ del Header (abiertoMovil).
+ */
+export default function Sidebar({ abiertoMovil = false }: { abiertoMovil?: boolean } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -324,20 +330,25 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-64 shrink-0 bg-card border-r border-border flex flex-col">
+    <aside
+      id="menu-principal"
+      className={`w-64 shrink-0 bg-card border-r border-border flex flex-col fixed inset-y-0 left-0 z-50 transition-transform duration-200 motion-reduce:transition-none lg:static lg:z-auto lg:translate-x-0 print:hidden ${
+        abiertoMovil ? "translate-x-0 shadow-xl" : "-translate-x-full"
+      }`}
+    >
       {/* Logotipo y nombre del sistema */}
       <div className="px-6 py-4 border-b border-border">
         <Link to="/" className="flex flex-col items-center gap-1" aria-label="Ir al Dashboard">
           <img
             src="/logo-uis.png"
             alt="Uniformes Industriales de Saltillo"
-            className="w-full max-w-[160px] h-auto dark:hidden"
+            className="w-full max-w-[160px] h-auto dark:hidden print:block!"
           />
           {/* Versión con letras blancas para modo oscuro */}
           <img
             src="/logo-uis-dark.png"
             alt="Uniformes Industriales de Saltillo"
-            className="w-full max-w-[160px] h-auto hidden dark:block"
+            className="w-full max-w-[160px] h-auto hidden dark:block print:hidden!"
           />
           <span className="text-xs font-medium text-muted-foreground tracking-wide">Sistema ERP</span>
         </Link>

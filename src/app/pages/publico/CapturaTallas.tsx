@@ -10,11 +10,15 @@
  * Si el vendedor precargó la lista con el padrón del cliente (sql/herramientas_vendedor.sql),
  * arriba aparece "Confirma tus tallas": la persona toca su nombre, se llenan las tallas
  * que tenía y solo las confirma o las cambia.
+ *
+ * Si una prenda lleva nombre o número estampado (sql/diseno_archivos_estampado.sql), al
+ * elegir su talla aparece dónde escribirlos; son obligatorios para esa prenda.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { CheckCircle2, History, Loader2, Search, Users, XCircle } from "lucide-react";
 import PaginaPublica, { TarjetaPublica } from "../../components/PaginaPublica";
+import ContactoAsesor from "../../components/ContactoAsesor";
 import { cargarListaPublica, registrarTallasPublica, type ListaPublica } from "../../lib/listasTallas";
 import { formatFecha } from "../../lib/fechas";
 
@@ -29,9 +33,15 @@ export default function CapturaTallas() {
   const [area, setArea] = useState("");
   const [notas, setNotas] = useState("");
   const [tallas, setTallas] = useState<Record<string, string>>({});
+  const [estampado, setEstampado] = useState<Record<string, { nombre?: string; numero?: string }>>({});
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hecho, setHecho] = useState<{ nombre: string; actualizado: boolean; tallas: Record<string, string> } | null>(null);
+  const [hecho, setHecho] = useState<{
+    nombre: string;
+    actualizado: boolean;
+    tallas: Record<string, string>;
+    estampado: Record<string, { nombre?: string; numero?: string }>;
+  } | null>(null);
   const [verCapturados, setVerCapturados] = useState(false);
   /** Nombre de la persona precargada que está confirmando (null = captura nueva). */
   const [confirmando, setConfirmando] = useState<string | null>(null);
@@ -96,6 +106,7 @@ export default function CapturaTallas() {
     setNombre(p.nombre);
     setArea(p.area ?? "");
     setTallas(validas);
+    setEstampado(p.estampado ?? {});
     setConfirmando(p.nombre);
     setError(null);
     window.setTimeout(() => document.getElementById("form-tallas")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
@@ -112,10 +123,22 @@ export default function CapturaTallas() {
       setError("Elige la talla de al menos una prenda.");
       return;
     }
+    for (const p of lista.productos) {
+      if (!tallas[p.clave]) continue;
+      const e = estampado[p.clave] ?? {};
+      if (p.estampaNombre && !e.nombre?.trim()) {
+        setError(`Escribe el nombre que va en tu ${p.nombre}.`);
+        return;
+      }
+      if (p.estampaNumero && !/^[0-9]{1,3}$/.test(e.numero?.trim() ?? "")) {
+        setError(`Escribe tu número (1 a 3 dígitos) para ${p.nombre}.`);
+        return;
+      }
+    }
     setEnviando(true);
     try {
-      const r = await registrarTallasPublica(token, { nombre, area, tallas, notas });
-      setHecho({ ...r, tallas });
+      const r = await registrarTallasPublica(token, { nombre, area, tallas, notas, estampado });
+      setHecho({ ...r, tallas, estampado });
       setConfirmando(null);
       setFiltroNombre("");
       await cargar();
@@ -133,6 +156,7 @@ export default function CapturaTallas() {
     setArea("");
     setNotas("");
     setTallas({});
+    setEstampado({});
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -180,6 +204,14 @@ export default function CapturaTallas() {
                 <li key={p.clave}>
                   {p.nombre}
                   {p.color ? ` (${p.color})` : ""}: <strong>{hecho.tallas[p.clave]}</strong>
+                  {(hecho.estampado[p.clave]?.nombre || hecho.estampado[p.clave]?.numero) && (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {[hecho.estampado[p.clave]?.nombre, hecho.estampado[p.clave]?.numero && `#${hecho.estampado[p.clave]?.numero}`]
+                        .filter(Boolean)
+                        .join(" ")}
+                    </span>
+                  )}
                 </li>
               ))}
           </ul>
@@ -307,6 +339,44 @@ export default function CapturaTallas() {
                     );
                   })}
                 </div>
+                {tallas[p.clave] && (p.estampaNombre || p.estampaNumero) && (
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    {p.estampaNombre && (
+                      <div className={p.estampaNumero ? "col-span-2" : "col-span-3"}>
+                        <label htmlFor={`est-n-${p.clave}`} className="block text-sm font-medium mb-1">
+                          Nombre en la prenda *
+                        </label>
+                        <input
+                          id={`est-n-${p.clave}`}
+                          value={estampado[p.clave]?.nombre ?? ""}
+                          onChange={(e) => setEstampado({ ...estampado, [p.clave]: { ...estampado[p.clave], nombre: e.target.value } })}
+                          className={claseCampo}
+                          maxLength={20}
+                          placeholder="Como quieres que aparezca"
+                          autoCapitalize="characters"
+                        />
+                      </div>
+                    )}
+                    {p.estampaNumero && (
+                      <div className={p.estampaNombre ? "" : "col-span-1"}>
+                        <label htmlFor={`est-u-${p.clave}`} className="block text-sm font-medium mb-1">
+                          Número *
+                        </label>
+                        <input
+                          id={`est-u-${p.clave}`}
+                          value={estampado[p.clave]?.numero ?? ""}
+                          onChange={(e) =>
+                            setEstampado({ ...estampado, [p.clave]: { ...estampado[p.clave], numero: e.target.value.replace(/\D/g, "").slice(0, 3) } })
+                          }
+                          className={claseCampo}
+                          inputMode="numeric"
+                          maxLength={3}
+                          placeholder="00"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
                 {!tallas[p.clave] && lista.productos.length > 1 && (
                   <p className="mt-2 text-xs text-muted-foreground">Si no usas esta prenda, déjala sin elegir.</p>
                 )}
@@ -343,6 +413,7 @@ export default function CapturaTallas() {
         </form>
         </>
       )}
+      <ContactoAsesor tipo="tallas" token={token} referencia={`la lista de tallas «${lista.titulo}»`} />
     </PaginaPublica>
   );
 }

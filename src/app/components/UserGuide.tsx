@@ -168,11 +168,12 @@ export default function UserGuide({ open, onClose }: UserGuideProps) {
       title: 'Bordador',
       description: 'Gestiona el bordado final de las prendas.',
       permissions: [
-        'Ver órdenes con bordado',
-        'Revisar especificaciones',
-        'Actualizar estado de bordado',
+        'Ver en el inicio qué sigue por bordar, los hilos que faltan y las muestras pendientes',
+        'Consultar el tablero de Bordado (hoja de máquina, nombres a bordar)',
+        'Registrar las piezas del día en la tableta al terminar el turno',
       ],
       tips: [
+        'Al terminar tu turno, toca «Registrar mis piezas del día»',
         'Verifica el diseño antes de bordar',
         'Mantén los hilos organizados por color',
         'Inspecciona la calidad del bordado terminado',

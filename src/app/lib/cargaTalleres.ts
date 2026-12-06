@@ -5,6 +5,10 @@
  * (piezas por día) es la que fije el admin o, si no, la mayor entre lo reportado en la
  * tableta y lo terminado los últimos 30 días. La fecha sugerida recorre los talleres de la orden en
  * secuencia y por FIFO, y cuenta días hábiles (sin domingos ni días inhábiles).
+ *
+ * Bordado (sql/bordado_mejoras.sql): con bordadoras registradas se mide en horas de cabeza
+ * (piezas × minutos según las puntadas del logo) y su capacidad sale de las máquinas
+ * (cabezas × jornada × eficiencia); ahí no se fija capacidad a mano.
  */
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
@@ -18,12 +22,12 @@ export const NOMBRE_TALLER: Record<string, string> = {
   bordado: "Bordado",
 };
 
-export type FuenteCapacidad = "manual" | "tableta" | "terminadas" | null;
+export type FuenteCapacidad = "manual" | "tableta" | "terminadas" | "maquinas" | null;
 
 export interface CargaTaller {
   taller_id: string;
   taller: string;
-  unidad: "piezas" | "diseños";
+  unidad: "piezas" | "diseños" | "horas";
   partidas_pendientes: number;
   pendiente: number;
   capacidad_reportada: number | null;
@@ -62,6 +66,7 @@ export const TEXTO_FUENTE: Record<Exclude<FuenteCapacidad, null>, string> = {
   manual: "fijada a mano",
   tableta: "reportes de la tableta",
   terminadas: "partidas terminadas",
+  maquinas: "bordadoras activas (cabezas × jornada × eficiencia)",
 };
 
 const num = (v: unknown) => (v == null ? null : Number(v));
@@ -97,6 +102,8 @@ export async function guardarCapacidadManual(tallerId: string, capacidad: number
 export interface PartidaParaSugerencia {
   talleres: Taller[];
   cantidad: number;
+  /** Puntadas por pieza (Bordado); sin ellas se usan las supuestas de Ajustes de Diseño. */
+  puntadas?: number | null;
 }
 
 export async function sugerirFechaEntrega(partidas: PartidaParaSugerencia[]): Promise<SugerenciaEntrega> {

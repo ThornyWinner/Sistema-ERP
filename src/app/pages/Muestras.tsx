@@ -15,6 +15,7 @@ import { useBusquedaUrl } from "../hooks/useBusquedaUrl";
 import { hasPermission } from "../utils/permissions";
 import { Card, CardContent } from "../components/Card";
 import StatCard from "../components/StatCard";
+import FiltroChips from "../components/FiltroChips";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
@@ -39,6 +40,14 @@ const FILTROS: { valor: Filtro; texto: string }[] = [
   { valor: "devueltas", texto: "Devueltas" },
   { valor: "todas", texto: "Todas" },
 ];
+
+/** ¿El préstamo entra en el filtro? */
+function pasaFiltro(m: Muestra, filtro: Filtro): boolean {
+  if (filtro === "prestadas") return !m.devueltaEl;
+  if (filtro === "vencidas") return estadoMuestra(m) === "vencida";
+  if (filtro === "devueltas") return !!m.devueltaEl;
+  return true;
+}
 
 const CLASE_ESTADO: Record<EstadoMuestra, string> = {
   prestada: "bg-status-in-progress-bg text-status-in-progress-text",
@@ -94,18 +103,16 @@ export default function Muestras() {
     };
   }, [muestras]);
 
-  const filtradas = useMemo(() => {
+  // Las que coinciden con la búsqueda (para los conteos de cada filtro).
+  const buscadas = useMemo(() => {
     const palabras = normalizar(busqueda).split(" ").filter(Boolean);
+    if (!palabras.length) return muestras;
     return muestras.filter((m) => {
-      const e = estadoMuestra(m);
-      if (filtro === "prestadas" && m.devueltaEl) return false;
-      if (filtro === "vencidas" && e !== "vencida") return false;
-      if (filtro === "devueltas" && !m.devueltaEl) return false;
-      if (!palabras.length) return true;
       const texto = normalizar([m.clienteNombre, m.descripcion, m.recibio, m.vendedor, m.notas].filter(Boolean).join(" "));
       return palabras.every((p) => texto.includes(p));
     });
-  }, [muestras, filtro, busqueda]);
+  }, [muestras, busqueda]);
+  const filtradas = useMemo(() => buscadas.filter((m) => pasaFiltro(m, filtro)), [buscadas, filtro]);
 
   const ejecutar = async (fn: () => Promise<void>, exito: string) => {
     try {
@@ -149,15 +156,26 @@ export default function Muestras() {
           title="Prestadas ahora"
           value={indicadores.prestadas}
           icon={Shirt}
-          footer={<span className="text-sm text-muted-foreground">{indicadores.piezasFuera} pieza(s) con clientes</span>}
+          footer={`${indicadores.piezasFuera} pieza(s) con clientes`}
+          onClick={() => setFiltro("prestadas")}
+          activo={filtro === "prestadas"}
         />
-        <StatCard title="Sin regresar (vencidas)" value={indicadores.vencidas} icon={AlertTriangle} color="danger" />
+        <StatCard
+          title="Ya debían regresar"
+          value={indicadores.vencidas}
+          icon={AlertTriangle}
+          color="danger"
+          resaltar
+          footer={indicadores.vencidas ? "Pídelas al cliente" : "Todas a tiempo"}
+          onClick={() => setFiltro("vencidas")}
+          activo={filtro === "vencidas"}
+        />
         <StatCard
           title="Piezas no devueltas"
           value={indicadores.perdidas}
           icon={PackageX}
           color="warning"
-          footer={<span className="text-sm text-muted-foreground">En préstamos que regresaron incompletos</span>}
+          footer="En préstamos que regresaron incompletos"
         />
       </div>
 
@@ -175,21 +193,12 @@ export default function Muestras() {
                 className="w-full pl-9 pr-3 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por estado">
-              {FILTROS.map((f) => (
-                <button
-                  key={f.valor}
-                  type="button"
-                  aria-pressed={filtro === f.valor}
-                  onClick={() => setFiltro(f.valor)}
-                  className={`px-3 py-1.5 rounded-full text-sm border ${
-                    filtro === f.valor ? "bg-primary text-primary-foreground border-transparent" : "border-border hover:bg-secondary"
-                  }`}
-                >
-                  {f.texto}
-                </button>
-              ))}
-            </div>
+            <FiltroChips
+              etiqueta="Filtrar por estado"
+              valor={filtro}
+              onCambio={setFiltro}
+              opciones={FILTROS.map((f) => ({ ...f, conteo: buscadas.filter((m) => pasaFiltro(m, f.valor)).length, alerta: f.valor === "vencidas" }))}
+            />
           </div>
           <div className="overflow-x-auto">
             <Table>
@@ -259,7 +268,13 @@ export default function Muestras() {
                           )}
                         </TableCell>
                         {user?.rol !== "vendedor" && <TableCell className="text-sm whitespace-nowrap">{m.vendedor ?? "—"}</TableCell>}
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap text-right">
+                          {/* La acción de siempre a la vista: registrar que ya regresó */}
+                          {editable && !m.devueltaEl && (
+                            <Button size="sm" variant={estado === "vencida" ? "default" : "outline"} className="mr-1" onClick={() => setDevolver(m)}>
+                              <Undo2 className="w-4 h-4" /> Ya regresó
+                            </Button>
+                          )}
                           {editable && (
                             <DropdownMenu modal={false}>
                               <DropdownMenuTrigger asChild>

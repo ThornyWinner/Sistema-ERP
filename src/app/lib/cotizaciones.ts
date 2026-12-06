@@ -18,6 +18,7 @@ import { diasRestantes, formatFecha, hoyISO } from "./fechas";
 import { formatMonto } from "./pagos";
 import { imprimirHtml } from "./impresion";
 import { NOMBRE_EMPRESA, htmlDocumentoVenta } from "./documentoVenta";
+import { cargarContactoUsuario, textoContacto, type ContactoAsesor } from "./contactoAsesor";
 import { FECHA_LARGA, detallePartida, type PlantillaMensaje } from "./notaOrden";
 import {
   productoVacio,
@@ -266,7 +267,7 @@ function extraPartida(p: PartidaCotizacion): string {
     .join(" · ");
 }
 
-export function htmlCotizacion(c: Cotizacion): string {
+export function htmlCotizacion(c: Cotizacion, contacto: ContactoAsesor | null = null): string {
   const piezas = c.partidas.reduce((a, p) => a + p.cantidad, 0);
   const visible = estadoVisible(c);
   return htmlDocumentoVenta({
@@ -278,7 +279,7 @@ export function htmlCotizacion(c: Cotizacion): string {
       ["Cliente", c.cliente],
       ["Teléfono", c.clienteTelefono],
       ["Correo", c.clienteEmail],
-      ["Atiende", c.vendedor !== "—" ? c.vendedor : undefined],
+      ["Atiende", textoContacto(c.vendedor !== "—" ? c.vendedor : undefined, contacto)],
     ],
     partidas: c.partidas.map((p) => ({
       cantidad: p.cantidad,
@@ -300,8 +301,9 @@ export function htmlCotizacion(c: Cotizacion): string {
   });
 }
 
-export function imprimirCotizacion(c: Cotizacion) {
-  imprimirHtml(htmlCotizacion(c));
+/** Con teléfono y correo del vendedor, para que el cliente sepa a quién llamar. */
+export async function imprimirCotizacion(c: Cotizacion) {
+  imprimirHtml(htmlCotizacion(c, await cargarContactoUsuario(c.vendedorId)));
 }
 
 // ---------------------------------------------------------------- Mensajes

@@ -19,7 +19,7 @@ import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Lock, User, AlertCircle, Clock } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
-import { puedeAbrirRuta, rutaInicio, ROLES_TABLETA } from '../utils/permissions';
+import { puedeAbrirRuta, rutaInicio } from '../utils/permissions';
 
 export default function Login() {
   // Aunque se llama "username", contiene el correo electrónico (Supabase Auth usa email).
@@ -37,14 +37,15 @@ export default function Login() {
   const origen = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
   // Se vuelve a la ruta de origen solo si el rol de quien entra puede abrirla (la sesión
   // pudo haberla dejado otra cuenta en el mismo equipo). La tableta solo es destino de
-  // inicio para las cuentas de taller: un administrador que entra en el equipo del
-  // taller va al menú principal. En cualquier otro caso, a la página de inicio del rol.
+  // inicio para las cuentas cuya página de inicio es la tableta: un administrador (o
+  // Bordado, que entra a su Dashboard) que inicia sesión en el equipo del taller va a su
+  // inicio. En cualquier otro caso, a la página de inicio del rol.
   const destino = (() => {
     if (!user) return '/';
     const inicio = rutaInicio(user.rol);
     const ruta = origen?.pathname;
     if (!ruta || ruta === '/') return inicio;
-    if (ruta === '/tableta' && !ROLES_TABLETA.includes(user.rol)) return inicio;
+    if (ruta === '/tableta' && inicio !== '/tableta') return inicio;
     return puedeAbrirRuta(user.rol, ruta) ? `${ruta}${origen?.search ?? ''}` : inicio;
   })();
 
@@ -83,12 +84,12 @@ export default function Login() {
           <img
             src="/logo-uis.png"
             alt="Uniformes Industriales de Saltillo"
-            className="mx-auto w-full max-w-[280px] h-auto mb-4 dark:hidden"
+            className="mx-auto w-full max-w-[280px] h-auto mb-4 dark:hidden print:block!"
           />
           <img
             src="/logo-uis-dark.png"
             alt="Uniformes Industriales de Saltillo"
-            className="mx-auto w-full max-w-[280px] h-auto mb-4 hidden dark:block"
+            className="mx-auto w-full max-w-[280px] h-auto mb-4 hidden dark:block print:hidden!"
           />
           <h1 className="text-3xl mb-2">Sistema ERP</h1>
         </div>

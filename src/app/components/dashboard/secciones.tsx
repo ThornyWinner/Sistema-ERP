@@ -9,7 +9,7 @@ import { CheckCircle2, Clock, DollarSign, Package, ShoppingCart, Shirt, Trending
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import StatusBadge from "../StatusBadge";
 import type { Orden } from "../../data/modelo";
-import { saldoPendiente, totalPagado } from "../../lib/pagos";
+import { formatMonto, saldoPendiente, totalPagado } from "../../lib/pagos";
 
 // recharts se descarga solo cuando se muestra la gráfica (ver GraficaDona.tsx).
 const GraficaDona = lazy(() => import("./GraficaDona"));
@@ -148,7 +148,7 @@ export function TablaOrdenesRecientes({ ordenes, titulo = "Órdenes Recientes" }
                       {orden.productos.length} prod. • {cantidadTotal} uds
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap font-semibold text-foreground">
-                      ${(orden.total || 0).toLocaleString()}
+                      {formatMonto(orden.total || 0)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <StatusBadge status={orden.estado} size="sm" />

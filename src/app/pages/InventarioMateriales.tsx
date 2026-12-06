@@ -19,9 +19,12 @@ import { useBusquedaUrl } from "../hooks/useBusquedaUrl";
 import { useNavigate } from "react-router";
 import { Card, CardContent, CardHeader } from "../components/Card";
 import { useErpData } from "../context/ErpDataContext";
-import { Search, Filter, Plus, AlertTriangle, Lock, ArrowDownToLine, ClipboardCheck, History } from "lucide-react";
+import { Search, Plus, AlertTriangle, Lock, ArrowDownToLine, ClipboardCheck, History, Layers, Eye, Wallet } from "lucide-react";
 import PermissionButton from "../components/PermissionButton";
+import StatCard from "../components/StatCard";
 import { useAuth } from "../context/AuthContext";
+import { hasPermission } from "../utils/permissions";
+import { formatMonto } from "../lib/pagos";
 import MovimientosMaterialDialog, { type PestanaMaterial } from "../components/materiales/MovimientosMaterialDialog";
 
 export default function InventarioMateriales() {
@@ -37,6 +40,10 @@ export default function InventarioMateriales() {
   const [searchTerm, setSearchTerm] = useBusquedaUrl();
   const [filterTipo, setFilterTipo] = useState<string>("all");
   const [filterStock, setFilterStock] = useState<string>("all");
+  // Quien solo consulta (p. ej. vendedores) no ve el botón de alta deshabilitado.
+  const puedeCrear = !!user && hasPermission(user.rol, "/inventario/materiales", "canCreate");
+  const stockBajoTotal = mockMateriales.filter((m) => m.stock < m.stockMinimo).length;
+  const valorInventario = mockMateriales.reduce((acc, m) => acc + m.stock * m.precio, 0);
 
   // Materiales que cumplen los tres filtros a la vez.
   const filteredMateriales = mockMateriales.filter((material) => {
@@ -69,22 +76,51 @@ export default function InventarioMateriales() {
         </div>
       )}
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1>Inventario de Materiales</h1>
           <p className="text-muted-foreground mt-1">
-            Gestión de telas, hilos y accesorios
+            Telas, hilos y accesorios: cuánto hay y qué hace falta comprar
           </p>
         </div>
         {/* Botón con control de permisos: abre el formulario de alta en /materiales/nuevo */}
-        <PermissionButton
-          requiredPermission="canCreate"
-          onClick={() => navigate("/materiales/nuevo")}
-          className="flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="w-5 h-5" />
-          Agregar Material
-        </PermissionButton>
+        {puedeCrear ? (
+          <PermissionButton
+            requiredPermission="canCreate"
+            onClick={() => navigate("/materiales/nuevo")}
+            className="flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="w-5 h-5" />
+            Agregar material
+          </PermissionButton>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm text-muted-foreground">
+            <Eye className="w-4 h-4" aria-hidden /> Solo consulta
+          </span>
+        )}
+      </div>
+
+      {/* Indicadores sobre todos los materiales (sin aplicar filtros) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard
+          title="Materiales"
+          value={mockMateriales.length}
+          icon={Layers}
+          onClick={() => setFilterStock("all")}
+          activo={filterStock === "all"}
+          footer="Ver todos"
+        />
+        <StatCard
+          title="Con stock bajo"
+          value={stockBajoTotal}
+          icon={AlertTriangle}
+          color="danger"
+          resaltar
+          onClick={() => setFilterStock("bajo")}
+          activo={filterStock === "bajo"}
+          footer={stockBajoTotal ? "Por debajo del mínimo · ver cuáles" : "Todo arriba del mínimo"}
+        />
+        <StatCard title="Valor del inventario" value={formatMonto(Math.round(valorInventario))} icon={Wallet} color="success" footer="Existencia × precio promedio" />
       </div>
 
       {/* Filtros + tabla de materiales */}
@@ -94,8 +130,9 @@ export default function InventarioMateriales() {
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
               <input
-                type="text"
-                placeholder="Buscar por nombre o proveedor..."
+                type="search"
+                aria-label="Buscar materiales"
+                placeholder="Buscar por nombre o proveedor…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -103,6 +140,7 @@ export default function InventarioMateriales() {
             </div>
             <div className="flex gap-3">
               <select
+                aria-label="Tipo de material"
                 value={filterTipo}
                 onChange={(e) => setFilterTipo(e.target.value)}
                 className="px-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -113,6 +151,7 @@ export default function InventarioMateriales() {
                 <option value="accesorio">Accesorios</option>
               </select>
               <select
+                aria-label="Nivel de stock"
                 value={filterStock}
                 onChange={(e) => setFilterStock(e.target.value)}
                 className="px-4 py-2 bg-secondary rounded-lg border border-transparent focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -174,29 +213,29 @@ export default function InventarioMateriales() {
                           {material.tipo}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-6 py-4 whitespace-nowrap">
                         <span
-                          className={`font-medium ${
+                          className={`font-medium tabular-nums ${
                             stockBajo ? "text-status-pending" : "text-foreground"
                           }`}
                         >
                           {material.stock} {material.unidad}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-muted-foreground">
+                      <td className="px-6 py-4 text-muted-foreground whitespace-nowrap tabular-nums">
                         {material.stockMinimo} {material.unidad}
                       </td>
                       <td className="px-6 py-4 text-foreground">
                         {material.proveedor}
                       </td>
-                      <td className="px-6 py-4 text-foreground font-medium">
+                      <td className="px-6 py-4 text-foreground font-medium whitespace-nowrap tabular-nums">
                         ${material.precio.toFixed(2)}
                       </td>
                       <td className="px-6 py-4">
                         {stockBajo ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-status-pending-bg text-status-pending-text">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-status-pending-bg text-status-pending-text whitespace-nowrap">
                             <AlertTriangle className="w-3 h-3" />
-                            Stock Bajo
+                            Stock bajo
                           </span>
                         ) : (
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-status-completed-bg text-status-completed-text">
@@ -245,56 +284,6 @@ export default function InventarioMateriales() {
           )}
         </CardContent>
       </Card>
-
-      {/* Indicadores calculados sobre todos los materiales (sin aplicar filtros) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Total Materiales</p>
-                <p className="text-3xl font-semibold">{mockMateriales.length}</p>
-              </div>
-              <div className="p-3 bg-primary/10 rounded-lg">
-                <Filter className="w-6 h-6 text-primary" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Stock Bajo</p>
-                <p className="text-3xl font-semibold text-status-pending">
-                  {mockMateriales.filter((m) => m.stock < m.stockMinimo).length}
-                </p>
-              </div>
-              <div className="p-3 bg-status-pending-bg rounded-lg">
-                <AlertTriangle className="w-6 h-6 text-status-pending" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Valor Inventario</p>
-                <p className="text-3xl font-semibold">
-                  $
-                  {mockMateriales
-                    .reduce((acc, m) => acc + m.stock * m.precio, 0)
-                    .toLocaleString()}
-                </p>
-              </div>
-              <div className="p-3 bg-status-completed-bg rounded-lg">
-                <Filter className="w-6 h-6 text-status-completed" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
 
       <MovimientosMaterialDialog
         material={materialAbierto}

@@ -136,7 +136,9 @@ export default function CargaTalleres() {
                 La capacidad se calcula con lo reportado en la tableta los últimos 30 días (si hubo al menos 3 días con reporte) y
                 con las partidas terminadas en ese lapso, divididos entre los días con actividad; se toma la mayor de las dos,
                 porque mientras no todos reporten la tableta se queda corta. En Diseño se cuenta por diseño. Una capacidad
-                fijada a mano tiene prioridad.
+                fijada a mano tiene prioridad. Bordado, si tiene bordadoras registradas, se mide en horas de máquina según las
+                puntadas de cada logo (sin puntadas se suponen las de Ajustes de Diseño) y su capacidad es cabezas activas ×
+                jornada × eficiencia.
               </p>
             </CardContent>
           </Card>
@@ -195,11 +197,13 @@ function FilaTaller({ c, puedeEditar, maxDias, onCambio }: { c: CargaTaller; pue
     <TableRow>
       <TableCell className="font-medium">{NOMBRE_TALLER[c.taller] ?? c.taller}</TableCell>
       <TableCell className="text-right tabular-nums">
-        {c.pendiente.toLocaleString("es-MX")} {c.unidad}
+        {c.pendiente.toLocaleString("es-MX")} {c.unidad === "horas" ? "h de máquina" : c.unidad}
         <span className="block text-xs text-muted-foreground">{c.partidas_pendientes} partidas</span>
       </TableCell>
       <TableCell>
-        {puedeEditar ? (
+        {c.fuente === "maquinas" ? (
+          <span className="tabular-nums">{c.capacidad ?? "—"} h</span>
+        ) : puedeEditar ? (
           <div className="flex items-center gap-1">
             <Input type="number" min={1} step="1" inputMode="numeric" value={texto}
               placeholder={calculada != null ? String(calculada) : "Sin datos"}
@@ -222,7 +226,11 @@ function FilaTaller({ c, puedeEditar, maxDias, onCambio }: { c: CargaTaller; pue
           <span className="tabular-nums">{c.capacidad ?? "—"}</span>
         )}
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {c.fuente ? `${c.capacidad} ${c.unidad}/día · ${TEXTO_FUENTE[c.fuente]}` : "Sin datos: fíjala a mano"}
+          {c.fuente === "maquinas"
+            ? `${c.capacidad} h de cabeza/día · ${TEXTO_FUENTE.maquinas}`
+            : c.fuente
+            ? `${c.capacidad} ${c.unidad}/día · ${TEXTO_FUENTE[c.fuente]}`
+            : "Sin datos: fíjala a mano"}
           {c.fuente === "manual" && calculada != null ? ` (calculada: ${calculada})` : ""}
         </p>
       </TableCell>

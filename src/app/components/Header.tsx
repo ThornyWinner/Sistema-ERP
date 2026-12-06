@@ -6,7 +6,7 @@
  *  - La campana de notificaciones entre usuarios (CampanaNotificaciones).
  *  - El menú de usuario: nombre, rol, email y opción de cerrar sesión.
  */
-import { User, LogOut, ChevronDown } from "lucide-react";
+import { User, LogOut, ChevronDown, Menu } from "lucide-react";
 import BuscadorGlobal from "./BuscadorGlobal";
 import CampanaNotificaciones from "./notificaciones/CampanaNotificaciones";
 import ThemeToggle from "./ThemeToggle";
@@ -23,7 +23,8 @@ import {
 } from "./ui/dropdown-menu";
 import { useNavigate } from "react-router";
 
-export default function Header() {
+/** onAbrirMenu: en pantallas chicas el menú lateral se oculta y este botón lo abre. */
+export default function Header({ onAbrirMenu }: { onAbrirMenu?: () => void } = {}) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -45,26 +46,40 @@ export default function Header() {
   };
 
   return (
-    <header className="h-16 bg-card border-b border-border px-6 flex items-center justify-between">
+    <header className="h-16 bg-card border-b border-border px-3 lg:px-6 flex items-center justify-between gap-2">
+      {/* Botón de menú (solo en celular / tableta, donde el menú lateral va oculto) */}
+      {onAbrirMenu && (
+        <button
+          type="button"
+          onClick={onAbrirMenu}
+          className="lg:hidden inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-lg hover:bg-secondary"
+          aria-label="Abrir menú"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+      )}
       {/* Buscador global: órdenes, productos, materiales y proveedores */}
-      <div className="flex-1 max-w-xl">
+      <div className="flex-1 min-w-0 max-w-xl">
         <BuscadorGlobal />
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-1 sm:gap-4">
         {/* Alternar modo claro / oscuro */}
         <ThemeToggle />
 
         {/* Campana de notificaciones entre usuarios (con contador de no leídas) */}
         <CampanaNotificaciones />
 
-        <div className="flex items-center gap-3 pl-4 border-l border-border">
+        <div className="flex items-center gap-3 sm:pl-4 sm:border-l border-border">
           {/* Menú desplegable del usuario */}
           <DropdownMenu>
             {/* Disparador: nombre, insignia de rol y avatar */}
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-3 hover:bg-secondary px-3 py-2 rounded-lg transition-colors">
-                <div className="text-right">
+              <button
+                className="flex items-center gap-3 hover:bg-secondary px-1 sm:px-3 py-2 rounded-lg transition-colors"
+                aria-label={`Mi cuenta: ${user.nombre}`}
+              >
+                <div className="text-right hidden md:block">
                   <p className="text-sm font-medium text-foreground">{user.nombre}</p>
                   <Badge variant="outline" className={`text-xs ${getRoleBadgeColor(user.rol)}`}>
                     {roleLabels[user.rol]}
@@ -73,7 +88,7 @@ export default function Header() {
                 <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center">
                   <User className="w-5 h-5 text-primary-foreground" />
                 </div>
-                <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                <ChevronDown className="w-4 h-4 text-muted-foreground hidden sm:block" />
               </button>
             </DropdownMenuTrigger>
             {/* Contenido del menú, alineado al borde derecho del disparador */}

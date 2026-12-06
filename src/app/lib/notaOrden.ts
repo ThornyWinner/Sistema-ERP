@@ -14,6 +14,7 @@ import { formatFecha, hoyISO } from "./fechas";
 import { METODO_PAGO_LABEL, formatMonto, redondearCentavos, saldoPendiente, totalPagado } from "./pagos";
 import { escaparHtml, imprimirHtml } from "./impresion";
 import { NOMBRE_EMPRESA, htmlDocumentoVenta } from "./documentoVenta";
+import { cargarContactoUsuario, textoContacto, type ContactoAsesor } from "./contactoAsesor";
 import { avanceOrden, lineasAvanceCliente, NOMBRE_TALLER } from "./avanceProduccion";
 
 export { NOMBRE_EMPRESA };
@@ -53,7 +54,7 @@ const ordenCancelada = (o: Orden) => o.estadoNombre === "Cancelada" || o.estadoP
 // ---------------------------------------------------------------- Nota imprimible
 
 /** Arma el HTML de la nota de venta de la orden. */
-export function htmlNotaOrden(orden: Orden): string {
+export function htmlNotaOrden(orden: Orden, contacto: ContactoAsesor | null = null): string {
   const e = escaparHtml;
   const productos = orden.productos ?? [];
   const subtotal = orden.subtotal ?? redondearCentavos(productos.reduce((a, p) => a + p.cantidad * (p.precioUnitario || 0), 0));
@@ -83,7 +84,7 @@ export function htmlNotaOrden(orden: Orden): string {
       ["Cliente", orden.cliente],
       ["Teléfono", orden.clienteTelefono],
       ["Correo", orden.clienteEmail],
-      ["Vendedor", orden.vendedor],
+      ["Vendedor", textoContacto(orden.vendedor, contacto)],
       ["Fecha de la orden", formatFecha(orden.fechaCreacion, FECHA_LARGA)],
       ["Fecha de entrega", formatFecha(orden.fechaEntrega, FECHA_LARGA, "Por confirmar")],
       ["Forma de pago", METODO_PAGO_LABEL[orden.metodoPago]],
@@ -121,8 +122,8 @@ export function htmlNotaOrden(orden: Orden): string {
 }
 
 /** Abre el diálogo de impresión con la nota (ahí se puede elegir "Guardar como PDF"). */
-export function imprimirNotaOrden(orden: Orden) {
-  imprimirHtml(htmlNotaOrden(orden));
+export async function imprimirNotaOrden(orden: Orden) {
+  imprimirHtml(htmlNotaOrden(orden, await cargarContactoUsuario(orden.vendedorId)));
 }
 
 // ---------------------------------------------------------------- Mensajes al cliente

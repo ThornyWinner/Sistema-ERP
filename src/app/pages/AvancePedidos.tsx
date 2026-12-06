@@ -114,14 +114,25 @@ export default function AvancePedidos() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Sin iniciar" value={conteo.sinIniciar} icon={Clock} color="danger" />
-        <StatCard title="En taller" value={conteo.enTaller} icon={Factory} color="warning" />
-        <StatCard title="Listas para entregar" value={conteo.listas} icon={PackageCheck} color="success" />
+        <StatCard title="Sin iniciar" value={conteo.sinIniciar} icon={Clock} color="warning" footer="Aún no entran a taller" />
+        <StatCard title="En taller" value={conteo.enTaller} icon={Factory} color="primary" footer="Diseño, corte, costura…" />
+        <StatCard
+          title="Listas para entregar"
+          value={conteo.listas}
+          icon={PackageCheck}
+          color="success"
+          resaltar
+          footer={conteo.listas ? "Avísale al cliente" : "Ninguna por ahora"}
+        />
         <StatCard
           title="Con entrega vencida"
           value={conteo.atrasadas}
           icon={AlertTriangle}
-          color={conteo.atrasadas > 0 ? "danger" : "primary"}
+          color="danger"
+          resaltar
+          footer={soloAtrasadas ? "Mostrando solo estas · ver todas" : conteo.atrasadas ? "Ver solo estas" : "Todo a tiempo"}
+          onClick={() => setSoloAtrasadas((v) => !v)}
+          activo={soloAtrasadas}
         />
       </div>
 
@@ -168,12 +179,23 @@ export default function AvancePedidos() {
           {abiertas.length === 0 ? "No hay órdenes abiertas." : "Ninguna orden coincide con los filtros."}
         </div>
       ) : (
+        <div className="space-y-3">
+          {/* Las etapas sin órdenes se resumen en una línea para que el tablero quepa en pantalla */}
+          {ETAPAS_TABLERO.some((col) => porEtapa(col.clave).length === 0) && (
+            <p className="text-sm text-muted-foreground">
+              Sin órdenes en:{" "}
+              {ETAPAS_TABLERO.filter((col) => porEtapa(col.clave).length === 0)
+                .map((col) => col.titulo)
+                .join(", ")}
+              .
+            </p>
+          )}
         <div className="overflow-x-auto pb-2">
           <div className="flex gap-4 min-w-max">
-            {ETAPAS_TABLERO.map((col) => {
+            {ETAPAS_TABLERO.filter((col) => porEtapa(col.clave).length > 0).map((col) => {
               const lista = porEtapa(col.clave);
               return (
-                <section key={col.clave} className="w-72 shrink-0" aria-label={col.titulo}>
+                <section key={col.clave} className="w-80 shrink-0" aria-label={col.titulo}>
                   <header className="flex items-center justify-between mb-3 px-1">
                     <h2 className="text-sm font-semibold">{col.titulo}</h2>
                     <span className="text-xs rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">{lista.length}</span>
@@ -199,6 +221,7 @@ export default function AvancePedidos() {
               );
             })}
           </div>
+        </div>
         </div>
       )}
 

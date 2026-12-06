@@ -295,6 +295,25 @@ export default function ListaTallasDialog({ open, onClose, inicial, onGuardar }:
                     ))}
                   </div>
                 </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                  <span className="text-xs text-muted-foreground">Cada persona escribe:</span>
+                  <label className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={!!p.estampaNombre}
+                      onChange={(e) => cambiarPrenda(i, { estampaNombre: e.target.checked || undefined })}
+                    />
+                    Nombre a estampar
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={!!p.estampaNumero}
+                      onChange={(e) => cambiarPrenda(i, { estampaNumero: e.target.checked || undefined })}
+                    />
+                    Número
+                  </label>
+                </div>
               </div>
             ))}
           </div>

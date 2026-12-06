@@ -4,7 +4,27 @@
  * El documento se escribe en un iframe oculto y se abre el diálogo de impresión del
  * navegador, donde el usuario puede elegir la impresora o "Guardar como PDF". Así no
  * se depende de ventanas emergentes ni de librerías para generar PDF.
+ *
+ * Todo documento impreso lleva el logo de la empresa (la versión normal, nunca la de
+ * modo oscuro): si el HTML no lo trae, imprimirHtml lo agrega arriba.
  */
+
+export const NOMBRE_EMPRESA_LOGO = "Uniformes Industriales de Saltillo";
+
+/** URL absoluta del logo para documentos impresos (el iframe no resuelve rutas relativas igual). */
+export const urlLogoImpresion = () => `${window.location.origin}/logo-uis.png`;
+
+/** Agrega el logo centrado al inicio del <body> si el documento no lo trae ya. */
+export function conLogo(html: string): string {
+  if (html.includes("logo-uis.png")) return html;
+  const logo =
+    `<div style="text-align:center;margin:0 0 14px"><img src="${urlLogoImpresion()}" alt="${NOMBRE_EMPRESA_LOGO}" ` +
+    `style="height:60px;width:auto"></div>`;
+  const cuerpo = /<body[^>]*>/i.exec(html);
+  if (!cuerpo) return logo + html;
+  const fin = cuerpo.index + cuerpo[0].length;
+  return html.slice(0, fin) + logo + html.slice(fin);
+}
 
 /** Escapa texto para insertarlo de forma segura dentro de HTML. */
 export const escaparHtml = (s: string) =>
@@ -23,7 +43,7 @@ export function imprimirHtml(html: string) {
   document.body.appendChild(iframe);
   const doc = iframe.contentDocument!;
   doc.open();
-  doc.write(html);
+  doc.write(conLogo(html));
   doc.close();
 
   const imagenes = Array.from(doc.images).filter((img) => !img.complete);

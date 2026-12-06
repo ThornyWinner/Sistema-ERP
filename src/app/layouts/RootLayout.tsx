@@ -37,6 +37,17 @@ export default function RootLayout() {
     if (!loading) setDatosListos(true);
   }, [loading]);
 
+  // Menú lateral en celular / tableta: se abre con ☰ y se cierra al navegar, al tocar
+  // fuera o con Escape.
+  const [menuMovil, setMenuMovil] = useState(false);
+  useEffect(() => setMenuMovil(false), [pathname]);
+  useEffect(() => {
+    if (!menuMovil) return;
+    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setMenuMovil(false);
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [menuMovil]);
+
   const cambiandoSeccion = useTransicionBreve(pathname, TRANSICION_SECCION_MS);
   const mostrarSkeleton = !datosListos || cambiandoSeccion;
 
@@ -50,10 +61,13 @@ export default function RootLayout() {
     // Contenedor a pantalla completa; overflow-hidden evita el scroll de la página entera.
     <div className="flex h-screen bg-background overflow-hidden">
       {/* Menú lateral de navegación (filtrado según el rol del usuario) */}
-      <Sidebar />
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <Sidebar abiertoMovil={menuMovil} />
+      {menuMovil && (
+        <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMenuMovil(false)} aria-hidden />
+      )}
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         {/* Barra superior */}
-        <Header />
+        <Header onAbrirMenu={() => setMenuMovil(true)} />
         {/* Zona desplazable donde React Router inserta la página activa */}
         <main ref={mainRef} className="flex-1 overflow-y-auto">
           {/* La página de destino se monta ya, pero se ve como su propio esqueleto */}

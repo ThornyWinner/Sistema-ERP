@@ -177,8 +177,25 @@ export default function Devoluciones() {
               )}
               {!cargando && visibles.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
-                    No hay devoluciones registradas{lista.length > 0 ? " con estos filtros" : ""}.
+                  <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                    {lista.length > 0 ? (
+                      "Ninguna devolución coincide con la búsqueda o los filtros."
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="font-medium text-foreground">Sin devoluciones ni cambios. ¡Bien!</p>
+                        <p>
+                          Cuando un cliente regrese piezas o pida otra talla, abre su orden y usa{" "}
+                          <span className="font-medium text-foreground">«Registrar devolución o cambio»</span>; aparecerá aquí.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => navigate("/ordenes")}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          Ir a mis órdenes
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               )}

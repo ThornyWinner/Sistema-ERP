@@ -6,6 +6,8 @@
  *  - Respuestas: una fila por persona; el vendedor puede capturar, corregir o borrar.
  *  - Crear orden: abre el formulario con una partida por prenda y talla. Al guardarla,
  *    la lista queda ligada a la orden y se cierra (ya no acepta respuestas).
+ *  - Nombre y número a estampar (sql/diseno_archivos_estampado.sql): se ven junto a la
+ *    talla, se avisa si un número se repite y se descarga el CSV por prenda para Diseño.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -14,6 +16,7 @@ import {
   ArrowLeft,
   ClipboardList,
   Copy,
+  Download,
   History,
   Loader2,
   Lock,
@@ -51,6 +54,7 @@ import {
   type RespuestaTallas,
 } from "../../lib/listasTallas";
 import { confirmar } from "../../components/Confirmar";
+import { csvPrenda, descargarTexto, filasPrenda, nombreArchivoCsv, numerosRepetidos, pideEstampado } from "../../lib/estampado";
 
 export default function ListaTallasDetalle() {
   const { id = "" } = useParams();
@@ -312,6 +316,7 @@ export default function ListaTallasDetalle() {
                   {c.total} pzs{c.sinTalla > 0 && ` · ${c.sinTalla} sin elegir`}
                 </p>
               </div>
+              {pideEstampado(c.producto) && <EstampadoPrenda lista={lista} respuestas={respuestas} clave={c.producto.clave} />}
               <div className="flex flex-wrap gap-2">
                 {c.porTalla.map((x) => (
                   <div
@@ -396,6 +401,13 @@ export default function ListaTallasDetalle() {
                       {lista.productos.map((p) => (
                         <td key={p.clave} className="px-4 py-2">
                           {r.tallas[p.clave] ?? <span className="text-muted-foreground">—</span>}
+                          {(r.estampado?.[p.clave]?.nombre || r.estampado?.[p.clave]?.numero) && (
+                            <span className="block text-xs text-muted-foreground whitespace-nowrap">
+                              {[r.estampado[p.clave]?.nombre, r.estampado[p.clave]?.numero && `#${r.estampado[p.clave]?.numero}`]
+                                .filter(Boolean)
+                                .join(" ")}
+                            </span>
+                          )}
                         </td>
                       ))}
                       <td className="px-4 py-2 text-muted-foreground">{r.notas ?? ""}</td>
@@ -488,6 +500,7 @@ function CapturaManualDialog({
   const [area, setArea] = useState(respuesta?.area ?? "");
   const [notas, setNotas] = useState(respuesta?.notas ?? "");
   const [tallas, setTallas] = useState<Record<string, string>>(respuesta?.tallas ?? {});
+  const [estampado, setEstampado] = useState<Record<string, { nombre?: string; numero?: string }>>(respuesta?.estampado ?? {});
   const [guardando, setGuardando] = useState(false);
 
   const guardar = async (e: React.FormEvent) => {
@@ -500,9 +513,14 @@ function CapturaManualDialog({
       toast.error("Elige al menos una talla");
       return;
     }
+    const numeroMal = lista.productos.find((p) => tallas[p.clave] && p.estampaNumero && estampado[p.clave]?.numero && !/^[0-9]{1,3}$/.test(estampado[p.clave]!.numero!.trim()));
+    if (numeroMal) {
+      toast.error(`El número de ${numeroMal.nombre} debe ser de 1 a 3 dígitos`);
+      return;
+    }
     setGuardando(true);
     try {
-      await guardarRespuesta(lista.id, { nombre, area, tallas, notas }, respuesta?.id);
+      await guardarRespuesta(lista.id, { nombre, area, tallas, notas, estampado }, respuesta?.id);
       await onGuardada();
     } catch (err) {
       toast.error("No se pudo guardar", { description: (err as Error).message });
@@ -555,6 +573,33 @@ function CapturaManualDialog({
                   </option>
                 ))}
               </select>
+              {tallas[p.clave] && pideEstampado(p) && (
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {p.estampaNombre && (
+                    <input
+                      value={estampado[p.clave]?.nombre ?? ""}
+                      onChange={(e) => setEstampado({ ...estampado, [p.clave]: { ...estampado[p.clave], nombre: e.target.value } })}
+                      className={`${claseCampo} ${p.estampaNumero ? "col-span-2" : "col-span-3"}`}
+                      maxLength={20}
+                      placeholder="Nombre a estampar"
+                      aria-label={`Nombre a estampar en ${p.nombre}`}
+                    />
+                  )}
+                  {p.estampaNumero && (
+                    <input
+                      value={estampado[p.clave]?.numero ?? ""}
+                      onChange={(e) =>
+                        setEstampado({ ...estampado, [p.clave]: { ...estampado[p.clave], numero: e.target.value.replace(/\D/g, "").slice(0, 3) } })
+                      }
+                      className={claseCampo}
+                      inputMode="numeric"
+                      maxLength={3}
+                      placeholder="Número"
+                      aria-label={`Número en ${p.nombre}`}
+                    />
+                  )}
+                </div>
+              )}
             </div>
           ))}
           <div>
@@ -578,5 +623,34 @@ function CapturaManualDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Nombres y números de una prenda: faltantes, repetidos y CSV para Diseño. */
+function EstampadoPrenda({ lista, respuestas, clave }: { lista: ListaTallas; respuestas: RespuestaTallas[]; clave: string }) {
+  const prenda = lista.productos.find((p) => p.clave === clave)!;
+  const filas = filasPrenda(
+    { listaId: lista.id, titulo: lista.titulo, productos: lista.productos, personas: respuestas.map((r) => ({ ...r, estampado: r.estampado ?? {} })) },
+    prenda
+  );
+  const faltan = filas.filter((f) => (prenda.estampaNombre && !f.nombre) || (prenda.estampaNumero && !f.numero)).length;
+  const repetidos = numerosRepetidos(filas);
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-muted-foreground">
+        {[prenda.estampaNombre && "nombre", prenda.estampaNumero && "número"].filter(Boolean).join(" y ")} a estampar
+        {faltan > 0 && <span className="text-status-pending-text font-medium"> · {faltan} sin capturar</span>}
+        {repetidos.size > 0 && <span className="text-status-pending-text font-medium"> · número repetido: {[...repetidos].join(", ")}</span>}
+      </span>
+      {filas.length > 0 && (
+        <button
+          type="button"
+          onClick={() => descargarTexto(nombreArchivoCsv(lista.ordenFolio ?? lista.titulo, prenda), csvPrenda(prenda, filas))}
+          className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 hover:bg-secondary"
+        >
+          <Download className="w-3 h-3" /> CSV para Diseño
+        </button>
+      )}
+    </div>
   );
 }

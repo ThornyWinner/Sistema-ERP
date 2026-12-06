@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { CheckCircle2, Circle, Clock, Loader2, PackageCheck, RefreshCw, Star, XCircle } from "lucide-react";
 import PaginaPublica, { TarjetaPublica } from "../../components/PaginaPublica";
+import ContactoAsesor from "../../components/ContactoAsesor";
 import { cargarSeguimiento, ordenDeSeguimiento, type Seguimiento } from "../../lib/seguimientoPublico";
 import { FLUJO_TALLERES, NOMBRE_TALLER, avanceOrden, avanceProducto, haceCuanto } from "../../lib/avanceProduccion";
 import { formatFecha, textoDiasRestantes } from "../../lib/fechas";
@@ -200,10 +201,8 @@ export default function SeguimientoPedido() {
 
       {!cancelada && datos.total > 0 && <PagoTransferencia token={token} datos={datos} onEnviado={() => void cargar()} />}
 
-      <p className="text-center text-xs text-muted-foreground">
-        Actualizado {haceCuanto(datos.consultado) || "hace un momento"}
-        {datos.vendedor && <> · ¿Dudas? Escríbele a {datos.vendedor}, tu asesor de ventas.</>}
-      </p>
+      <ContactoAsesor tipo="pedido" token={token} nombre={datos.vendedor} referencia={`mi pedido ${datos.folio}`} />
+      <p className="text-center text-xs text-muted-foreground">Actualizado {haceCuanto(datos.consultado) || "hace un momento"}</p>
     </PaginaPublica>
   );
 }

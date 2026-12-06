@@ -32,6 +32,8 @@ export interface User {
   /** Fecha del último acceso ya formateada para mostrar, o 'Nunca'. */
   ultimoAcceso: string;
   email?: string;
+  /** Teléfono / WhatsApp a 10 dígitos (sql/contacto_asesor.sql); lo ve el cliente en sus enlaces. */
+  telefono?: string;
 }
 
 /** Acciones permitidas (ver/crear/editar/eliminar) sobre un módulo. */

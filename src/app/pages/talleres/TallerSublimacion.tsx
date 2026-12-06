@@ -33,7 +33,7 @@ export default function TallerSublimacion() {
         fechaEntrega: orden.fechaEntrega,
         estado: producto.progreso.sublimacion || "pending",
         avance: supervision.avanceDe(producto),
-        detalles: ficha.boton(orden, producto),
+        detalles: ficha.boton(orden, producto, "sublimacion"),
       }))
   );
 

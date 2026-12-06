@@ -45,6 +45,8 @@ import {
 import { Badge } from '../components/ui/badge';
 import { UserPlus, Pencil, Trash2, Shield, AlertTriangle, Search } from 'lucide-react';
 import { useBusquedaUrl } from '../hooks/useBusquedaUrl';
+import { supabase } from '../lib/supabase';
+import { formatoTelefono, normalizarTelefono } from '../lib/contactoAsesor';
 import { toast } from 'sonner';
 
 export default function GestionUsuarios() {
@@ -68,7 +70,21 @@ export default function GestionUsuarios() {
   // true mientras se elimina (deshabilita los botones del diálogo de confirmación).
   const [deleting, setDeleting] = useState(false);
   // Campos del formulario del diálogo.
+  // Teléfonos por usuario (sql/contacto_asesor.sql). Se cargan aparte para que, si aún no
+  // se aplica ese script, el resto de la pantalla siga funcionando (null = sin columna).
+  const [telefonos, setTelefonos] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    supabase
+      .from('usuarios')
+      .select('id,telefono')
+      .then(({ data, error }) => {
+        if (error) return setTelefonos(null);
+        setTelefonos(Object.fromEntries(((data as { id: string; telefono: string | null }[]) ?? []).map((r) => [r.id, r.telefono ?? ''])));
+      });
+  }, [users]);
+
   const [formData, setFormData] = useState({
+    telefono: '',
     nombre: '',
     username: '',
     password: '',
@@ -106,6 +122,13 @@ export default function GestionUsuarios() {
    */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const telefono = normalizarTelefono(formData.telefono);
+    if (telefono && telefono.length !== 10) {
+      toast.error('El teléfono lleva 10 dígitos');
+      return;
+    }
+    // Sin la columna (falta el SQL) no se manda, para no romper el guardado.
+    const conTelefono = telefonos ? { telefono } : {};
     setSaving(true);
 
     try {
@@ -116,6 +139,7 @@ export default function GestionUsuarios() {
           rol: formData.rol,
           email: formData.email,
           estado: formData.estado,
+          ...conTelefono,
         });
         toast.success('Usuario actualizado correctamente');
       } else {
@@ -126,6 +150,7 @@ export default function GestionUsuarios() {
           email: formData.email,
           estado: formData.estado,
           ultimoAcceso: 'Nunca',
+          ...conTelefono,
         }, formData.password);
         toast.success('Usuario creado correctamente');
       }
@@ -146,6 +171,7 @@ export default function GestionUsuarios() {
       rol: 'vendedor',
       email: '',
       estado: 'activo',
+      telefono: '',
     });
     setEditingUser(null);
     setIsDialogOpen(false);
@@ -162,6 +188,7 @@ export default function GestionUsuarios() {
         rol: user.rol,
         email: user.email || '',
         estado: user.estado,
+        telefono: telefonos?.[user.id] ?? '',
       });
       setEditingUser(userId);
       setIsDialogOpen(true);
@@ -265,6 +292,25 @@ export default function GestionUsuarios() {
                 />
               </div>
 
+              {telefonos && (
+                <div className="space-y-2">
+                  <Label htmlFor="telefono">Teléfono / WhatsApp</Label>
+                  <Input
+                    id="telefono"
+                    type="tel"
+                    inputMode="tel"
+                    value={formData.telefono}
+                    onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
+                    placeholder="844 123 4567"
+                    maxLength={16}
+                    aria-describedby="telefono-ayuda"
+                  />
+                  <p id="telefono-ayuda" className="text-xs text-muted-foreground">
+                    10 dígitos. El cliente lo ve, junto con el correo, en los enlaces y documentos que atiende este usuario.
+                  </p>
+                </div>
+              )}
+
               <div className="space-y-2">
                 <Label htmlFor="rol">Rol</Label>
                 <Select
@@ -354,6 +400,9 @@ export default function GestionUsuarios() {
                     <p className="font-medium">{user.nombre}</p>
                     {user.email && (
                       <p className="text-sm text-muted-foreground">{user.email}</p>
+                    )}
+                    {telefonos?.[user.id] && (
+                      <p className="text-sm text-muted-foreground">{formatoTelefono(telefonos[user.id])}</p>
                     )}
                   </div>
                 </TableCell>

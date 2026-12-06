@@ -3,9 +3,14 @@
  *
  * Muestra un título, un valor destacado, un icono de color y, opcionalmente, una
  * tendencia porcentual (↑ verde / ↓ roja) y un pie de tarjeta con contenido libre.
+ *
+ * Si recibe `to` (enlace) u `onClick` (p. ej. para filtrar la lista de abajo) se vuelve
+ * un botón/enlace con foco visible y `activo` la marca como el filtro elegido. Las
+ * tarjetas que no hacen nada no cambian al pasar el mouse, para no parecer clicables.
  */
 import { LucideIcon } from "lucide-react";
 import { ReactNode } from "react";
+import { Link } from "react-router";
 
 interface StatCardProps {
   title: string;
@@ -22,6 +27,14 @@ interface StatCardProps {
   color?: "primary" | "warning" | "danger" | "success";
   /** Contenido adicional bajo el valor (texto, enlaces...). */
   footer?: ReactNode;
+  /** Lleva a otra pantalla al hacer clic. */
+  to?: string;
+  /** Acción al hacer clic (p. ej. filtrar la tabla de la página). */
+  onClick?: () => void;
+  /** Marca la tarjeta como el filtro activo (solo con onClick). */
+  activo?: boolean;
+  /** Pinta el valor del color del esquema cuando es distinto de cero (alertas). */
+  resaltar?: boolean;
 }
 
 // Clases de fondo y color del icono para cada esquema.
@@ -32,6 +45,13 @@ const colorConfig = {
   success: "bg-status-completed-bg text-status-completed"
 };
 
+const colorValor = {
+  primary: "text-primary",
+  warning: "text-status-in-progress",
+  danger: "text-status-pending",
+  success: "text-status-completed",
+};
+
 export default function StatCard({
   title,
   value,
@@ -40,30 +60,64 @@ export default function StatCard({
   trend,
   color = "primary",
   footer,
+  to,
+  onClick,
+  activo = false,
+  resaltar = false,
 }: StatCardProps) {
-  return (
-    <div className="bg-card rounded-lg border border-border p-6 hover:shadow-md transition-shadow">
-      <div className="flex items-start justify-between">
-        <div className="flex-1">
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <p className="text-3xl font-semibold text-foreground mb-2">{value}</p>
-          {/* Tendencia opcional: flecha y porcentaje en valor absoluto */}
-          {trend && (
-            <p
-              className={`text-sm font-medium ${
-                trend.isPositive ? "text-status-completed" : "text-status-pending"
-              }`}
-            >
-              {trend.isPositive ? "↑" : "↓"} {Math.abs(trend.value)}%
-            </p>
-          )}
-          {footer && <div className="mt-3 text-sm text-muted-foreground">{footer}</div>}
-        </div>
-        {/* Icono a la derecha con el color elegido */}
-        <div className={`p-3 rounded-lg ${colorConfig[color]}`}>
-          <Icon className="w-6 h-6" />
-        </div>
+  const interactiva = !!(to || onClick);
+  const cero = value === 0 || value === "0" || value === "$0";
+  const clase = `flex flex-col justify-start w-full h-full text-left bg-card rounded-lg border p-5 transition-[box-shadow,border-color] ${
+    activo ? "border-primary ring-2 ring-primary/30" : "border-border"
+  } ${
+    interactiva
+      ? "cursor-pointer hover:shadow-md hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      : ""
+  }`;
+
+  const contenido = (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-muted-foreground">{title}</p>
+        <p
+          className={`mt-1 text-2xl font-semibold tabular-nums ${
+            resaltar && !cero ? colorValor[color] : cero ? "text-muted-foreground" : "text-foreground"
+          }`}
+        >
+          {value}
+        </p>
+        {/* Tendencia opcional: flecha y porcentaje en valor absoluto */}
+        {trend && (
+          <p
+            className={`text-sm font-medium ${
+              trend.isPositive ? "text-status-completed" : "text-status-pending"
+            }`}
+          >
+            {trend.isPositive ? "↑" : "↓"} {Math.abs(trend.value)}%
+          </p>
+        )}
+        {footer && <div className="mt-1 text-xs text-muted-foreground">{footer}</div>}
+      </div>
+      {/* Icono a la derecha con el color elegido */}
+      <div className={`shrink-0 p-2 rounded-lg ${colorConfig[color]}`} aria-hidden>
+        <Icon className="w-5 h-5" />
       </div>
     </div>
   );
+
+  if (to) {
+    return (
+      <Link to={to} className={clase}>
+        {contenido}
+      </Link>
+    );
+  }
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} aria-pressed={activo} className={clase}>
+        {contenido}
+      </button>
+    );
+  }
+  return <div className={clase}>{contenido}</div>;
 }

@@ -243,6 +243,15 @@ Al terminar un taller, el trigger `trg_produccion_taller_avisos` crea notificaci
 - Mano de obra: el costo diario de cada persona (`salario_diario × factor_mano_obra`, 7/6 por omisión) se reparte entre las piezas que reportó ese día en la tableta.
 - Indirectos: porcentaje de `parametros_produccion`.
 
+**Bordado ampliado** (`sql/bordado_mejoras.sql`):
+
+- Lectura de ponchados en el navegador (`lib/lectorPonchado.ts`: .dst, .pes, .exp, .jef). La lectura se guarda en `ponchados_logo` (puntadas por color, medidas, recortes) y se borra sola si cambia el archivo del logo. .emb, .vp3, .hus y .xxx no se leen: los datos se capturan a mano.
+- Máquinas: `maquinas.ppm` y `servicio_cada_millones`; bitácora `servicios_maquina`; `estado_maquinas_bordado()` estima las puntadas desde el último servicio (piezas reportadas × puntadas ÷ cabezas).
+- Capacidad de Bordado en horas de máquina (Σ cabezas activas × jornada × eficiencia de `parametros_diseno`); la cola se mide en horas con `minutos_bordado(puntadas)`.
+- Hoja de máquina y consumo: orden de colores con aguja; hilo (metros por millar) y entretela estimados contra existencia; `registrar_consumo_bordado` genera las salidas del kárdex ligadas a la orden (`consumos_bordado`).
+- Prendas del cliente (`recepciones_prendas`, folio RP) y piezas dañadas (`mermas_produccion`, `reportar_merma` desde la tableta con PIN).
+- Bono por millar de puntadas (`parametros_produccion.bono_bordado_millar`, `produccion_puntadas_empleados`) que la prenómina suma al ajuste; el costeo reparte la mano de obra de Bordado por minutos de máquina.
+
 ---
 
 ### 3.7 Notificaciones

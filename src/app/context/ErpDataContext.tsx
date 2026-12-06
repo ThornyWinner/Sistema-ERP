@@ -50,7 +50,8 @@ type ErpData = {
   /** Mensaje del primer error de carga, o null si todo fue bien. */
   error: string | null;
   /** Vuelve a descargar todos los datos. */
-  refresh: () => Promise<void>;
+  /** Recarga todo. `silencioso`: sin mostrar «Cargando…» (actualizaciones en vivo). */
+  refresh: (opciones?: { silencioso?: boolean }) => Promise<void>;
   /** Guarda una orden nueva y devuelve su folio (generado por la base de datos). */
   crearOrden: (orden: Orden) => Promise<{ id: string; folio: string }>;
   /** Cambia el estado (pendiente / en proceso / completado) de un producto en un taller. */
@@ -250,9 +251,9 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
    * Descarga todos los datos del ERP en paralelo y los transforma al formato de la UI.
    * useCallback mantiene la misma referencia entre renders para usarla en dependencias.
    */
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (opciones?: { silencioso?: boolean }) => {
     const carga = ++ultimaCarga.current;
-    setLoading(true);
+    if (!opciones?.silencioso) setLoading(true);
     setError(null);
     // Las cinco consultas se lanzan a la vez para reducir el tiempo de carga.
     const [materialesResult, productosResult, proveedoresResult, ordenesResult, pagosResult] = await Promise.all([

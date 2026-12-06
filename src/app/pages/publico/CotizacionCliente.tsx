@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { CheckCircle2, Loader2, MessageSquareWarning, Printer, RefreshCw, ThumbsDown, XCircle } from "lucide-react";
 import PaginaPublica, { TarjetaPublica } from "../../components/PaginaPublica";
+import ContactoAsesor from "../../components/ContactoAsesor";
 import {
   cargarCotizacionPublica,
   responderCotizacionPublica,
@@ -364,9 +365,7 @@ export default function CotizacionCliente() {
         )}
       </div>
 
-      <p className="text-center text-xs text-muted-foreground print:hidden">
-        {c.vendedor ? `¿Dudas? Escríbele a ${c.vendedor}, tu asesor de ventas.` : "¿Dudas? Comunícate con tu asesor de ventas."}
-      </p>
+      <ContactoAsesor tipo="cotizacion" token={token} nombre={c.vendedor} referencia={`la cotización ${c.folio}`} />
     </PaginaPublica>
   );
 }

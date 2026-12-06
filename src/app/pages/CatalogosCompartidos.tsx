@@ -181,11 +181,12 @@ export default function CatalogosCompartidos() {
       </div>
 
       {!cargando && fotos.total > 0 && fotos.con < fotos.total / 2 && (
-        <div className="flex items-start gap-3 rounded-lg px-4 py-3 bg-status-pending-bg text-status-pending-text text-sm" role="status">
-          <ImageOff className="w-5 h-5 shrink-0 mt-0.5" aria-hidden />
-          <p>
-            Solo {fotos.con} de {fotos.total} productos tienen foto. El catálogo funciona, pero se vende mucho mejor con fotos: cárgalas en{" "}
-            <Link to="/inventario/productos" className="underline font-medium">
+        <div className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm" role="status">
+          <ImageOff className="w-5 h-5 shrink-0 mt-0.5 text-status-in-progress" aria-hidden />
+          <p className="text-muted-foreground">
+            <span className="font-medium text-foreground">Consejo: agrega fotos.</span> {fotos.con} de {fotos.total} productos tienen foto; el
+            catálogo funciona igual, pero con fotos el cliente se anima más. Se cargan en{" "}
+            <Link to="/inventario/productos" className="font-medium text-primary hover:underline">
               Inventario de productos
             </Link>{" "}
             (editar producto → imagen).
@@ -288,6 +289,13 @@ export default function CatalogosCompartidos() {
 
       {/* Catálogos */}
       <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-primary" aria-hidden />
+            Mis catálogos
+            {catalogos.length > 0 && <span className="text-sm font-normal text-muted-foreground">{catalogos.length}</span>}
+          </CardTitle>
+        </CardHeader>
         <CardContent className="p-0 overflow-x-auto">
           <Table>
             <TableHeader>

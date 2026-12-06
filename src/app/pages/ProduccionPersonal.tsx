@@ -8,7 +8,9 @@
  *                     avance del taller se recalcula solo).
  *  - Personal y PIN:  taller de cada empleado, su PIN de la tableta y el modo de la
  *                     pantalla de cada taller (sencillo / detallado), con el enlace a la tableta.
- *  - Máquinas:        catálogo de máquinas por taller.
+ *  - Máquinas:        catálogo de máquinas por taller. Con sql/bordado_mejoras.sql, además
+ *                     la velocidad de cada bordadora, cada cuántos millones de puntadas toca
+ *                     servicio, su activo fijo y el panel de mantenimiento (contador y bitácora).
  *
  * Admin primario: todo. Admin secundario: solo consulta los reportes.
  */
@@ -38,6 +40,7 @@ import {
   type TallerTableta,
 } from "../lib/reporteProduccion";
 import { confirmar } from "../components/Confirmar";
+import MantenimientoBordado from "../components/maquinas/MantenimientoBordado";
 import StatCard from "../components/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/Card";
 import { Button } from "../components/ui/button";
@@ -68,6 +71,10 @@ interface Maquina {
   orden: number;
   activo: boolean;
   notas: string | null;
+  /** sql/bordado_mejoras.sql (undefined sin la migración). */
+  ppm?: number | null;
+  servicio_cada_millones?: number | null;
+  activo_id?: string | null;
 }
 interface EmpleadoFila {
   id: string;
@@ -712,7 +719,18 @@ function DialogoPin({
 // Máquinas
 // =====================================================================================
 
-type FormMaquina = { id: string | null; taller_id: string; nombre: string; marca: string; modelo: string; cabezas: string; notas: string };
+type FormMaquina = {
+  id: string | null;
+  taller_id: string;
+  nombre: string;
+  marca: string;
+  modelo: string;
+  cabezas: string;
+  notas: string;
+  ppm: string;
+  servicio: string;
+  activoId: string;
+};
 
 function PestanaMaquinas({
   talleres,
@@ -725,11 +743,45 @@ function PestanaMaquinas({
 }) {
   const [form, setForm] = useState<FormMaquina | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [activos, setActivos] = useState<{ id: string; codigo: string; nombre: string }[]>([]);
+  // Columnas de sql/bordado_mejoras.sql (si alguna máquina las trae, la migración ya está).
+  const conMejoras = maquinas.some((m) => m.ppm !== undefined);
+  const conActivo = maquinas.some((m) => m.activo_id !== undefined);
+  const tallerBordado = talleres.find((t) => t.nombre === "bordado")?.id;
 
-  const nueva = (tallerId: string): FormMaquina => ({ id: null, taller_id: tallerId, nombre: "", marca: "", modelo: "", cabezas: "", notas: "" });
+  useEffect(() => {
+    if (!conActivo) return;
+    supabase
+      .from("activos")
+      .select("id,codigo,nombre")
+      .neq("estado", "baja")
+      .order("codigo")
+      .then(({ data }) => setActivos((data as any[]) ?? []));
+  }, [conActivo]);
+
+  const nueva = (tallerId: string): FormMaquina => ({
+    id: null,
+    taller_id: tallerId,
+    nombre: "",
+    marca: "",
+    modelo: "",
+    cabezas: "",
+    notas: "",
+    ppm: "",
+    servicio: "",
+    activoId: "",
+  });
+  const numMal = (v: string, min: number, max: number) => v.trim() !== "" && !(Number(v) >= min && Number(v) <= max);
+  const errorForm = !form
+    ? null
+    : numMal(form.ppm, 100, 2000)
+    ? "La velocidad va de 100 a 2,000 puntadas por minuto."
+    : numMal(form.servicio, 0.1, 99999)
+    ? "El servicio va en millones de puntadas (p. ej. 50)."
+    : null;
 
   const guardar = async () => {
-    if (!form || !form.nombre.trim()) return;
+    if (!form || !form.nombre.trim() || errorForm) return;
     setGuardando(true);
     const fila = {
       taller_id: form.taller_id,
@@ -738,6 +790,10 @@ function PestanaMaquinas({
       modelo: form.modelo.trim() || null,
       cabezas: form.cabezas ? Number(form.cabezas) : null,
       notas: form.notas.trim() || null,
+      ...(conMejoras
+        ? { ppm: form.ppm ? Math.round(Number(form.ppm)) : null, servicio_cada_millones: form.servicio ? Number(form.servicio) : null }
+        : {}),
+      ...(conActivo ? { activo_id: form.activoId || null } : {}),
     };
     const { error } = form.id
       ? await supabase.from("maquinas").update(fila).eq("id", form.id)
@@ -762,6 +818,8 @@ function PestanaMaquinas({
   };
 
   return (
+    <div className="space-y-6">
+      <MantenimientoBordado editable recargarClave={maquinas} />
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {talleres.map((t) => {
         const lista = maquinas.filter((m) => m.taller_id === t.id);
@@ -783,7 +841,14 @@ function PestanaMaquinas({
                       <div className="flex-1 min-w-0">
                         <p className="font-medium">{m.nombre}</p>
                         <p className="text-xs text-muted-foreground">
-                          {[m.marca, m.modelo, m.cabezas && `${m.cabezas} cabeza${m.cabezas === 1 ? "" : "s"}`].filter(Boolean).join(" · ") || "—"}
+                          {[
+                            m.marca,
+                            m.modelo,
+                            m.cabezas && `${m.cabezas} cabeza${m.cabezas === 1 ? "" : "s"}`,
+                            m.ppm && `${m.ppm.toLocaleString("es-MX")} ppm`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
                           {!m.activo && " · fuera de servicio"}
                         </p>
                       </div>
@@ -799,6 +864,9 @@ function PestanaMaquinas({
                             modelo: m.modelo ?? "",
                             cabezas: m.cabezas ? String(m.cabezas) : "",
                             notas: m.notas ?? "",
+                            ppm: m.ppm ? String(m.ppm) : "",
+                            servicio: m.servicio_cada_millones ? String(m.servicio_cada_millones) : "",
+                            activoId: m.activo_id ?? "",
                           })
                         }
                       >
@@ -847,18 +915,56 @@ function PestanaMaquinas({
                   onChange={(e) => setForm({ ...form, cabezas: e.target.value })}
                 />
               </div>
+              {conMejoras && form.taller_id === tallerBordado && (
+                <>
+                  <div className="space-y-1">
+                    <Label htmlFor="mq-ppm">Velocidad (puntadas/min)</Label>
+                    <Input id="mq-ppm" inputMode="numeric" value={form.ppm} onChange={(e) => setForm({ ...form, ppm: e.target.value })} placeholder="700" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="mq-servicio">Servicio cada (millones de puntadas)</Label>
+                    <Input
+                      id="mq-servicio"
+                      inputMode="decimal"
+                      value={form.servicio}
+                      onChange={(e) => setForm({ ...form, servicio: e.target.value })}
+                      placeholder="50"
+                    />
+                  </div>
+                </>
+              )}
+              {conActivo && (
+                <div className="col-span-2 space-y-1">
+                  <Label htmlFor="mq-activo">Activo fijo</Label>
+                  <select
+                    id="mq-activo"
+                    value={form.activoId}
+                    onChange={(e) => setForm({ ...form, activoId: e.target.value })}
+                    className="w-full rounded-md border border-border bg-secondary px-3 py-2 text-sm"
+                  >
+                    <option value="">Sin ligar</option>
+                    {activos.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.codigo} · {a.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="col-span-2 space-y-1">
                 <Label htmlFor="mq-notas">Notas</Label>
                 <Input id="mq-notas" value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} />
               </div>
+              {errorForm && <p className="col-span-2 text-sm text-muted-foreground">{errorForm}</p>}
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button>
-            <Button onClick={() => void guardar()} disabled={!form?.nombre.trim() || guardando}>Guardar</Button>
+            <Button onClick={() => void guardar()} disabled={!form?.nombre.trim() || !!errorForm || guardando}>Guardar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
     </div>
   );
 }

@@ -176,7 +176,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Supabase devuelve un usuario sin identidades cuando el correo ya está registrado.
     if (!data.user || data.user.identities?.length === 0) throw new Error('Ese correo ya tiene una cuenta registrada');
     const authId = data.user.id;
-    const perfil = { rol_id: rolId, nombre: newUser.nombre, username: newUser.username, email: newUser.email, estado: newUser.estado };
+    const perfil: Record<string, unknown> = { rol_id: rolId, nombre: newUser.nombre, username: newUser.username, email: newUser.email, estado: newUser.estado };
+    if (newUser.telefono) perfil.telefono = newUser.telefono;
 
     const { data: actualizado, error: updateError } = await supabase.from('usuarios').update(perfil).eq('auth_user_id', authId).select('id');
     let perfilError = updateError;
@@ -217,6 +218,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // El correo ya lo guardó la RPC (no se manda aquí para no dejar perfil y acceso distintos).
     const row: Record<string, unknown> = { nombre: updates.nombre, username: updates.username, estado: updates.estado };
     if (updates.rol) row.rol_id = await getRoleId(updates.rol);
+    if (updates.telefono !== undefined) row.telefono = updates.telefono || null;
     const { data, error } = await supabase.from('usuarios').update(row).eq('id', id).select(USER_FIELDS).single();
     if (error) throw new Error(error.code === '23505' ? 'El usuario o el email ya existen' : error.message);
     if (id === user?.id) setUser(mapUser(data));

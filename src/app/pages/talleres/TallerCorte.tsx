@@ -32,7 +32,7 @@ export default function TallerCorte() {
         fechaEntrega: orden.fechaEntrega,
         estado: producto.progreso.corte || "pending",
         avance: supervision.avanceDe(producto),
-        detalles: ficha.boton(orden, producto),
+        detalles: ficha.boton(orden, producto, "corte"),
       }))
   );
 

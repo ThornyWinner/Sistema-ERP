@@ -16,7 +16,7 @@
  * admin primario cualquiera; admin secundario y vendedor las suyas (lo exige la BD).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
   CalendarClock,
@@ -46,6 +46,7 @@ import { hasPermission } from "../utils/permissions";
 import { useBusquedaUrl } from "../hooks/useBusquedaUrl";
 import { Card, CardContent } from "../components/Card";
 import StatCard from "../components/StatCard";
+import FiltroChips from "../components/FiltroChips";
 import DesgloseImportes from "../components/DesgloseImportes";
 import ContactarClienteDialog from "../components/ContactarClienteDialog";
 import NuevaOrdenMultiProducto, {
@@ -103,6 +104,15 @@ const FILTROS: { valor: Filtro; texto: string }[] = [
   { valor: "rechazada", texto: "Rechazadas" },
   { valor: "todas", texto: "Todas" },
 ];
+
+/** ¿La cotización entra en el filtro? */
+function pasaFiltro(c: Cotizacion, filtro: Filtro): boolean {
+  const v = estadoVisible(c);
+  if (filtro === "abiertas") return estaAbierta(c) && v !== "vencida";
+  if (filtro === "vencidas") return v === "vencida";
+  if (filtro === "convertida" || filtro === "rechazada") return c.estado === filtro;
+  return true;
+}
 
 const CLASE_ESTADO: Record<EstadoVisible, string> = {
   borrador: "bg-secondary text-muted-foreground",
@@ -186,6 +196,16 @@ export default function Cotizaciones() {
   const [borrar, setBorrar] = useState<Cotizacion | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const location = useLocation();
+  const [params, setParams] = useSearchParams();
+
+  // Acceso rápido del Dashboard: /cotizaciones?nueva=1 abre el formulario vacío.
+  useEffect(() => {
+    if (!params.get("nueva")) return;
+    if (puedeCrear) setFormulario({ tipo: "cotizacion", editando: null, inicial: null, titulo: "Nueva Cotización" });
+    const resto = new URLSearchParams(params);
+    resto.delete("nueva");
+    setParams(resto, { replace: true });
+  }, [params, setParams, puedeCrear]);
 
   // Cotización pedida desde otra pantalla (prospecto o solicitud del catálogo).
   useEffect(() => {
@@ -235,7 +255,8 @@ export default function Cotizaciones() {
   // ---------------------------------------------------------------- indicadores
   const indicadores = useMemo(() => {
     const abiertas = cotizaciones.filter((c) => estaAbierta(c) && estadoVisible(c) !== "vencida");
-    const porVencer = abiertas.filter((c) => (diasRestantes(c.vigencia) ?? 99) <= 3);
+    // Las aceptadas ya no vencen: el cliente dijo que sí, falta convertirlas en orden.
+    const porVencer = abiertas.filter((c) => c.estado !== "aceptada" && (diasRestantes(c.vigencia) ?? 99) <= 3);
     const mes = new Date().toISOString().slice(0, 7);
     const convertidasMes = cotizaciones.filter((c) => c.estado === "convertida" && (c.cerradaAt ?? "").startsWith(mes));
     const cerradas = cotizaciones.filter((c) => ["convertida", "rechazada", "vencida"].includes(estadoVisible(c)));
@@ -251,18 +272,16 @@ export default function Cotizaciones() {
     };
   }, [cotizaciones]);
 
-  const filtradas = useMemo(() => {
+  // Las que coinciden con la búsqueda (para los conteos de cada filtro).
+  const buscadas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return cotizaciones.filter((c) => {
-      const v = estadoVisible(c);
-      if (filtro === "abiertas" && !(estaAbierta(c) && v !== "vencida")) return false;
-      if (filtro === "vencidas" && v !== "vencida") return false;
-      if ((filtro === "convertida" || filtro === "rechazada") && c.estado !== filtro) return false;
-      if (!q) return true;
-      return [c.folio, c.cliente, c.clienteTelefono, c.clienteEmail, c.vendedor, c.ordenFolio, ...c.partidas.map((p) => p.nombre)]
-        .some((x) => x?.toLowerCase().includes(q));
-    });
-  }, [cotizaciones, busqueda, filtro]);
+    if (!q) return cotizaciones;
+    return cotizaciones.filter((c) =>
+      [c.folio, c.cliente, c.clienteTelefono, c.clienteEmail, c.vendedor, c.ordenFolio, ...c.partidas.map((p) => p.nombre)]
+        .some((x) => x?.toLowerCase().includes(q))
+    );
+  }, [cotizaciones, busqueda]);
+  const filtradas = useMemo(() => buscadas.filter((c) => pasaFiltro(c, filtro)), [buscadas, filtro]);
 
   // ---------------------------------------------------------------- acciones
   const ejecutar = async (fn: () => Promise<unknown>, exito: string) => {
@@ -405,7 +424,9 @@ export default function Cotizaciones() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1>Cotizaciones</h1>
-          <p className="text-muted-foreground mt-1">Propuestas a clientes y su conversión en órdenes</p>
+          <p className="text-muted-foreground mt-1">
+            Arma la propuesta, mándale el enlace al cliente y, cuando acepte, conviértela en orden
+          </p>
         </div>
         {puedeCrear && (
           <Button onClick={() => setFormulario({ tipo: "cotizacion", editando: null, inicial: null, titulo: "Nueva Cotización" })}>
@@ -419,25 +440,32 @@ export default function Cotizaciones() {
           title="Abiertas"
           value={indicadores.abiertas}
           icon={FileText}
-          footer={<span className="text-sm text-muted-foreground">{formatMonto(indicadores.montoAbiertas)} en propuesta</span>}
+          footer={`${formatMonto(indicadores.montoAbiertas)} en propuesta`}
+          onClick={() => setFiltro("abiertas")}
+          activo={filtro === "abiertas"}
         />
-        <StatCard title="Por vencer (3 días)" value={indicadores.porVencer} icon={CalendarClock} color="warning" />
+        <StatCard
+          title="Por vencer (3 días)"
+          value={indicadores.porVencer}
+          icon={CalendarClock}
+          color="warning"
+          resaltar
+          footer={indicadores.porVencer ? "Llama al cliente antes de que venzan" : "Ninguna a punto de vencer"}
+        />
         <StatCard
           title="Convertidas este mes"
           value={indicadores.convertidasMes}
           icon={ShoppingCart}
           color="success"
-          footer={<span className="text-sm text-muted-foreground">{formatMonto(indicadores.montoConvertidasMes)}</span>}
+          footer={formatMonto(indicadores.montoConvertidasMes)}
+          onClick={() => setFiltro("convertida")}
+          activo={filtro === "convertida"}
         />
         <StatCard
           title="Tasa de conversión"
           value={indicadores.tasa === null ? "—" : `${indicadores.tasa} %`}
           icon={TrendingUp}
-          footer={
-            <span className="text-sm text-muted-foreground">
-              {indicadores.cerradas ? `de ${indicadores.cerradas} cerradas` : "Aún no hay cotizaciones cerradas"}
-            </span>
-          }
+          footer={indicadores.cerradas ? `de ${indicadores.cerradas} cerradas` : "Aún no hay cotizaciones cerradas"}
         />
       </div>
 
@@ -455,20 +483,12 @@ export default function Cotizaciones() {
                 className="w-full h-9 pl-9 pr-3 bg-secondary rounded-md border border-transparent text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
-            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Filtrar por estado">
-              {FILTROS.map((f) => (
-                <Button
-                  key={f.valor}
-                  size="sm"
-                  role="radio"
-                  aria-checked={filtro === f.valor}
-                  variant={filtro === f.valor ? "default" : "outline"}
-                  onClick={() => setFiltro(f.valor)}
-                >
-                  {f.texto}
-                </Button>
-              ))}
-            </div>
+            <FiltroChips
+              etiqueta="Filtrar por estado"
+              valor={filtro}
+              onCambio={setFiltro}
+              opciones={FILTROS.map((f) => ({ ...f, conteo: buscadas.filter((c) => pasaFiltro(c, f.valor)).length }))}
+            />
           </div>
 
           <div className="overflow-x-auto rounded-lg border border-border">
@@ -503,7 +523,16 @@ export default function Cotizaciones() {
                         ? puedeCrear
                           ? "Aún no hay cotizaciones. Crea la primera con “Nueva cotización”."
                           : "Aún no hay cotizaciones."
-                        : "Ninguna cotización coincide con el filtro."}
+                        : (
+                          <>
+                            Ninguna cotización {busqueda ? "coincide con la búsqueda" : `en «${FILTROS.find((f) => f.valor === filtro)?.texto}»`}.{" "}
+                            {filtro !== "todas" && (
+                              <button className="font-medium text-primary hover:underline" onClick={() => setFiltro("todas")}>
+                                Ver todas
+                              </button>
+                            )}
+                          </>
+                        )}
                     </TableCell>
                   </TableRow>
                 )}
@@ -522,7 +551,7 @@ export default function Cotizaciones() {
                       <TableCell className="whitespace-nowrap">{formatFecha(c.fecha)}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         {formatFecha(c.vigencia)}
-                        {abierta && dias !== null && (
+                        {abierta && c.estado !== "aceptada" && dias !== null && (
                           <span className={`block text-xs ${claseDiasRestantes(dias)}`}>{textoDiasRestantes(dias)}</span>
                         )}
                       </TableCell>
@@ -535,7 +564,18 @@ export default function Cotizaciones() {
                         <SenalCliente c={c} />
                       </TableCell>
                       {user?.rol !== "vendedor" && <TableCell className="text-sm whitespace-nowrap">{c.vendedor}</TableCell>}
-                      <TableCell onClick={(e) => e.stopPropagation()}>
+                      <TableCell onClick={(e) => e.stopPropagation()} className="whitespace-nowrap text-right">
+                        {/* Siguiente paso a la vista: el cliente ya aceptó → convertirla en orden */}
+                        {c.estado === "aceptada" && puedeEditar(c) && (
+                          <Button
+                            size="sm"
+                            className="mr-1"
+                            disabled={trabajando}
+                            onClick={() => setFormulario({ tipo: "orden", desde: c, inicial: capturaDesdeCotizacion(c, "convertir") })}
+                          >
+                            <ShoppingCart className="w-4 h-4" /> Convertir en orden
+                          </Button>
+                        )}
                         {/* modal={false}: el menú abre diálogos y no debe dejar la página bloqueada */}
                         <DropdownMenu modal={false}>
                           <DropdownMenuTrigger asChild>

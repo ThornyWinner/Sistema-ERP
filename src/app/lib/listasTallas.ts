@@ -33,6 +33,9 @@ export interface ProductoLista {
   productoId?: string;
   /** Precio unitario antes de IVA para la orden (no se muestra al cliente). */
   precioUnitario?: number;
+  /** Cada persona escribe el nombre / número que se estampa en su prenda (sql/diseno_archivos_estampado.sql). */
+  estampaNombre?: boolean;
+  estampaNumero?: boolean;
 }
 
 export type EstadoLista = "abierta" | "cerrada";
@@ -66,11 +69,28 @@ export interface RespuestaTallas {
   updatedAt: string;
   /** Copiada del padrón del cliente; la persona aún no la confirma. */
   precargada: boolean;
+  /** Nombre y número a estampar por prenda: {clave: {nombre, numero}}. */
+  estampado: Record<string, { nombre?: string; numero?: string }>;
 }
 
 export const enlaceTallas = (token: string) => `${window.location.origin}/captura-tallas/${token}`;
 
 export const nuevaClave = () => Math.random().toString(36).slice(2, 10);
+
+/** Quita espacios de sobra y lo de prendas sin talla elegida (la BD valida lo demás). */
+export function limpiarEstampado(
+  tallas: Record<string, string>,
+  estampado: Record<string, { nombre?: string; numero?: string }> | undefined
+): Record<string, { nombre?: string; numero?: string }> {
+  const res: Record<string, { nombre?: string; numero?: string }> = {};
+  for (const [clave, e] of Object.entries(estampado ?? {})) {
+    if (!tallas[clave]) continue;
+    const nombre = e.nombre?.trim().replace(/\s+/g, " ");
+    const numero = e.numero?.trim();
+    if (nombre || numero) res[clave] = { ...(nombre ? { nombre } : {}), ...(numero ? { numero } : {}) };
+  }
+  return res;
+}
 
 const mapLista = (r: any): ListaTallas => ({
   id: r.id,
@@ -140,6 +160,8 @@ const filaLista = (l: ListaCaptura) => ({
     tipoPrenda: p.tipoPrenda || undefined,
     productoId: p.productoId || undefined,
     precioUnitario: p.precioUnitario || undefined,
+    estampaNombre: p.estampaNombre || undefined,
+    estampaNumero: p.estampaNumero || undefined,
   })),
 });
 
@@ -176,6 +198,7 @@ const mapRespuesta = (r: any): RespuestaTallas => ({
   notas: r.notas ?? undefined,
   updatedAt: r.updated_at,
   precargada: !!r.precargada,
+  estampado: (r.estampado ?? {}) as Record<string, { nombre?: string; numero?: string }>,
 });
 
 /** Columna que no existe aún (script sin aplicar): se reintenta sin ella. */
@@ -184,7 +207,8 @@ const faltaColumna = (e: { code?: string } | null) => e?.code === "42703" || e?.
 export async function cargarRespuestas(listaId: string): Promise<RespuestaTallas[]> {
   const consulta = (columnas: string) =>
     supabase.from("listas_tallas_respuestas").select(columnas).eq("lista_id", listaId).order("nombre");
-  let { data, error } = await consulta("id,lista_id,nombre,area,tallas,notas,updated_at,precargada");
+  let { data, error } = await consulta("id,lista_id,nombre,area,tallas,notas,updated_at,precargada,estampado");
+  if (faltaColumna(error)) ({ data, error } = await consulta("id,lista_id,nombre,area,tallas,notas,updated_at,precargada"));
   if (faltaColumna(error)) ({ data, error } = await consulta("id,lista_id,nombre,area,tallas,notas,updated_at"));
   if (error) throw error;
   return (data ?? []).map(mapRespuesta);
@@ -193,9 +217,16 @@ export async function cargarRespuestas(listaId: string): Promise<RespuestaTallas
 /** Captura manual del vendedor (alguien le dictó sus tallas): cuenta como confirmada. */
 export async function guardarRespuesta(
   listaId: string,
-  r: { nombre: string; area?: string; tallas: Record<string, string>; notas?: string },
+  r: {
+    nombre: string;
+    area?: string;
+    tallas: Record<string, string>;
+    notas?: string;
+    estampado?: Record<string, { nombre?: string; numero?: string }>;
+  },
   id?: string
 ) {
+  const estampado = limpiarEstampado(r.tallas, r.estampado);
   const fila = {
     nombre: r.nombre.trim().replace(/\s+/g, " "),
     area: r.area?.trim() || null,
@@ -207,7 +238,8 @@ export async function guardarRespuesta(
     id
       ? supabase.from("listas_tallas_respuestas").update(f).eq("id", id)
       : supabase.from("listas_tallas_respuestas").insert({ lista_id: listaId, ...f });
-  let { error } = await escribir({ ...fila, precargada: false });
+  let { error } = await escribir({ ...fila, precargada: false, estampado });
+  if (faltaColumna(error)) ({ error } = await escribir({ ...fila, precargada: false }));
   if (faltaColumna(error)) ({ error } = await escribir(fila));
   if (error) {
     if (error.code === "23505") throw new Error(`Ya hay una respuesta a nombre de ${fila.nombre}`);
@@ -296,10 +328,15 @@ export interface ListaPublica {
   cierra?: string;
   abierta: boolean;
   empresa?: string;
-  productos: Pick<ProductoLista, "clave" | "nombre" | "color" | "tallas">[];
+  productos: Pick<ProductoLista, "clave" | "nombre" | "color" | "tallas" | "estampaNombre" | "estampaNumero">[];
   capturados: string[];
   /** Personas precargadas del padrón que aún no confirman (con la talla que tenían). */
-  porConfirmar: { nombre: string; area?: string; tallas: Record<string, string> }[];
+  porConfirmar: {
+    nombre: string;
+    area?: string;
+    tallas: Record<string, string>;
+    estampado: Record<string, { nombre?: string; numero?: string }>;
+  }[];
 }
 
 export async function cargarListaPublica(token: string): Promise<ListaPublica | null> {
@@ -320,20 +357,30 @@ export async function cargarListaPublica(token: string): Promise<ListaPublica | 
       nombre: p.nombre,
       area: p.area ?? undefined,
       tallas: (p.tallas ?? {}) as Record<string, string>,
+      estampado: (p.estampado ?? {}) as Record<string, { nombre?: string; numero?: string }>,
     })),
   };
 }
 
 export async function registrarTallasPublica(
   token: string,
-  r: { nombre: string; area?: string; tallas: Record<string, string>; notas?: string }
+  r: {
+    nombre: string;
+    area?: string;
+    tallas: Record<string, string>;
+    notas?: string;
+    estampado?: Record<string, { nombre?: string; numero?: string }>;
+  }
 ): Promise<{ actualizado: boolean; nombre: string }> {
+  const estampado = limpiarEstampado(r.tallas, r.estampado);
   const { data, error } = await supabase.rpc("registrar_tallas_publica", {
     p_token: token,
     p_nombre: r.nombre,
     p_area: r.area || null,
     p_tallas: r.tallas,
     p_notas: r.notas || null,
+    // Solo si hay algo: así sigue funcionando con la versión anterior de la función.
+    ...(Object.keys(estampado).length ? { p_estampado: estampado } : {}),
   });
   if (error) throw error;
   return data as { actualizado: boolean; nombre: string };

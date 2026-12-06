@@ -2,7 +2,9 @@
  * Dashboard.tsx — Panel principal (ruta "/"), distinto según el rol del usuario:
  *  - admin_primario / admin_secundario → DashboardGeneral (todo el negocio).
  *  - vendedor                          → DashboardVendedor (sus ventas).
- *  - roles de taller                   → DashboardTaller (el trabajo de su taller).
+ *  - disenador                         → DashboardDisenador (lo suyo: qué le toca y qué espera).
+ *  - bordador                          → DashboardBordado (qué bordar, avisos y acceso a la tableta).
+ *  - otros roles de taller             → DashboardTaller (el trabajo de su taller).
  *
  * También muestra la guía de usuario (UserGuide), que se abre automáticamente la
  * primera vez que cada usuario entra (se recuerda en localStorage) y con el botón
@@ -20,6 +22,8 @@ import { Button } from "../components/ui/button";
 import DashboardGeneral from "../components/dashboard/DashboardGeneral";
 import DashboardVendedor from "../components/dashboard/DashboardVendedor";
 import DashboardTaller, { nombreTaller } from "../components/dashboard/DashboardTaller";
+import DashboardDisenador from "../components/dashboard/DashboardDisenador";
+import DashboardBordado from "../components/dashboard/DashboardBordado";
 
 /** Taller que atiende cada rol de taller. */
 const tallerDeRol: Partial<Record<UserRole, Taller>> = {
@@ -48,6 +52,11 @@ export default function Dashboard() {
 
   if (!user) return null;
 
+  // Saludo según la hora y la fecha de hoy ("Buenos días, Karla · viernes 4 de diciembre").
+  const hora = new Date().getHours();
+  const saludo = hora < 12 ? "Buenos días" : hora < 19 ? "Buenas tardes" : "Buenas noches";
+  const hoy = new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
+
   const taller = tallerDeRol[user.rol];
   const esAdmin = user.rol === "admin_primario" || user.rol === "admin_secundario";
   const titulo = esAdmin
@@ -63,11 +72,11 @@ export default function Dashboard() {
       <UserGuide open={showGuide} onClose={() => setShowGuide(false)} />
 
       {/* Encabezado: saludo con nombre y rol + botón para reabrir la guía */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1>{titulo}</h1>
-          <p className="text-muted-foreground mt-1">
-            Bienvenid@, {user.nombre} - {roleLabels[user.rol]}
+          <p className="text-muted-foreground mt-1" title={`${user.nombre} · ${roleLabels[user.rol]}`}>
+            {saludo}, {user.nombre.split(" ")[0]} · {hoy}
           </p>
         </div>
         <Button
@@ -87,7 +96,9 @@ export default function Dashboard() {
         <>
           {esAdmin && <DashboardGeneral />}
           {user.rol === "vendedor" && <DashboardVendedor />}
-          {taller && <DashboardTaller taller={taller} />}
+          {user.rol === "disenador" && <DashboardDisenador />}
+          {user.rol === "bordador" && <DashboardBordado />}
+          {taller && user.rol !== "disenador" && user.rol !== "bordador" && <DashboardTaller taller={taller} />}
         </>
       )}
     </div>

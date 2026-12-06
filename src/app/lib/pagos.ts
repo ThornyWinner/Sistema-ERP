@@ -20,9 +20,11 @@ export function saldoPendiente(orden: Pick<Orden, "pagos" | "total">): number {
   return Math.max(redondearCentavos((orden.total || 0) - totalPagado(orden)), 0);
 }
 
-/** Monto con separador de miles y hasta 2 decimales, p. ej. "$2,300" o "$1,150.50". */
-export const formatMonto = (n: number) =>
-  `$${n.toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+/** Monto con separador de miles; sin decimales si es entero y con 2 si lleva centavos: "$2,300" o "$1,150.50". */
+export const formatMonto = (n: number) => {
+  const centavos = Math.abs(Math.round(n * 100)) % 100 !== 0;
+  return `$${n.toLocaleString("es-MX", { minimumFractionDigits: centavos ? 2 : 0, maximumFractionDigits: 2 })}`;
+};
 
 /** Etiquetas legibles de los métodos de pago. */
 export const METODO_PAGO_LABEL: Record<MetodoPago, string> = {

@@ -12,7 +12,7 @@
  * pasa a ganado (lo hace la BD). El vendedor ve los suyos; los admins, todos.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -86,6 +86,16 @@ export default function Prospectos() {
   const [dialogo, setDialogo] = useState<{ editando: Prospecto | null } | null>(null);
   const [seguimiento, setSeguimiento] = useState<Prospecto | null>(null);
   const [perder, setPerder] = useState<Prospecto | null>(null);
+  const [params, setParams] = useSearchParams();
+
+  // Acceso rápido del Dashboard: /prospectos?nuevo=1 abre el alta.
+  useEffect(() => {
+    if (!params.get("nuevo")) return;
+    if (puedeCrear) setDialogo({ editando: null });
+    const resto = new URLSearchParams(params);
+    resto.delete("nuevo");
+    setParams(resto, { replace: true });
+  }, [params, setParams, puedeCrear]);
 
   const cargar = useCallback(async () => {
     setCargando(true);

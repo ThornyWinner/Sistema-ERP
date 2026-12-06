@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { CheckCircle2, ImageOff, Loader2, Minus, Plus, Search, Send, Shirt, ShoppingBag, Trash2, X, XCircle } from "lucide-react";
 import PaginaPublica, { TarjetaPublica } from "../../components/PaginaPublica";
+import ContactoAsesor from "../../components/ContactoAsesor";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { formatMonto } from "../../lib/pagos";
 import { formatFecha } from "../../lib/fechas";
@@ -280,6 +281,7 @@ export default function CatalogoPublico() {
           window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
         }}
       />
+      <ContactoAsesor tipo="catalogo" token={token} nombre={datos.vendedor} referencia={`el catálogo «${datos.titulo}»`} className="pb-24" />
     </PaginaPublica>
   );
 }
