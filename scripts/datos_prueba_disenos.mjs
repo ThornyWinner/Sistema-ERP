@@ -26,6 +26,9 @@
  *         «sin espejo» desde la tableta: regresó a Diseño y no se completa hasta marcarlo
  *         corregido. Corte puede reportar otro desde su tableta. Logo con cargo de
  *         desarrollo cobrado en J (horas vs. cargo en Estadísticas).
+ *      K. Una partida por talla: playera negra CH/M/G/XL (boceto enviado, guardado en la
+ *         talla M) y la misma playera blanca M/G. El tablero muestra 2 tarjetas con sus
+ *         tallas (sql/diseno_agrupar_tallas.sql).
  *  Errores del taller: J abierto; A con uno de ponchado ya corregido (historial y estadísticas).
  *  Cronómetro (del diseñador): tramos cerrados en A, C, G y J, y uno corriendo en F.
  *  Maqueta: F lleva ligados un logo al frente (25 cm) y otro en la manga (8 cm).
@@ -857,6 +860,48 @@ async function crear() {
     await ligar(F, logoMangaF);
   }
 
+  // K. Una partida por talla (sql/diseno_agrupar_tallas.sql): playera negra en CH, M, G y
+  // XL (un solo diseño, el boceto quedó guardado en la talla M) y la misma playera en
+  // blanco en M y G (otro diseño). En el tablero deben verse DOS tarjetas, no seis.
+  const K = await orden({
+    cliente: c2, entrega: 12, descripcion: "Playera manga corta cuello redondo", prenda: "playera", color: "Negro", cantidad: 4, precio: 180,
+    flujo: ["diseno", "sublimacion", "corte", "costura"], estados: { diseno: "in-progress" }, asignar: true,
+  });
+  ok(await sb.from("orden_detalles").update({ talla: "CH" }).eq("id", K.detalle), "talla K");
+  const partidaK = async (color, talla, cantidad, estado = "in-progress") => {
+    const d = ok(
+      await sb
+        .from("orden_detalles")
+        .insert({ orden_id: K.id, cantidad, precio_unitario: 180, tipo_produccion: "fabricacion", descripcion: "Playera manga corta cuello redondo", tipo_prenda: "playera", color, talla })
+        .select("id")
+        .single(),
+      "partida K"
+    );
+    ok(
+      await sb.from("produccion_taller").insert(
+        ["diseno", "sublimacion", "corte", "costura"].map((t) => ({
+          orden_detalle_id: d.id, taller_id: talleres[t], estado: t === "diseno" ? estado : "pending",
+          fecha_inicio: t === "diseno" && estado === "in-progress" ? hace(30) : null,
+          usuario_id: t === "diseno" ? disenador?.id ?? null : null,
+        }))
+      ),
+      "talleres K"
+    );
+    return { ...K, detalle: d.id };
+  };
+  const kM = await partidaK("Negro", "M", 6);
+  await partidaK("Negro", "G", 5);
+  await partidaK("Negro", "XL", 2);
+  await partidaK("Blanco", "M", 3, "pending");
+  await partidaK("Blanco", "G", 2, "pending");
+  await solicitud(kM, { descripcion: "Cuello redondo negro con flamas naranja y amarillo; logo del cliente en manga izquierda y teléfono en la derecha.", calidad_logo: "alta", colores: "Negro, naranja, amarillo y blanco", faltantes: [] });
+  await propuesta(
+    kM,
+    1,
+    { notas: "Flamas al frente y espalda", estado: "enviada", enviada_at: hace(20), primer_envio_at: hace(20), veces_enviada: 1, canal_envio: "mensaje" },
+    pngBoceto("PLAYERA FLAMAS", 1, "#111111", "#f28c28")
+  );
+
   // Archivos para probar la revisión automática (se suben a mano desde la app).
   const nMuestras = escribirMuestrasRevision("muestras_revision");
 
@@ -871,6 +916,7 @@ async function crear() {
     ["G", G, "22 uniformes · falta archivo final de Corte · nombres y números (1 sin número, el 7 repetido)"],
     ["H", Hh, "50 playeras deportivas · el cliente pidió cambios con 3 marcas sobre el boceto"],
     ...(J ? [["J", J, "35 playeras sublimadas · Sublimación reportó «sin espejo»: regresó a Diseño"]] : []),
+    ["K", K, "6 partidas (negra CH/M/G/XL y blanca M/G) · el tablero debe mostrar 2 tarjetas, la negra con boceto enviado"],
   ])
     console.log(`  ${k}. ${o.folio} — ${txt}`);
   console.log(`  Enlace de aprobación de C (prueba las marcas como cliente): /aprobar-diseno/${enlaceC.token}`);
