@@ -23,6 +23,7 @@ import StatCard from "../StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import { useErpData } from "../../context/ErpDataContext";
 import { useArchivosProduccion } from "../../lib/archivosProduccion";
+import { idsGrupoDiseno, todosDelGrupo } from "../../lib/grupoDiseno";
 import { textoTipoError, useErroresDiseno } from "../../lib/erroresDiseno";
 import { useCambiosEnVivo } from "../../lib/enVivo";
 import { BarraAvance, EtiquetaEntrega, RegistroTurnoCard, esUrgente } from "./comunTaller";
@@ -83,7 +84,9 @@ export default function DashboardTaller({ taller }: { taller: TallerConDashboard
           enEspera: anteriores.find((t) => producto.progreso[t] !== "completed"),
           hechas,
           faltan: Math.max(producto.cantidad - hechas, 0),
-          conArchivo: usaArchivo ? archivos.de(producto.id, taller as "sublimacion" | "corte").length > 0 : null,
+          conArchivo: usaArchivo
+            ? todosDelGrupo(archivos.porDetalle, idsGrupoDiseno(orden, producto)).some((a) => a.talleres.includes(taller as "sublimacion" | "corte"))
+            : null,
           errores: errores.disponible ? errores.abiertos(producto.id).map((e) => textoTipoError(e.tipo)) : [],
         };
       })

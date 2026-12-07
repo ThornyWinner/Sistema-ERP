@@ -28,6 +28,7 @@ import { HORAS_SIN_RESPUESTA, horasEsperando, textoEspera } from "../../lib/esta
 import { useCambiosEnVivo, useIdTallerDiseno } from "../../lib/enVivo";
 import { talleresSinArchivoFinal, textoTalleres, useArchivosProduccion } from "../../lib/archivosProduccion";
 import { useLogosOrden } from "../../lib/logosCliente";
+import { estadoGrupoDiseno, gruposDisenoOrden, todosDelGrupo } from "../../lib/grupoDiseno";
 import type { Orden, ProductoOrden } from "../../data/modelo";
 
 type Paso = "boceto" | "cambios" | "revision" | "final" | "completar" | "por_enviar" | "cliente" | "archivos";
@@ -85,18 +86,26 @@ export default function DashboardDisenador() {
     }
   );
 
+  // Un trabajo por prenda: las tallas de la misma prenda y color van juntas (lib/grupoDiseno.ts).
   const activos = ordenes
-    .flatMap((orden) => orden.productos.filter((p) => p.talleres.includes("diseno")).map((producto) => ({ orden, producto })))
-    .filter(({ producto }) => (producto.progreso.diseno || "pending") !== "completed")
+    .flatMap((orden) =>
+      gruposDisenoOrden(orden, (id) => (propuestas.porDetalle.get(id)?.length ?? 0) > 0)
+        .filter((g) => estadoGrupoDiseno(g.miembros) !== "completed")
+        .map((g) => ({
+          orden,
+          producto: { ...g.principal, cantidad: g.cantidad } as ProductoOrden,
+          ids: [g.principal.id, ...g.miembros.filter((m) => m.id !== g.principal.id).map((m) => m.id)],
+        }))
+    )
     .sort((a, b) => (a.orden.fechaEntrega || "9999").localeCompare(b.orden.fechaEntrega || "9999"));
 
   const mios = activos.filter(({ producto }) => producto.responsables?.diseno === user?.id);
   const sinAsignar = activos.filter(({ producto }) => !producto.responsables?.diseno);
 
   // Siguiente paso de cada producto mío.
-  const trabajos: Trabajo[] = mios.map(({ orden, producto }) => {
+  const trabajos: Trabajo[] = mios.map(({ orden, producto, ids }) => {
     const ultima = propuestas.porDetalle.get(producto.id)?.[0];
-    const faltan = solicitudes.porDetalle.get(producto.id)?.faltantes ?? [];
+    const faltan = ids.map((id) => solicitudes.porDetalle.get(id)).find(Boolean)?.faltantes ?? [];
     const rev = revisiones.porDetalle.get(producto.id);
     const base = { orden, producto, ultima };
     if (!ultima) {
@@ -116,7 +125,7 @@ export default function DashboardDisenador() {
         if (!revisado) return { ...base, paso: "revision" as const };
         // Sin el archivo final de Sublimación, Corte o Bordado la BD no deja completar.
         const sinFinal = archivosFinales.disponible
-          ? talleresSinArchivoFinal(producto.talleres, archivosFinales.de(producto.id), logosOrden.porDetalle.get(producto.id) ?? [])
+          ? talleresSinArchivoFinal(producto.talleres, todosDelGrupo(archivosFinales.porDetalle, ids), todosDelGrupo(logosOrden.porDetalle, ids))
           : [];
         return sinFinal.length
           ? { ...base, paso: "final" as const, detalle: textoTalleres(sinFinal) }

@@ -56,6 +56,7 @@ import BocetoMiniatura from "./BocetoMiniatura";
 import SubirBocetoDialog from "./SubirBocetoDialog";
 import LogosProductoDialog from "./LogosProductoDialog";
 import FichaTecnicaDialog from "./FichaTecnicaDialog";
+import { estadoGrupoDiseno, gruposDisenoOrden, textoTallasGrupo } from "../../lib/grupoDiseno";
 import { useLogosOrden } from "../../lib/logosCliente";
 import { HORAS_SIN_RESPUESTA, horasEsperando, textoEspera } from "../../lib/estadisticasDiseno";
 import { DIAS_ENLACE, prepararEnlaceAprobacion, useEnlacesAprobacion } from "../../lib/aprobacionPublica";
@@ -135,8 +136,17 @@ function plantillasEnvio(orden: Orden, producto: ProductoOrden, p: PropuestaDise
 
 export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Orden; puedeEditar: boolean }) {
   const { user } = useAuth();
-  const productos = (orden.productos ?? []).filter((p) => p.talleres.includes("diseno"));
-  const { porDetalle, disponible, recargar } = usePropuestasDiseno(orden.id, productos.length > 0);
+  const conDiseno = (orden.productos ?? []).filter((p) => p.talleres.includes("diseno"));
+  const { porDetalle, disponible, recargar } = usePropuestasDiseno(orden.id, conDiseno.length > 0);
+  // Un renglón por prenda: las tallas de la misma prenda y color comparten el diseño
+  // (lib/grupoDiseno.ts). `producto` es la partida principal con las piezas del grupo.
+  const grupos = gruposDisenoOrden(orden, (id) => (porDetalle.get(id)?.length ?? 0) > 0);
+  const productos: ProductoOrden[] = grupos.map((g) => ({
+    ...g.principal,
+    cantidad: g.cantidad,
+    progreso: { ...g.principal.progreso, diseno: estadoGrupoDiseno(g.miembros) },
+  }));
+  const tallasDe = new Map(grupos.map((g) => [g.principal.id, textoTallasGrupo(g.miembros)]));
   const puedeSubir = user?.rol === "admin_primario" || user?.rol === "disenador";
   const logosOrden = useLogosOrden(orden.id, productos.length > 0);
   const enlaces = useEnlacesAprobacion(orden.id, puedeEditar && productos.length > 0);
@@ -408,6 +418,7 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                   <p className="font-medium">
                     {producto.cantidad} × {producto.nombre}
                   </p>
+                  {tallasDe.get(producto.id) && <p className="text-xs text-muted-foreground">Tallas: {tallasDe.get(producto.id)}</p>}
                   {asignado && (
                     <p className="flex items-center gap-1 text-xs text-muted-foreground">
                       <UserRound className="w-3 h-3" /> Diseña: {nombreAsignado ?? "diseñador asignado"}

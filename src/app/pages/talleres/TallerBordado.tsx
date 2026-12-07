@@ -69,7 +69,7 @@ export default function TallerBordado() {
   const idsLogos = useMemo(
     () =>
       ordenes.flatMap((o) =>
-        o.productos.filter((p) => p.talleres.includes("bordado")).flatMap((p) => ficha.logosDe(p.id).map((l) => l.id))
+        o.productos.filter((p) => p.talleres.includes("bordado")).flatMap((p) => ficha.logosDe(p.id, o, p).map((l) => l.id))
       ),
     [ordenes, ficha]
   );
@@ -89,7 +89,7 @@ export default function TallerBordado() {
       .filter((producto) => producto.talleres.includes("bordado"))
       .map((producto) => {
         const estado = producto.progreso.bordado || "pending";
-        const logos = ficha.logosDe(producto.id);
+        const logos = ficha.logosDe(producto.id, orden, producto);
         const textosHilo = [...(producto.personalizacion?.coloresHilo ?? []), ...logos.flatMap((l) => l.hilos)];
         const problemas = hilos.problemas(textosHilo);
         const m = muestras.porDetalle.get(producto.id);

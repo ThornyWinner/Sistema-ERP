@@ -67,6 +67,7 @@ import {
 } from "../../lib/estampado";
 import { SEMAFORO, diasParaEntrega, semaforoEntrega, useDisenadores } from "../../lib/asignacionDiseno";
 import { formatFecha } from "../../lib/fechas";
+import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
 import { puedeAbrirRuta } from "../../utils/permissions";
 import type { Orden, ProductoOrden, Taller } from "../../data/modelo";
 
@@ -128,15 +129,10 @@ interface Prenda {
   principal: ProductoOrden;
 }
 
-/** Junta las partidas que pasan por Diseño por prenda + color. */
+/** Junta las partidas que pasan por Diseño por prenda + color (misma regla que el tablero y la BD). */
 function agruparPrendas(orden: Orden, propuestas: Map<string, PropuestaDiseno[]>): Prenda[] {
-  const grupos = new Map<string, ProductoOrden[]>();
-  for (const p of orden.productos) {
-    if (!p.talleres.includes("diseno") || p.cantidad <= 0) continue;
-    const clave = `${norm(p.nombre)}|${norm(p.color)}`;
-    grupos.set(clave, [...(grupos.get(clave) ?? []), p]);
-  }
-  return [...grupos.entries()].map(([clave, partidas]) => {
+  return gruposDisenoOrden(orden, (id) => (propuestas.get(id)?.length ?? 0) > 0).map(({ clave, miembros, principal }) => {
+    const partidas = miembros.filter((m) => m.cantidad > 0);
     const filas = new Map<string, FilaTallas>();
     const tallas = new Set<string>();
     for (const p of partidas) {
@@ -148,16 +144,14 @@ function agruparPrendas(orden: Orden, propuestas: Map<string, PropuestaDiseno[]>
       fila.total += p.cantidad;
       filas.set(etiqueta, fila);
     }
-    const reciente = (p: ProductoOrden) => propuestas.get(p.id)?.[0]?.subidaAt ?? "";
-    const principal = [...partidas].sort((a, b) => reciente(b).localeCompare(reciente(a)))[0];
-    const base = partidas[0];
+    const base = principal;
     return {
       clave,
       nombre: base.nombre,
       color: base.color,
       marca: base.marca,
       tipoPrenda: base.tipoPrenda,
-      partidas,
+      partidas: miembros,
       total: partidas.reduce((s, p) => s + p.cantidad, 0),
       tallas: [...tallas].sort(compararTallas),
       filas: [...filas.values()].sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, "es")),
@@ -165,6 +159,9 @@ function agruparPrendas(orden: Orden, propuestas: Map<string, PropuestaDiseno[]>
     };
   });
 }
+
+/** Ids del grupo con la principal primero. */
+const idsPrenda = (p: Prenda) => [p.principal.id, ...p.partidas.filter((x) => x.id !== p.principal.id).map((x) => x.id)];
 
 // ---------------------------------------------------------------- proceso
 
@@ -341,8 +338,8 @@ export default function HojaDisenoOrden() {
             indice={i + 1}
             prenda={prenda}
             versiones={propuestas.porDetalle.get(prenda.principal.id) ?? []}
-            ligados={logos.porDetalle.get(prenda.principal.id) ?? []}
-            solicitud={solicitudes.porDetalle.get(prenda.principal.id)}
+            ligados={primeroConDatos(logos.porDetalle, idsPrenda(prenda))}
+            solicitud={idsPrenda(prenda).map((d) => solicitudes.porDetalle.get(d)).find(Boolean)}
             ficha={fichas.get(prenda.principal.id)}
             referencias={referencias.get(prenda.principal.id) ?? []}
             errores={prenda.partidas.flatMap((p) => errores.abiertos(p.id))}
@@ -350,14 +347,12 @@ export default function HojaDisenoOrden() {
               archivos.disponible
                 ? talleresSinArchivoFinal(
                     prenda.principal.talleres,
-                    archivos.de(prenda.principal.id),
-                    logos.porDetalle.get(prenda.principal.id) ?? []
+                    todosDelGrupo(archivos.porDetalle, idsPrenda(prenda)),
+                    todosDelGrupo(logos.porDetalle, idsPrenda(prenda))
                   )
                 : []
             }
             disenador={nombreDisenador.get(prenda.principal.responsables?.diseno ?? "")}
-            solicitudes={solicitudes.porDetalle}
-            propuestas={propuestas.porDetalle}
           />
         ))
       )}
@@ -478,8 +473,6 @@ function FilaPrenda({
   errores,
   sinFinal,
   disenador,
-  solicitudes,
-  propuestas,
 }: {
   indice: number;
   prenda: Prenda;
@@ -491,16 +484,13 @@ function FilaPrenda({
   errores: ErrorDiseno[];
   sinFinal: ReturnType<typeof talleresSinArchivoFinal>;
   disenador?: string;
-  solicitudes: Map<string, SolicitudDiseno>;
-  propuestas: Map<string, PropuestaDiseno[]>;
 }) {
   const p = prenda.principal;
   const aprobada = versiones.find((v) => v.estado === "aprobada");
   const boceto = aprobada ?? versiones[0];
-  const proceso = procesoDe(p, versiones, solicitud);
+  // El paso es el del grupo: terminado solo si todas las tallas lo están.
+  const proceso = procesoDe({ ...p, progreso: { ...p.progreso, diseno: estadoGrupoDiseno(prenda.partidas) } }, versiones, solicitud);
   const pers = p.personalizacion;
-  // Si las partidas de la prenda van en pasos distintos (p. ej. una talla ya terminada).
-  const terminadas = prenda.partidas.filter((x) => (x.progreso.diseno || "pending") === "completed").length;
   const notasPartidas = [...new Set(prenda.partidas.map((x) => x.notas?.trim()).filter(Boolean))] as string[];
   const hilos = [...new Set([...(pers?.coloresHilo ?? []), ...ligados.flatMap((l) => l.hilos)])];
   const hayModelo =
@@ -647,14 +637,7 @@ function FilaPrenda({
               {prenda.partidas.length > 1 && (
                 <div>
                   <dt className="text-muted-foreground">Partidas</dt>
-                  <dd>
-                    {prenda.partidas.length} partidas · {terminadas} con diseño terminado
-                    {otrasEnOtroPaso(prenda, propuestas, solicitudes) && (
-                      <span className="block text-xs text-muted-foreground">
-                        Van en pasos distintos: revisa cada una en el tablero.
-                      </span>
-                    )}
-                  </dd>
+                  <dd>{prenda.partidas.length} tallas o cortes · un solo diseño</dd>
                 </div>
               )}
               {versiones.length > 1 && (
@@ -694,17 +677,6 @@ function FilaPrenda({
       </CardContent>
     </Card>
   );
-}
-
-/** ¿Alguna partida de la prenda va en un paso distinto al de la principal? */
-function otrasEnOtroPaso(
-  prenda: Prenda,
-  propuestas: Map<string, PropuestaDiseno[]>,
-  solicitudes: Map<string, SolicitudDiseno>
-): boolean {
-  const paso = (x: ProductoOrden) => procesoDe(x, propuestas.get(x.id) ?? [], solicitudes.get(x.id)).texto;
-  const base = paso(prenda.principal);
-  return prenda.partidas.some((x) => paso(x) !== base);
 }
 
 function TablaTallas({ prenda }: { prenda: Prenda }) {

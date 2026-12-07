@@ -35,6 +35,7 @@ import LogoMiniatura from "../disenos/LogoMiniatura";
 import { MuestraHilo } from "../disenos/SelectorHilos";
 import { useErpData } from "../../context/ErpDataContext";
 import { useLogosOrden, type LogoCliente } from "../../lib/logosCliente";
+import { idsGrupoDiseno, primeroConDatos } from "../../lib/grupoDiseno";
 import { buscarHilo, textoProblemasHilo, useCatalogoHilos } from "../../lib/hilos";
 import { ESTADO_MUESTRA, useMuestrasBordado, type MuestraBordado } from "../../lib/muestraBordado";
 import { useMermas } from "../../lib/mermas";
@@ -80,7 +81,7 @@ export default function DashboardBordado() {
       .filter((p) => p.talleres.includes("bordado") && (p.progreso.bordado ?? "pending") !== "completed")
       .map((producto) => {
         const anteriores = producto.talleres.slice(0, producto.talleres.indexOf("bordado"));
-        const logos = (logosOrden.porDetalle.get(producto.id) ?? []).filter((l) => l.tecnica === "bordado");
+        const logos = primeroConDatos(logosOrden.porDetalle, idsGrupoDiseno(orden, producto)).filter((l) => l.tecnica === "bordado");
         const hechas = producto.piezasTaller?.bordado ?? 0;
         const conPuntadas = logos.filter((l) => (l.puntadas ?? 0) > 0);
         const muestra = muestras.porDetalle.get(producto.id);

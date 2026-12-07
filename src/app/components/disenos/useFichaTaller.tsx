@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Download, FileCheck2, FileText } from "lucide-react";
 import FichaTecnicaDialog from "./FichaTecnicaDialog";
 import { usePropuestasDiseno } from "../../lib/disenos";
+import { idsGrupoDiseno, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
 import { useLogosOrden } from "../../lib/logosCliente";
 import { descargarArchivoProduccion, textoTamano, useArchivosProduccion, type TallerDestino } from "../../lib/archivosProduccion";
 import { useCambiosEnVivo } from "../../lib/enVivo";
@@ -26,10 +27,14 @@ export function useFichaTaller() {
 
   useCambiosEnVivo("archivos-finales-taller", [{ tabla: "archivos_produccion" }], () => void archivos.recargar(), archivos.disponible);
 
-  const logosDe = (productoId: string) => logos.porDetalle.get(productoId) ?? [];
+  // Con la orden, los busca en todas las tallas de la misma prenda (lib/grupoDiseno.ts).
+  const logosDe = (productoId: string, orden?: Orden, producto?: ProductoOrden) =>
+    orden && producto ? primeroConDatos(logos.porDetalle, idsGrupoDiseno(orden, producto)) : logos.porDetalle.get(productoId) ?? [];
 
   const boton = (orden: Orden, producto: ProductoOrden, taller?: TallerDestino) => {
-    const finales = taller && archivos.disponible ? archivos.de(producto.id, taller) : [];
+    // El diseño puede estar guardado en otra talla de la misma prenda (lib/grupoDiseno.ts).
+    const ids = idsGrupoDiseno(orden, producto);
+    const finales = taller && archivos.disponible ? todosDelGrupo(archivos.porDetalle, ids).filter((a) => a.talleres.includes(taller)) : [];
     return (
       <div className="space-y-2">
         {taller && archivos.disponible && producto.talleres.includes("diseno") && (
@@ -78,8 +83,8 @@ export function useFichaTaller() {
         abierta
           ? {
               ...abierta,
-              versiones: porDetalle.get(abierta.producto.id) ?? [],
-              logos: logosDe(abierta.producto.id),
+              versiones: primeroConDatos(porDetalle, idsGrupoDiseno(abierta.orden, abierta.producto)),
+              logos: primeroConDatos(logos.porDetalle, idsGrupoDiseno(abierta.orden, abierta.producto)),
               editable: false,
             }
           : null

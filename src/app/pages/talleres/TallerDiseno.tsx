@@ -107,6 +107,7 @@ import {
 } from "../../lib/archivosProduccion";
 import { useOrdenesConEstampado } from "../../lib/estampado";
 import type { Orden, ProductoOrden } from "../../data/modelo";
+import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, textoTallasGrupo, todosDelGrupo } from "../../lib/grupoDiseno";
 
 interface Destino {
   ordenId: string;
@@ -196,7 +197,7 @@ export default function TallerDiseno() {
   const [verPlantillas, setVerPlantillas] = useState<DatosPlantillasProducto | null>(null);
   const [verMarcas, setVerMarcas] = useState<DatosMarcas | null>(null);
   const [maqueta, setMaqueta] = useState<(DatosMaqueta & { sinEmpezar: boolean }) | null>(null);
-  const [verErrores, setVerErrores] = useState<{ titulo: string; detalleId: string } | null>(null);
+  const [verErrores, setVerErrores] = useState<{ titulo: string; ids: string[] } | null>(null);
   const [cronometrando, setCronometrando] = useState(false);
 
   // ?filtro=mios | sin_asignar (desde el inicio del diseñador) abre el tablero ya filtrado.
@@ -241,19 +242,35 @@ export default function TallerDiseno() {
     }
   );
 
-  // Productos que pasan por Diseño, por fecha de entrega (los que no tienen fecha al final).
+  // Trabajos de Diseño, por fecha de entrega (los que no tienen fecha al final). Las tallas
+  // de la misma prenda y color son UNA tarjeta (lib/grupoDiseno.ts): `producto` es la
+  // partida principal (donde se guarda el trabajo) con las piezas de todo el grupo.
   const productosDiseno = useMemo(
     () =>
       ordenes
-        .flatMap((orden) => orden.productos.filter((p) => p.talleres.includes("diseno")).map((producto) => ({ orden, producto })))
+        .flatMap((orden) =>
+          gruposDisenoOrden(orden, (id) => (porDetalle.get(id)?.length ?? 0) > 0).map((g) => ({
+            orden,
+            producto: { ...g.principal, cantidad: g.cantidad } as ProductoOrden,
+            miembros: g.miembros,
+            ids: [g.principal.id, ...g.miembros.filter((m) => m.id !== g.principal.id).map((m) => m.id)],
+          }))
+        )
         .sort((a, b) => (a.orden.fechaEntrega || "9999").localeCompare(b.orden.fechaEntrega || "9999")),
-    [ordenes]
+    [ordenes, porDetalle]
   );
+  const idsDe = (detalleId: string) => productosDiseno.find((x) => x.producto.id === detalleId)?.ids ?? [detalleId];
+  /** Con el primer boceto, las tallas del grupo que no habían empezado pasan a «en proceso». */
+  const empezarGrupo = async (detalleId: string) => {
+    const miembros = productosDiseno.find((x) => x.producto.id === detalleId)?.miembros ?? [];
+    for (const m of miembros.filter((x) => (x.progreso.diseno || "pending") === "pending"))
+      await actualizarProgresoTaller(m.id, "diseno", "in-progress").catch(() => undefined);
+  };
 
   // Cronómetro: solo Diseño y los administradores (el resumen es de los productos sin terminar).
   const usaCronometro = user?.rol === "admin_primario" || user?.rol === "admin_secundario" || user?.rol === "disenador";
   const idsSinTerminar = useMemo(
-    () => productosDiseno.filter(({ producto }) => (producto.progreso.diseno || "pending") !== "completed").map(({ producto }) => producto.id),
+    () => productosDiseno.filter(({ miembros }) => estadoGrupoDiseno(miembros) !== "completed").map(({ producto }) => producto.id),
     [productosDiseno]
   );
   const tiempos = useTiemposDiseno(idsSinTerminar, user?.id, usaCronometro);
@@ -286,8 +303,8 @@ export default function TallerDiseno() {
   // Carga de trabajo: productos sin terminar por diseñador (para los filtros).
   const carga = useMemo(() => {
     const m = new Map<string, { activos: number; urgentes: number }>();
-    for (const { orden, producto } of productosDiseno) {
-      if ((producto.progreso.diseno || "pending") === "completed") continue;
+    for (const { orden, producto, miembros } of productosDiseno) {
+      if (estadoGrupoDiseno(miembros) === "completed") continue;
       const clave = producto.responsables?.diseno ?? "sin_asignar";
       const c = m.get(clave) ?? { activos: 0, urgentes: 0 };
       c.activos++;
@@ -309,9 +326,10 @@ export default function TallerDiseno() {
   const pasaBusqueda = (orden: Orden, producto: ProductoOrden) =>
     !textoBuscado || sinAcentos(`${orden.numero} ${orden.cliente} ${producto.nombre}`).includes(textoBuscado);
 
-  const asignar = async (detalleId: string, usuarioId: string) => {
+  // Asignar y completar aplican a todas las tallas del grupo.
+  const asignar = async (ids: string[], usuarioId: string) => {
     try {
-      await asignarDisenador(detalleId, usuarioId || null);
+      for (const id of ids) await asignarDisenador(id, usuarioId || null);
       toast.success(usuarioId ? `Asignado a ${nombreDisenador.get(usuarioId) ?? "diseñador"}` : "Asignación quitada");
       await refresh();
     } catch (err: any) {
@@ -319,11 +337,17 @@ export default function TallerDiseno() {
     }
   };
 
-  const completar = async (orden: Orden, producto: ProductoOrden) => {
+  const completar = async (orden: Orden, producto: ProductoOrden, miembros: ProductoOrden[]) => {
     setCompletando(producto.id);
     try {
-      await actualizarProgresoTaller(producto.id, "diseno", "completed");
-      toast.success("Diseño completado", { description: `${orden.numero} · ${producto.nombre} pasa al siguiente taller.` });
+      // La partida principal primero (si una regla falla, falla en la que tiene el trabajo).
+      const pendientes = miembros
+        .filter((m) => (m.progreso.diseno || "pending") !== "completed")
+        .sort((a, b) => Number(b.id === producto.id) - Number(a.id === producto.id));
+      for (const m of pendientes) await actualizarProgresoTaller(m.id, "diseno", "completed");
+      toast.success("Diseño completado", {
+        description: `${orden.numero} · ${producto.nombre}${miembros.length > 1 ? ` (${miembros.length} tallas)` : ""} pasa al siguiente taller.`,
+      });
     } catch (err: any) {
       toast.error("No se pudo completar", { description: err?.message });
     } finally {
@@ -334,21 +358,23 @@ export default function TallerDiseno() {
   // ---------------------------------------------------------------- datos de cada tarjeta
   const items = productosDiseno
     .filter(({ orden, producto }) => pasaFiltro(producto) && pasaBusqueda(orden, producto))
-    .map(({ orden, producto }) => {
+    .map(({ orden, producto, miembros, ids }) => {
       const versiones = porDetalle.get(producto.id) ?? [];
       const ultima = versiones[0];
-      const estado = producto.progreso.diseno || "pending";
+      const estado = estadoGrupoDiseno(miembros);
       const aprobado = ultima?.estado === "aprobada";
-      const ligados = logosOrden.porDetalle.get(producto.id) ?? [];
+      const ligados = primeroConDatos(logosOrden.porDetalle, ids);
       const espera = ultima?.estado === "enviada" ? horasEsperando(ultima.enviadaAt) : null;
       const atrasado = espera !== null && espera >= HORAS_SIN_RESPUESTA;
       // Revisión técnica vigente = de la versión aprobada actual y completa.
       const rev = revisiones.porDetalle.get(producto.id);
       const revisado = aprobado && !!rev?.completa && rev.propuestaId === ultima?.id;
-      const sol = solicitudes.porDetalle.get(producto.id);
+      const sol = ids.map((id) => solicitudes.porDetalle.get(id)).find(Boolean);
       const faltan = sol?.faltantes ?? [];
-      const archivos = archivosFinales.de(producto.id);
-      const sinFinal = archivosFinales.disponible ? talleresSinArchivoFinal(producto.talleres, archivos, ligados) : [];
+      const archivos = todosDelGrupo(archivosFinales.porDetalle, ids);
+      const sinFinal = archivosFinales.disponible
+        ? talleresSinArchivoFinal(producto.talleres, archivos, todosDelGrupo(logosOrden.porDetalle, ids))
+        : [];
       const pideFinal = TALLERES_CON_ARCHIVO_FINAL.some((t) => producto.talleres.includes(t));
       const etapa: Etapa =
         estado === "completed"
@@ -363,6 +389,9 @@ export default function TallerDiseno() {
       return {
         orden,
         producto,
+        miembros,
+        ids,
+        tallas: textoTallasGrupo(miembros),
         versiones,
         ultima,
         estado,
@@ -384,8 +413,8 @@ export default function TallerDiseno() {
         rondas: parametros && cargosRondas.disponible ? calcularRondas(versiones, cargosRondas.porDetalle.get(producto.id) ?? [], parametros) : null,
         plantillasPrenda: plantillas.disponible ? plantillasDe(plantillas.vigentes, producto.tipoPrenda) : [],
         // Errores que reportó un taller desde la tableta (abiertos) y su historial reciente.
-        errores: erroresTaller.disponible && estado !== "completed" ? erroresTaller.abiertos(producto.id) : [],
-        historialErrores: erroresTaller.porDetalle.get(producto.id) ?? [],
+        errores: erroresTaller.disponible && estado !== "completed" ? ids.flatMap((id) => erroresTaller.abiertos(id)) : [],
+        historialErrores: todosDelGrupo(erroresTaller.porDetalle, ids),
         tiempo: tiempos.porDetalle.get(producto.id),
       };
     });
@@ -402,7 +431,7 @@ export default function TallerDiseno() {
     setDestino({ ordenId: i.orden.id, detalleId: i.producto.id, titulo: tituloDe(i), ultima: i.ultima, sinEmpezar: i.estado === "pending" });
   const abrirSolicitud = (i: Item) =>
     setSolicitud({ ordenId: i.orden.id, detalleId: i.producto.id, titulo: tituloDe(i), solicitud: i.sol, editable: puedeSubir });
-  const abrirErrores = (i: Item) => setVerErrores({ titulo: tituloDe(i), detalleId: i.producto.id });
+  const abrirErrores = (i: Item) => setVerErrores({ titulo: tituloDe(i), ids: i.ids });
   const abrirMaqueta = (i: Item) =>
     setMaqueta({
       ordenId: i.orden.id,
@@ -537,7 +566,7 @@ export default function TallerDiseno() {
           <button
             type="button"
             disabled={completando === i.producto.id}
-            onClick={() => void completar(i.orden, i.producto)}
+            onClick={() => void completar(i.orden, i.producto, i.miembros)}
             className={`${botonPrincipal} bg-status-completed text-white hover:opacity-90 dark:bg-emerald-600`}
           >
             <CheckCircle2 className="h-4 w-4" />
@@ -666,7 +695,7 @@ export default function TallerDiseno() {
           <select
             aria-label={`Diseñador de ${i.orden.numero}`}
             value={i.asignado ?? ""}
-            onChange={(e) => void asignar(i.producto.id, e.target.value)}
+            onChange={(e) => void asignar(i.ids, e.target.value)}
             className={`min-h-8 flex-1 rounded-md border border-border bg-transparent px-2 text-xs ${i.asignado ? "" : "text-status-pending-text"}`}
           >
             <option value="">Sin asignar</option>
@@ -774,6 +803,11 @@ export default function TallerDiseno() {
             <p className="text-sm text-muted-foreground">
               {i.producto.cantidad} pzas · {i.orden.cliente}
             </p>
+            {i.tallas && (
+              <p className="text-xs text-muted-foreground" title={i.miembros.length > 1 ? `${i.miembros.length} partidas de la orden, un solo diseño` : undefined}>
+                Tallas: {i.tallas}
+              </p>
+            )}
             {i.ultima && <p className="text-xs text-muted-foreground">Boceto v{i.ultima.version}</p>}
           </div>
         </div>
@@ -906,7 +940,7 @@ export default function TallerDiseno() {
         <CronometroCorriendo
           inicio={tiempos.mio.inicio}
           titulo={(() => {
-            const x = productosDiseno.find((p) => p.producto.id === tiempos.mio?.detalleId);
+            const x = productosDiseno.find((p) => p.ids.includes(tiempos.mio?.detalleId ?? ""));
             return x ? `${x.orden.numero} · ${x.producto.nombre} · ${x.orden.cliente}` : "un producto";
           })()}
           pausando={cronometrando}
@@ -1020,7 +1054,7 @@ export default function TallerDiseno() {
         onClose={() => setDestino(null)}
         onSubido={() => {
           // Con el primer boceto el producto pasa solo a «en proceso».
-          if (destino?.sinEmpezar) void actualizarProgresoTaller(destino.detalleId, "diseno", "in-progress").catch(() => undefined);
+          if (destino?.sinEmpezar) void empezarGrupo(destino.detalleId);
           setDestino(null);
           void recargar();
         }}
@@ -1058,7 +1092,7 @@ export default function TallerDiseno() {
         onClose={() => setFicha(null)}
       />
       <ArchivosProduccionDialog
-        datos={finales ? { ...finales, archivos: archivosFinales.de(finales.producto.id), editable: puedeSubir } : null}
+        datos={finales ? { ...finales, archivos: todosDelGrupo(archivosFinales.porDetalle, idsDe(finales.producto.id)), editable: puedeSubir } : null}
         onClose={() => setFinales(null)}
         onCambio={() => void archivosFinales.recargar()}
       />
@@ -1072,7 +1106,7 @@ export default function TallerDiseno() {
         datos={maqueta}
         onClose={() => setMaqueta(null)}
         onSubido={() => {
-          if (maqueta?.sinEmpezar) void actualizarProgresoTaller(maqueta.detalleId, "diseno", "in-progress").catch(() => undefined);
+          if (maqueta?.sinEmpezar) void empezarGrupo(maqueta.detalleId);
           setMaqueta(null);
           void recargar();
         }}
@@ -1082,7 +1116,7 @@ export default function TallerDiseno() {
           verErrores
             ? {
                 titulo: verErrores.titulo,
-                errores: erroresTaller.porDetalle.get(verErrores.detalleId) ?? [],
+                errores: todosDelGrupo(erroresTaller.porDetalle, verErrores.ids),
                 editable: puedeSubir,
                 puedeDescartar: user?.rol === "admin_primario",
               }
