@@ -420,6 +420,19 @@ async function borrar() {
     const idsO = ordenes.map((o) => o.id);
     const cobrados = ok(await sb.from("logos_cliente").select("cargo_detalle_id").in("cargo_orden_id", idsO).not("cargo_detalle_id", "is", null), "buscar cargos de logo");
     if (cobrados.length) ok(await sb.from("orden_detalles").delete().in("id", cobrados.map((l) => l.cargo_detalle_id)), "borrar cargos de logo");
+    // Piezas reportadas en la tableta sobre estas órdenes: al borrar la orden la BD dejaría el
+    // renglón sin orden ni trabajo (lo prohíbe reporte_produccion_partidas_check). Se quitan
+    // solo esos renglones; el reporte del día y sus demás renglones se conservan.
+    const detalles = ok(await sb.from("orden_detalles").select("id").in("orden_id", idsO), "buscar partidas de prueba");
+    const trabajos = detalles.length
+      ? ok(await sb.from("produccion_taller").select("id").in("orden_detalle_id", detalles.map((d) => d.id)), "buscar trabajos de prueba")
+      : [];
+    ok(await sb.from("reporte_produccion_partidas").delete().in("orden_id", idsO), "borrar piezas reportadas (orden)");
+    for (let i = 0; i < trabajos.length; i += 100)
+      ok(
+        await sb.from("reporte_produccion_partidas").delete().in("produccion_taller_id", trabajos.slice(i, i + 100).map((t) => t.id)),
+        "borrar piezas reportadas (trabajo)"
+      );
     ok(await sb.from("ordenes").delete().in("id", idsO), "borrar órdenes");
   }
 
