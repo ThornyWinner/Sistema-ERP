@@ -47,6 +47,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../components/ui/dialog";
+import { enlacePublico } from "../lib/urlPublica";
 
 {/* Tipos */}
 interface Sede {
@@ -114,7 +115,7 @@ const isoDow = (fecha: string) => {
   const d = new Date(`${fecha}T12:00:00`).getDay();
   return d === 0 ? 7 : d;
 };
-const urlChecar = (token: string) => `${window.location.origin}/checar?sede=${token}`;
+const urlChecar = (token: string) => enlacePublico(`/checar?sede=${token}`);
 
 type Pestana = "dia" | "sedes" | "horarios";
 

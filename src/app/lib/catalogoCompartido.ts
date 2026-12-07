@@ -14,8 +14,9 @@
 import { supabase } from "./supabase";
 import { productoVacio, type ProductoCaptura } from "../components/NuevaOrdenMultiProducto";
 import type { Producto } from "../data/modelo";
+import { enlacePublico } from "./urlPublica";
 
-export const enlaceCatalogo = (token: string) => `${window.location.origin}/catalogo/${token}`;
+export const enlaceCatalogo = (token: string) => enlacePublico(`/catalogo/${token}`);
 
 // ---------------------------------------------------------------- sistema
 

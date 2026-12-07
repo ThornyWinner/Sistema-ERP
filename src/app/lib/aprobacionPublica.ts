@@ -14,11 +14,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import type { MarcaBoceto, PropuestaDiseno } from "./disenos";
+import { enlacePublico } from "./urlPublica";
 
 /** Vigencia de la imagen en el enlace del cliente. */
 export const DIAS_ENLACE = 30;
 
-export const urlAprobacion = (token: string) => `${window.location.origin}/aprobar-diseno/${token}`;
+export const urlAprobacion = (token: string) => enlacePublico(`/aprobar-diseno/${token}`);
 
 const faltaFuncion = (err: any) => ["PGRST202", "42883", "PGRST205", "42P01"].includes(err?.code);
 

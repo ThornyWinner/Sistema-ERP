@@ -10,9 +10,10 @@
  */
 import { supabase } from "./supabase";
 import type { Orden, ProductoOrden, Taller, TallerEstado } from "../data/modelo";
+import { enlacePublico } from "./urlPublica";
 
 /** URL pública de seguimiento de la orden. */
-export const enlaceSeguimiento = (token: string) => `${window.location.origin}/pedido/${token}`;
+export const enlaceSeguimiento = (token: string) => enlacePublico(`/pedido/${token}`);
 
 export async function obtenerTokenSeguimiento(ordenId: string): Promise<string | null> {
   const { data, error } = await supabase.from("ordenes").select("token_seguimiento").eq("id", ordenId).maybeSingle();

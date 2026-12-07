@@ -14,6 +14,7 @@ import { supabase } from "./supabase";
 import { NOMBRE_EMPRESA } from "./notaOrden";
 import { formatFecha } from "./fechas";
 import { productoVacio, type CapturaInicial } from "../components/NuevaOrdenMultiProducto";
+import { enlacePublico } from "./urlPublica";
 
 /** Tallas sugeridas al agregar una prenda. */
 export const PRESETS_TALLAS: { nombre: string; tallas: string[] }[] = [
@@ -73,7 +74,7 @@ export interface RespuestaTallas {
   estampado: Record<string, { nombre?: string; numero?: string }>;
 }
 
-export const enlaceTallas = (token: string) => `${window.location.origin}/captura-tallas/${token}`;
+export const enlaceTallas = (token: string) => enlacePublico(`/captura-tallas/${token}`);
 
 export const nuevaClave = () => Math.random().toString(36).slice(2, 10);
 

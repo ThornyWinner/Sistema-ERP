@@ -11,8 +11,9 @@
 import { supabase } from "./supabase";
 import { NOMBRE_EMPRESA } from "./documentoVenta";
 import type { Faltante } from "./solicitudDiseno";
+import { enlacePublico } from "./urlPublica";
 
-export const enlaceArchivosCliente = (token: string) => `${window.location.origin}/archivos-diseno/${token}`;
+export const enlaceArchivosCliente = (token: string) => enlacePublico(`/archivos-diseno/${token}`);
 
 /** Lo que se le pide al cliente, en sus palabras. */
 export const FALTANTES_CLIENTE: Record<Faltante, { texto: string; ayuda: string }> = {

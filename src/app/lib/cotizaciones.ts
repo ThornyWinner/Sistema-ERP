@@ -26,6 +26,7 @@ import {
   type CotizacionCapturada,
   type ProductoCaptura,
 } from "../components/NuevaOrdenMultiProducto";
+import { enlacePublico } from "./urlPublica";
 
 export type EstadoCotizacion = "borrador" | "enviada" | "aceptada" | "rechazada" | "convertida";
 /** Estado que se muestra: incluye "vencida" (borrador/enviada con vigencia pasada). */
@@ -379,7 +380,7 @@ export function plantillasCotizacion(c: Cotizacion): PlantillaMensaje[] {
 // ---------------------------------------------------------------- Enlace público
 
 /** URL pública de la cotización (localhost mientras no se despliegue). */
-export const enlaceCotizacion = (token: string) => `${window.location.origin}/cotizacion/${token}`;
+export const enlaceCotizacion = (token: string) => enlacePublico(`/cotizacion/${token}`);
 
 export interface PartidaPublica {
   nombre: string;
