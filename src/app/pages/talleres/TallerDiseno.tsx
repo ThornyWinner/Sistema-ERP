@@ -188,7 +188,7 @@ export default function TallerDiseno() {
   const [ficha, setFicha] = useState<{ orden: Orden; producto: ProductoOrden } | null>(null);
   const [solicitud, setSolicitud] = useState<DatosSolicitud | null>(null);
   const [comparar, setComparar] = useState<DatosComparacion | null>(null);
-  const [busqueda, setBusqueda] = useState("");
+  const [busqueda, setBusqueda] = useState(() => new URLSearchParams(window.location.search).get("buscar") ?? "");
   const [verTerminados, setVerTerminados] = useState(false);
   const [completando, setCompletando] = useState<string | null>(null);
   const [calculadora, setCalculadora] = useState<DatosCalculadora | null>(null);
@@ -752,7 +752,7 @@ export default function TallerDiseno() {
         className={`rounded-xl border border-border bg-card p-3 shadow-sm space-y-3 ${urgente ? "border-l-4 border-l-red-500" : ""}`}
       >
         <div className="flex items-center justify-between gap-2">
-          <Link to={`/ordenes/${i.orden.id}`} className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline">
+          <Link to={`/talleres/diseno/orden/${i.orden.id}`} title="Ver la hoja de diseño de la orden" className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline">
             {i.orden.numero}
           </Link>
           <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${s.clase}`}>
@@ -987,7 +987,7 @@ export default function TallerDiseno() {
                 )}
                 <div className="min-w-0 flex-1 space-y-2">
                   <div>
-                    <Link to={`/ordenes/${i.orden.id}`} className="font-mono text-xs text-muted-foreground hover:underline">
+                    <Link to={`/talleres/diseno/orden/${i.orden.id}`} title="Ver la hoja de diseño de la orden" className="font-mono text-xs text-muted-foreground hover:underline">
                       {i.orden.numero}
                     </Link>
                     <p className="truncate font-medium">{i.producto.nombre}</p>

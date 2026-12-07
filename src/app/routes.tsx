@@ -125,6 +125,8 @@ export const router = createBrowserRouter([
       { path: "cobranza", lazy: pagina(() => import("./pages/Cobranza")) },
       // Tableros de cada taller del flujo de producción.
       { path: "talleres/diseno", lazy: pagina(() => import("./pages/talleres/TallerDiseno")) },
+      // Hoja de diseño de una orden: permisos de /talleres/diseno (prefijo).
+      { path: "talleres/diseno/orden/:id", lazy: pagina(() => import("./pages/disenos/HojaDisenoOrden")) },
       { path: "talleres/sublimacion", lazy: pagina(() => import("./pages/talleres/TallerSublimacion")) },
       { path: "talleres/corte", lazy: pagina(() => import("./pages/talleres/TallerCorte")) },
       { path: "talleres/costura", lazy: pagina(() => import("./pages/talleres/TallerCostura")) },

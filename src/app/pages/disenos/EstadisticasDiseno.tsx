@@ -22,6 +22,7 @@ import Esqueleto from "../../components/Esqueleto";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/Card";
 import { Button } from "../../components/ui/button";
 import { useAuth } from "../../context/AuthContext";
+import { rutaOrden } from "../../utils/permissions";
 import { supabase } from "../../lib/supabase";
 import { fechaISO, hoyISO } from "../../lib/fechas";
 import { tiempoRelativo } from "../../lib/notificaciones";
@@ -231,7 +232,7 @@ export default function EstadisticasDiseno() {
                         return (
                           <li key={e.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                             <div className="min-w-0">
-                              <Link to={`/ordenes/${e.orden_id}`} className="font-medium hover:underline">
+                              <Link to={user ? rutaOrden(user.rol, e.orden_id) : `/ordenes/${e.orden_id}`} className="font-medium hover:underline">
                                 {e.folio}
                               </Link>{" "}
                               · {e.cliente}
@@ -397,7 +398,7 @@ function SeccionRetrabajoTiempo({ rt }: { rt: RetrabajoTiempo }) {
                 {e.recientes.map((x) => (
                   <li key={x.id} className="py-2 text-sm">
                     <p>
-                      <Link to={`/ordenes/${x.orden_id}`} className="font-medium hover:underline">
+                      <Link to={`/talleres/diseno/orden/${x.orden_id}`} className="font-medium hover:underline">
                         {x.folio}
                       </Link>{" "}
                       · {x.producto} · {NOMBRE_TALLER_ERROR[x.taller as TallerErrorDiseno] ?? x.taller}: {textoTipoError(x.tipo).toLowerCase()}{" "}

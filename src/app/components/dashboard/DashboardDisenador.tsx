@@ -224,7 +224,7 @@ function FilaTrabajo({ t }: { t: Trabajo }) {
       )}
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={`/ordenes/${t.orden.id}`} className="font-medium text-primary hover:underline">
+          <Link to={`/talleres/diseno/orden/${t.orden.id}`} className="font-medium text-primary hover:underline">
             {t.orden.numero}
           </Link>
           <span className="text-sm text-muted-foreground truncate">
@@ -253,7 +253,7 @@ function FilaTrabajo({ t }: { t: Trabajo }) {
         )}
       </div>
       <Link
-        to={`/ordenes/${t.orden.id}`}
+        to={`/talleres/diseno/orden/${t.orden.id}`}
         className="mt-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
         aria-label={`Abrir la orden ${t.orden.numero}`}
       >

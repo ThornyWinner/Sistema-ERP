@@ -519,3 +519,10 @@ export const puedeAbrirRuta = (role: UserRole, pathname: string): boolean => {
     .sort((a, b) => b.route.length - a.route.length)[0];
   return !!modulo && modulo.permission.canView;
 };
+
+/**
+ * A dónde lleva el folio de una orden según el rol: el detalle completo si lo puede abrir;
+ * si no (Diseño), la hoja de diseño de la orden (/talleres/diseno/orden/:id).
+ */
+export const rutaOrden = (role: UserRole, ordenId: string): string =>
+  puedeAbrirRuta(role, `/ordenes/${ordenId}`) ? `/ordenes/${ordenId}` : `/talleres/diseno/orden/${ordenId}`;

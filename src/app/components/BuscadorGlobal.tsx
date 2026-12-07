@@ -177,6 +177,19 @@ export default function BuscadorGlobal() {
           destino: `/ordenes/${o.id}`,
         }))
       );
+    } else if (rutas.has("/talleres/diseno")) {
+      // Diseño no abre el detalle completo: va a la hoja de diseño de las órdenes con diseño.
+      agregar(
+        "ordenes",
+        ordenesEncontradas
+          .filter((o) => o.productos.some((p) => p.talleres.includes("diseno")))
+          .map((o) => ({
+            key: `orden-${o.id}`,
+            titulo: o.numero,
+            detalle: `${o.cliente} · hoja de diseño`,
+            destino: `/talleres/diseno/orden/${o.id}`,
+          }))
+      );
     }
 
     // Productos: también sirven para encontrar los precios especiales de ese producto.

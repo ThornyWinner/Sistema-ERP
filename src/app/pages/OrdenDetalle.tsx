@@ -39,7 +39,7 @@ import NuevaOrdenMultiProducto, { type CapturaInicial } from "../components/Nuev
 import { avanceOrden, claseEtapa, textoEtapa } from "../lib/avanceProduccion";
 import { capturaDesdeOrden } from "../lib/clientesCrm";
 import { copiarLogosAlRepetir } from "../lib/logosCliente";
-import { hasPermission } from "../utils/permissions";
+import { hasPermission, puedeAbrirRuta } from "../utils/permissions";
 import type { Orden } from "../data/modelo";
 import { imprimirNotaOrden, plantillasMensaje, progresoOrden } from "../lib/notaOrden";
 import { copiarTexto, enlaceWhatsApp } from "../lib/contacto";
@@ -317,6 +317,15 @@ export default function OrdenDetalle() {
             Detalles de la orden de producción
           </p>
         </div>
+        {/* Lo que ve Diseño de esta orden (sin precios ni pagos) */}
+        {user && puedeAbrirRuta(user.rol, `/talleres/diseno/orden/${orden.id}`) && orden.productos?.some((p) => p.talleres.includes("diseno")) && (
+          <Button variant="outline" asChild>
+            <Link to={`/talleres/diseno/orden/${orden.id}`}>
+              <Palette className="w-4 h-4" />
+              Hoja de diseño
+            </Link>
+          </Button>
+        )}
         {/* Para el cliente: nota de venta imprimible/PDF y mensaje por WhatsApp o correo */}
         <Button variant="outline" onClick={() => imprimirNotaOrden(orden)}>
           <Printer className="w-4 h-4" />
