@@ -36,6 +36,7 @@ import {
 } from "../../lib/estadisticasDiseno";
 import { NOMBRE_TALLER_ERROR, textoTipoError, type TallerErrorDiseno } from "../../lib/erroresDiseno";
 import { pesos } from "../../lib/parametrosDiseno";
+import { cargarEfectoChecklist, type EfectoChecklist } from "../../lib/checklistBoceto";
 
 type Periodo = "mes" | "mes_pasado" | "90" | "anio" | "personalizado";
 
@@ -62,6 +63,7 @@ export default function EstadisticasDiseno() {
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [rt, setRt] = useState<RetrabajoTiempo | null>(null);
+  const [efecto, setEfecto] = useState<{ con: EfectoChecklist; sin: EfectoChecklist } | null>(null);
 
   useEffect(() => {
     if (periodo !== "personalizado") setRango(rango(periodo));
@@ -74,6 +76,10 @@ export default function EstadisticasDiseno() {
     void cargarRetrabajoTiempo(desde, hasta)
       .then(setRt)
       .catch(() => setRt(null));
+    // ¿El checklist antes de enviar bajó los cambios y los errores? (sql/diseno_checklist_boceto.sql)
+    void cargarEfectoChecklist(desde, hasta)
+      .then(setEfecto)
+      .catch(() => setEfecto(null));
     try {
       setDatos(await cargarEstadisticasDiseno(desde, hasta));
       setError(null);
@@ -284,6 +290,8 @@ export default function EstadisticasDiseno() {
 
             {rt && <SeccionRetrabajoTiempo rt={rt} />}
 
+            {efecto && efecto.con.enviados + efecto.sin.enviados > 0 && <SeccionChecklist efecto={efecto} />}
+
             {(datos?.ultimos_cambios?.length ?? 0) > 0 && (
               <Card>
                 <CardHeader>
@@ -308,6 +316,57 @@ export default function EstadisticasDiseno() {
         </Esqueleto>
       )}
     </div>
+  );
+}
+
+/** Bocetos con y sin checklist: aprobados a la primera y errores de taller por producto. */
+function SeccionChecklist({ efecto }: { efecto: { con: EfectoChecklist; sin: EfectoChecklist } }) {
+  const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "—");
+  const porProducto = (e: EfectoChecklist) => (e.productos > 0 ? (e.errores / e.productos).toFixed(2) : "—");
+  const fila = (titulo: string, e: EfectoChecklist) => [
+    titulo,
+    String(e.enviados),
+    pct(e.aprobados, e.aprobados + e.conCambios),
+    pct(e.conCambios, e.aprobados + e.conCambios),
+    porProducto(e),
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Checklist antes de enviar</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted-foreground">
+              <tr>
+                {["Bocetos", "Enviados", "Aprobados", "Regresaron con cambios", "Errores de taller por producto"].map((c) => (
+                  <th key={c} className="py-1.5 pr-3 font-medium">
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {[fila("Con checklist", efecto.con), fila("Sin checklist", efecto.sin)].map((f) => (
+                <tr key={f[0]} className="border-t border-border">
+                  {f.map((v, i) => (
+                    <td key={i} className={`py-1.5 pr-3 ${i === 0 ? "font-medium" : ""}`}>
+                      {v}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          «Sin checklist» son los bocetos de antes de usarlo o los que el administrador mandó sin él. Aprobados y con cambios se cuentan
+          sobre los bocetos que ya tienen respuesta; los errores son los que reportaron los talleres (sin los descartados) en productos ya
+          aprobados.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 

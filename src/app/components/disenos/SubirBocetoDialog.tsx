@@ -1,14 +1,20 @@
 /**
  * SubirBocetoDialog.tsx — El diseñador (o el admin primario) sube una versión nueva del
  * boceto de un producto. Se avisa al vendedor para que lo mande al cliente.
+ *
+ * Con `checklist`, antes de subir se palomea la lista de revisión (ChecklistBoceto); sin
+ * ella la versión no se puede enviar al cliente (sql/diseno_checklist_boceto.sql).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Upload } from "lucide-react";
 import { TAMANO_MAX, TIPOS_ARCHIVO, subirPropuesta } from "../../lib/disenos";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
 import AvisoRevisionArchivo from "./AvisoRevisionArchivo";
+import ChecklistBoceto, { checklistCompleto, checklistInicial, checklistParaGuardar } from "./ChecklistBoceto";
+import { archivoSinProblemas, guardarChecklist, sinScriptChecklist, type ClaveChecklist, type ContextoChecklist } from "../../lib/checklistBoceto";
+import type { HallazgoRevision } from "../../lib/revisionArchivo";
 import {
   Dialog,
   DialogContent,
@@ -20,7 +26,15 @@ import {
 
 interface Props {
   /** Producto al que se sube el boceto; null = cerrado. */
-  destino: { ordenId: string; detalleId: string; titulo: string; versionNueva: number; cambiosPedidos?: string | null } | null;
+  destino: {
+    ordenId: string;
+    detalleId: string;
+    titulo: string;
+    versionNueva: number;
+    cambiosPedidos?: string | null;
+    /** Casillas a palomear antes de subir (sin esto no se pide checklist). */
+    checklist?: ContextoChecklist;
+  } | null;
   onClose: () => void;
   onSubido: () => void;
 }
@@ -30,12 +44,31 @@ export default function SubirBocetoDialog({ destino, onClose, onSubido }: Props)
   const [vista, setVista] = useState<string | null>(null);
   const [notas, setNotas] = useState("");
   const [subiendo, setSubiendo] = useState(false);
+  const [hallazgos, setHallazgos] = useState<HallazgoRevision[] | null>(null);
+  const [marcadas, setMarcadas] = useState<Partial<Record<ClaveChecklist, boolean>>>({});
+
+  // La calidad del archivo la marca el sistema si la revisión automática salió limpia.
+  const contexto = useMemo<ContextoChecklist | undefined>(() => {
+    const base = destino?.checklist;
+    if (!base) return undefined;
+    return archivoSinProblemas(hallazgos)
+      ? { ...base, auto: { ...base.auto, archivo: "La revisión automática no encontró problemas" } }
+      : base;
+  }, [destino?.checklist, hallazgos]);
 
   useEffect(() => {
     if (!destino) return;
     setArchivo(null);
     setNotas("");
+    setHallazgos(null);
+    setMarcadas(destino.checklist ? checklistInicial(destino.checklist) : {});
   }, [destino]);
+
+  useEffect(() => {
+    if (contexto?.auto.archivo) setMarcadas((m) => ({ ...m, archivo: true }));
+  }, [contexto?.auto.archivo]);
+
+  const checklistListo = !contexto || checklistCompleto(contexto, marcadas);
 
   useEffect(() => {
     if (!archivo || !archivo.type.startsWith("image/")) {
@@ -54,6 +87,14 @@ export default function SubirBocetoDialog({ destino, onClose, onSubido }: Props)
     setSubiendo(true);
     try {
       const r = await subirPropuesta(destino.ordenId, destino.detalleId, archivo, notas);
+      if (contexto) {
+        try {
+          await guardarChecklist(r.id, checklistParaGuardar(contexto, marcadas));
+        } catch (e: any) {
+          if (!sinScriptChecklist(e))
+            toast.warning("El boceto se subió, pero no el checklist", { description: "Llénalo desde la tarjeta para poder enviarlo." });
+        }
+      }
       toast.success(`Boceto v${r.version} subido`, { description: "Se avisó al vendedor para que lo mande al cliente." });
       onSubido();
     } catch (err: any) {
@@ -65,7 +106,7 @@ export default function SubirBocetoDialog({ destino, onClose, onSubido }: Props)
 
   return (
     <Dialog open={!!destino} onOpenChange={(o) => !o && !subiendo && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Subir boceto · versión {destino?.versionNueva}</DialogTitle>
           <DialogDescription>{destino?.titulo}</DialogDescription>
@@ -87,7 +128,7 @@ export default function SubirBocetoDialog({ destino, onClose, onSubido }: Props)
               className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-secondary/80"
             />
             {error && <p className="text-sm text-status-pending">{error}</p>}
-            {!error && <AvisoRevisionArchivo archivo={archivo} uso="boceto" />}
+            {!error && <AvisoRevisionArchivo archivo={archivo} uso="boceto" onRevisado={setHallazgos} />}
           </div>
           {vista && (
             <img src={vista} alt="Vista previa del boceto" className="max-h-64 w-full rounded-md border border-border object-contain bg-secondary" />
@@ -104,12 +145,18 @@ export default function SubirBocetoDialog({ destino, onClose, onSubido }: Props)
               className="w-full rounded-md border border-border bg-secondary px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
+          {contexto && <ChecklistBoceto contexto={contexto} marcadas={marcadas} onChange={setMarcadas} />}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={subiendo}>
             Cancelar
           </Button>
-          <Button onClick={subir} disabled={!archivo || !!error || subiendo} className="gap-2">
+          <Button
+            onClick={subir}
+            disabled={!archivo || !!error || subiendo || !checklistListo}
+            title={!checklistListo ? "Palomea el checklist antes de subir" : undefined}
+            className="gap-2"
+          >
             <Upload className="w-4 h-4" />
             {subiendo ? "Subiendo…" : "Subir"}
           </Button>

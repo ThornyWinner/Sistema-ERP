@@ -19,9 +19,12 @@ export default function AvisoRevisionArchivo({
   uso,
   anchoCm,
   mostrarNombre = false,
+  onRevisado,
 }: {
   archivo: File | null;
   mostrarNombre?: boolean;
+  /** Recibe el resultado (null mientras no hay archivo o se está revisando). */
+  onRevisado?: (hallazgos: HallazgoRevision[] | null) => void;
 } & OpcionesRevision) {
   const [hallazgos, setHallazgos] = useState<HallazgoRevision[] | null>(null);
 
@@ -39,6 +42,11 @@ export default function AvisoRevisionArchivo({
       vigente = false;
     };
   }, [archivo, uso, anchoCm]);
+
+  useEffect(() => {
+    onRevisado?.(hallazgos);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hallazgos]);
 
   if (!archivo) return null;
   if (hallazgos === null)

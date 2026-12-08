@@ -31,7 +31,9 @@ import {
   Upload,
   UserRound,
   XCircle,
+  ClipboardCheck,
 } from "lucide-react";
+import { contextoChecklist } from "../../lib/checklistBoceto";
 import type { Orden, ProductoOrden } from "../../data/modelo";
 import { useAuth } from "../../context/AuthContext";
 import { useErpData } from "../../context/ErpDataContext";
@@ -82,6 +84,7 @@ import {
   CANALES,
   ESTADO_PROPUESTA,
   enlaceArchivo,
+  faltaChecklist,
   esPdf,
   imprimirHojaAprobacion,
   marcarEnviada,
@@ -463,6 +466,12 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                         <p className="text-sm text-muted-foreground whitespace-pre-line">“{ultima.respuestaComentarios}”</p>
                       )}
                       {ultima.notas && <p className="text-xs text-muted-foreground">Notas de Diseño: {ultima.notas}</p>}
+                      {faltaChecklist(ultima) && (
+                        <p className="flex items-start gap-1 text-sm font-medium text-status-pending-text">
+                          <ClipboardCheck className="w-4 h-4 mt-0.5 shrink-0" />
+                          Diseño aún no llena el checklist de esta versión; todavía no se puede enviar ni registrar la respuesta.
+                        </p>
+                      )}
                     </>
                   ) : (
                     <p className="text-sm text-muted-foreground">
@@ -477,7 +486,7 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                         size="sm"
                         variant="outline"
                         className="gap-2"
-                        disabled={generando === ultima.id}
+                        disabled={generando === ultima.id || faltaChecklist(ultima)}
                         onClick={() => abrirEnvio(ultima, producto)}
                       >
                         <Send className="w-4 h-4" />
@@ -487,7 +496,12 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                           ? "Reenviar"
                           : "Enviar al cliente"}
                       </Button>
-                      <Button size="sm" className="gap-2" onClick={() => setRespondiendo({ propuesta: ultima, producto })}>
+                      <Button
+                        size="sm"
+                        className="gap-2"
+                        disabled={faltaChecklist(ultima)}
+                        onClick={() => setRespondiendo({ propuesta: ultima, producto })}
+                      >
                         <CheckCircle2 className="w-4 h-4" /> Registrar respuesta
                       </Button>
                     </>
@@ -583,6 +597,7 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                 titulo: `${orden.numero} · ${subiendo.producto.cantidad} × ${subiendo.producto.nombre}`,
                 versionNueva: (subiendo.ultima?.version ?? 0) + 1,
                 cambiosPedidos: subiendo.ultima?.estado === "rechazada" ? subiendo.ultima.respuestaComentarios : null,
+                checklist: contextoChecklist(subiendo.producto, logosOrden.porDetalle.get(subiendo.producto.id) ?? []),
               }
             : null
         }

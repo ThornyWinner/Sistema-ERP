@@ -108,6 +108,9 @@ import {
 import { useOrdenesConEstampado, useOrdenesEstampadoSinConfirmar } from "../../lib/estampado";
 import type { Orden, ProductoOrden } from "../../data/modelo";
 import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, textoTallasGrupo, todosDelGrupo } from "../../lib/grupoDiseno";
+import { contextoChecklist, type ContextoChecklist } from "../../lib/checklistBoceto";
+import { ChecklistBocetoDialog } from "../../components/disenos/ChecklistBoceto";
+import { faltaChecklist } from "../../lib/disenos";
 
 interface Destino {
   ordenId: string;
@@ -116,6 +119,8 @@ interface Destino {
   ultima?: PropuestaDiseno;
   /** Producto aún sin empezar: al subir el boceto pasa a «en proceso». */
   sinEmpezar: boolean;
+  /** Casillas del checklist antes de enviar (sql/diseno_checklist_boceto.sql). */
+  checklist: ContextoChecklist;
 }
 
 /** Filtro por diseñador: todos, los míos, sin asignar o un id. */
@@ -199,6 +204,7 @@ export default function TallerDiseno() {
   const [ajustes, setAjustes] = useState(false);
   const [verPlantillas, setVerPlantillas] = useState<DatosPlantillasProducto | null>(null);
   const [verMarcas, setVerMarcas] = useState<DatosMarcas | null>(null);
+  const [llenarChecklist, setLlenarChecklist] = useState<{ propuestaId: string; version: number; titulo: string; contexto: ContextoChecklist } | null>(null);
   const [maqueta, setMaqueta] = useState<(DatosMaqueta & { sinEmpezar: boolean }) | null>(null);
   const [verErrores, setVerErrores] = useState<{ titulo: string; ids: string[] } | null>(null);
   const [cronometrando, setCronometrando] = useState(false);
@@ -440,7 +446,14 @@ export default function TallerDiseno() {
   const tituloDe = (i: Item) => `${i.orden.numero} · ${i.producto.cantidad} × ${i.producto.nombre} · ${i.orden.cliente}`;
 
   const abrirSubir = (i: Item) =>
-    setDestino({ ordenId: i.orden.id, detalleId: i.producto.id, titulo: tituloDe(i), ultima: i.ultima, sinEmpezar: i.estado === "pending" });
+    setDestino({
+      ordenId: i.orden.id,
+      detalleId: i.producto.id,
+      titulo: tituloDe(i),
+      ultima: i.ultima,
+      sinEmpezar: i.estado === "pending",
+      checklist: contextoChecklist(i.producto, i.ligados),
+    });
   const abrirSolicitud = (i: Item) =>
     setSolicitud({ ordenId: i.orden.id, detalleId: i.producto.id, titulo: tituloDe(i), solicitud: i.sol, editable: puedeSubir });
   const abrirErrores = (i: Item) => setVerErrores({ titulo: tituloDe(i), ids: i.ids });
@@ -493,6 +506,26 @@ export default function TallerDiseno() {
           );
         return caja("bg-secondary text-muted-foreground", i.estado === "pending" ? "Nuevo · todavía sin boceto" : "En proceso · todavía sin boceto");
       case "cliente":
+        if (i.ultima && faltaChecklist(i.ultima)) {
+          const ultima = i.ultima;
+          return caja(
+            "bg-status-pending-bg text-status-pending-text",
+            <>
+              <p className="font-medium">v{ultima.version} sin checklist: el vendedor no la puede enviar.</p>
+              {puedeSubir && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLlenarChecklist({ propuestaId: ultima.id, version: ultima.version, titulo: tituloDe(i), contexto: contextoChecklist(i.producto, i.ligados) })
+                  }
+                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-background/70 px-2 py-1 text-xs font-medium text-foreground hover:bg-background"
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" /> Llenar checklist
+                </button>
+              )}
+            </>
+          );
+        }
         if (i.ultima?.estado === "por_enviar")
           return caja("bg-secondary text-foreground", <>v{i.ultima.version} lista. <span className="text-muted-foreground">Falta que el vendedor la envíe.</span></>);
         return caja(
@@ -1066,6 +1099,7 @@ export default function TallerDiseno() {
                 titulo: destino.titulo,
                 versionNueva: (destino.ultima?.version ?? 0) + 1,
                 cambiosPedidos: destino.ultima?.estado === "rechazada" ? destino.ultima.respuestaComentarios : null,
+                checklist: destino.checklist,
               }
             : null
         }
@@ -1113,6 +1147,14 @@ export default function TallerDiseno() {
         datos={finales ? { ...finales, archivos: todosDelGrupo(archivosFinales.porDetalle, idsDe(finales.producto.id)), editable: puedeSubir } : null}
         onClose={() => setFinales(null)}
         onCambio={() => void archivosFinales.recargar()}
+      />
+      <ChecklistBocetoDialog
+        datos={llenarChecklist}
+        onClose={() => setLlenarChecklist(null)}
+        onGuardado={() => {
+          setLlenarChecklist(null);
+          void recargar();
+        }}
       />
       <EstampadoDialog
         datos={estampado}

@@ -58,7 +58,15 @@ export interface PropuestaDiseno {
   respuestaComentarios: string | null;
   /** Puntos que marcó el cliente sobre el boceto al pedir cambios (sql/diseno_marcas_errores_tiempos.sql). */
   respuestaMarcas: MarcaBoceto[];
+  /** Checklist antes de enviar (sql/diseno_checklist_boceto.sql); null = aún no se llena. */
+  checklist: Record<string, { ok: boolean; auto: boolean }> | null;
+  /** Las versiones subidas después del script no se envían sin checklist. */
+  requiereChecklist: boolean;
 }
+
+/** Versión por enviar que no se puede mandar porque Diseño no ha llenado el checklist. */
+export const faltaChecklist = (p: Pick<PropuestaDiseno, "estado" | "checklist" | "requiereChecklist"> | undefined) =>
+  !!p && p.estado === "por_enviar" && p.requiereChecklist && !p.checklist;
 
 /** Punto numerado sobre el boceto: x/y de 0 a 1 respecto a la imagen. */
 export interface MarcaBoceto {
@@ -93,6 +101,8 @@ const desdeFila = (r: any): PropuestaDiseno => ({
   respuestaCanal: r.respuesta_canal,
   respuestaComentarios: r.respuesta_comentarios,
   respuestaMarcas: Array.isArray(r.respuesta_marcas) ? r.respuesta_marcas : [],
+  checklist: r.checklist ?? null,
+  requiereChecklist: !!r.requiere_checklist,
 });
 
 /** Propuestas visibles (de una orden, o todas las que el usuario puede ver), versión más nueva primero. */
@@ -106,7 +116,9 @@ export async function cargarPropuestas(ordenId?: string): Promise<PropuestaDisen
     if (ordenId) q = q.eq("orden_id", ordenId);
     return q;
   };
-  let r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas");
+  let r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas,checklist,requiere_checklist");
+  // Sin sql/diseno_checklist_boceto.sql aún no existen checklist / requiere_checklist.
+  if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas");
   // Sin sql/diseno_marcas_errores_tiempos.sql aún no existe respuesta_marcas, y sin
   // sql/diseno_biblioteca_fichas.sql tampoco primer_envio_at / veces_enviada.
   if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada");
