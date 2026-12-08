@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
-import type { MarcaBoceto, PropuestaDiseno } from "./disenos";
+import type { MarcaBoceto, MotivoRechazo, PropuestaDiseno } from "./disenos";
 import { enlacePublico } from "./urlPublica";
 
 /** Vigencia de la imagen en el enlace del cliente. */
@@ -141,7 +141,7 @@ export async function cargarPropuestaPublica(token: string): Promise<PropuestaPu
 
 export async function responderPropuestaPublica(
   token: string,
-  r: { aprobada: boolean; nombre: string; comentarios: string; marcas?: MarcaBoceto[] }
+  r: { aprobada: boolean; nombre: string; comentarios: string; marcas?: MarcaBoceto[]; motivos?: MotivoRechazo[] }
 ): Promise<{ estado: "aprobada" | "rechazada"; nombre: string }> {
   const base = {
     p_token: token,
@@ -150,7 +150,11 @@ export async function responderPropuestaPublica(
     p_comentarios: r.comentarios.trim() || null,
   };
   const marcas = !r.aprobada && r.marcas?.length ? r.marcas.map((m) => ({ x: m.x, y: m.y, texto: m.texto.trim() })) : null;
-  let { data, error } = await supabase.rpc("responder_propuesta_publica", marcas ? { ...base, p_marcas: marcas } : base);
+  const motivos = !r.aprobada && r.motivos?.length ? r.motivos : null;
+  const conMarcas = marcas ? { ...base, p_marcas: marcas } : base;
+  let { data, error } = await supabase.rpc("responder_propuesta_publica", motivos ? { ...conMarcas, p_motivos: motivos } : conMarcas);
+  // Sin sql/diseno_motivos_rechazo.sql la función no recibe motivos: se reintenta sin ellos.
+  if (error && motivos && faltaFuncion(error)) ({ data, error } = await supabase.rpc("responder_propuesta_publica", conMarcas));
   // Sin sql/diseno_marcas_errores_tiempos.sql la función no recibe marcas: el texto
   // numerado ya va en los comentarios, así que se reintenta sin ellas.
   if (error && marcas && faltaFuncion(error)) ({ data, error } = await supabase.rpc("responder_propuesta_publica", base));

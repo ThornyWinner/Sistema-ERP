@@ -115,7 +115,7 @@ import type { Orden, ProductoOrden } from "../../data/modelo";
 import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, textoTallasGrupo, todosDelGrupo } from "../../lib/grupoDiseno";
 import { contextoChecklist, type ContextoChecklist } from "../../lib/checklistBoceto";
 import { ChecklistBocetoDialog } from "../../components/disenos/ChecklistBoceto";
-import { faltaChecklist } from "../../lib/disenos";
+import { faltaChecklist, textoMotivo } from "../../lib/disenos";
 
 interface Destino {
   ordenId: string;
@@ -507,6 +507,9 @@ export default function TallerDiseno() {
             "bg-status-pending-bg text-status-pending-text",
             <>
               <p className="font-medium">El cliente pidió cambios a la v{i.ultima.version}</p>
+              {i.ultima.respuestaMotivos.length > 0 && (
+                <p className="mt-0.5 text-xs font-semibold">Motivo: {i.ultima.respuestaMotivos.map(textoMotivo).join(", ")}</p>
+              )}
               {i.ultima.respuestaComentarios && <p className="mt-0.5 whitespace-pre-line">“{i.ultima.respuestaComentarios}”</p>}
               {i.ultima.respuestaMarcas.length > 0 && (
                 <button

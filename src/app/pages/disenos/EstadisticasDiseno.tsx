@@ -37,6 +37,8 @@ import {
 import { NOMBRE_TALLER_ERROR, textoTipoError, type TallerErrorDiseno } from "../../lib/erroresDiseno";
 import { pesos } from "../../lib/parametrosDiseno";
 import { cargarEfectoChecklist, type EfectoChecklist } from "../../lib/checklistBoceto";
+import { cargarMotivosRechazo, type MotivosRechazoStats } from "../../lib/estadisticasDiseno";
+import { textoMotivo } from "../../lib/disenos";
 
 type Periodo = "mes" | "mes_pasado" | "90" | "anio" | "personalizado";
 
@@ -64,6 +66,7 @@ export default function EstadisticasDiseno() {
   const [enviando, setEnviando] = useState(false);
   const [rt, setRt] = useState<RetrabajoTiempo | null>(null);
   const [efecto, setEfecto] = useState<{ con: EfectoChecklist; sin: EfectoChecklist } | null>(null);
+  const [motivos, setMotivos] = useState<MotivosRechazoStats | null>(null);
 
   useEffect(() => {
     if (periodo !== "personalizado") setRango(rango(periodo));
@@ -80,6 +83,8 @@ export default function EstadisticasDiseno() {
     void cargarEfectoChecklist(desde, hasta)
       .then(setEfecto)
       .catch(() => setEfecto(null));
+    // Por qué piden cambios los clientes (sql/diseno_motivos_rechazo.sql).
+    void cargarMotivosRechazo(desde, hasta).then(setMotivos);
     try {
       setDatos(await cargarEstadisticasDiseno(desde, hasta));
       setError(null);
@@ -292,6 +297,8 @@ export default function EstadisticasDiseno() {
 
             {efecto && efecto.con.enviados + efecto.sin.enviados > 0 && <SeccionChecklist efecto={efecto} />}
 
+            {motivos && motivos.rechazos > 0 && <SeccionMotivos m={motivos} />}
+
             {(datos?.ultimos_cambios?.length ?? 0) > 0 && (
               <Card>
                 <CardHeader>
@@ -316,6 +323,55 @@ export default function EstadisticasDiseno() {
         </Esqueleto>
       )}
     </div>
+  );
+}
+
+/** Por qué pidieron cambios: barras por motivo y tablas por diseñador y por cliente. */
+function SeccionMotivos({ m }: { m: MotivosRechazoStats }) {
+  const max = Math.max(1, ...m.porMotivo.map((x) => x.n));
+  const principales = (motivos: Record<string, number>) =>
+    Object.entries(motivos)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([k, n]) => `${textoMotivo(k)} (${n})`)
+      .join(", ") || "—";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Por qué piden cambios</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <p className="text-sm text-muted-foreground">
+          {m.rechazos} vez(es) pidieron cambios en el periodo
+          {m.sinMotivo > 0 ? ` · ${m.sinMotivo} sin motivo (registradas antes de pedirlo)` : ""}. Un cambio puede tener varios motivos.
+        </p>
+        {m.porMotivo.length > 0 && (
+          <ul className="space-y-1.5" aria-label="Cambios por motivo">
+            {m.porMotivo.map((x) => (
+              <li key={x.motivo} className="grid grid-cols-[10rem_1fr_2.5rem] items-center gap-3 text-sm">
+                <span className="truncate">{textoMotivo(x.motivo)}</span>
+                <span className="h-3 rounded-r bg-secondary" title={`${textoMotivo(x.motivo)}: ${x.n}`}>
+                  <span className="block h-full rounded-r bg-primary" style={{ width: `${(x.n / max) * 100}%` }} />
+                </span>
+                <span className="text-right tabular-nums font-medium">{x.n}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <TablaSimple
+            titulo="Por diseñador (quien subió la versión)"
+            columnas={["Diseñador", "Cambios", "Motivos más comunes"]}
+            filas={m.porDisenador.map((x) => [x.nombre, String(x.rechazos), principales(x.motivos)])}
+          />
+          <TablaSimple
+            titulo="Clientes que más cambios piden"
+            columnas={["Cliente", "Cambios", "Motivos más comunes"]}
+            filas={m.porCliente.map((x) => [x.cliente, String(x.rechazos), principales(x.motivos)])}
+          />
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

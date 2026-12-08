@@ -92,8 +92,11 @@ import {
   textoRespuesta,
   usePropuestasDiseno,
   type CanalRespuesta,
+  type MotivoRechazo,
+  textoMotivo,
   type PropuestaDiseno,
 } from "../../lib/disenos";
+import MotivosRechazo from "./MotivosRechazo";
 
 interface Envio {
   propuesta: PropuestaDiseno;
@@ -462,6 +465,9 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                         </p>
                       )}
                       {textoRespuesta(ultima) && <p className="text-sm">{textoRespuesta(ultima)}</p>}
+                      {ultima.respuestaMotivos.length > 0 && (
+                        <p className="text-xs font-medium">Motivo: {ultima.respuestaMotivos.map(textoMotivo).join(", ")}</p>
+                      )}
                       {ultima.respuestaComentarios && (
                         <p className="text-sm text-muted-foreground whitespace-pre-line">“{ultima.respuestaComentarios}”</p>
                       )}
@@ -739,6 +745,7 @@ function RespuestaDialog({
   const [canal, setCanal] = useState<CanalRespuesta>("whatsapp");
   const [fecha, setFecha] = useState(hoyISO());
   const [comentarios, setComentarios] = useState("");
+  const [motivos, setMotivos] = useState<MotivoRechazo[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [abiertoPara, setAbiertoPara] = useState<string | null>(null);
 
@@ -750,12 +757,15 @@ function RespuestaDialog({
     setCanal("whatsapp");
     setFecha(hoyISO());
     setComentarios("");
+    setMotivos([]);
   }
 
   // Día (hora local) en que se subió el boceto: la respuesta no puede ser anterior.
   const minimo = datos ? fechaISO(new Date(datos.propuesta.subidaAt)) : undefined;
   const error = aprobada && !quien.trim()
     ? "Indica quién aprobó por parte del cliente."
+    : !aprobada && motivos.length === 0
+    ? "Elige el motivo de los cambios (uno o varios)."
     : !aprobada && !comentarios.trim()
     ? "Describe los cambios que pidió el cliente."
     : !fecha
@@ -766,7 +776,7 @@ function RespuestaDialog({
     if (!datos || error) return;
     setGuardando(true);
     try {
-      await responderPropuesta(datos.propuesta.id, { aprobada, quien, canal, fecha, comentarios });
+      await responderPropuesta(datos.propuesta.id, { aprobada, quien, canal, fecha, comentarios, motivos });
       toast.success(aprobada ? "Diseño aprobado" : "Cambios registrados", {
         description: aprobada ? "Diseño ya puede terminar este producto." : "Se avisó a Diseño para que suba una versión nueva.",
       });
@@ -841,6 +851,7 @@ function RespuestaDialog({
                 ))}
               </select>
             </div>
+            {!aprobada && <MotivosRechazo valor={motivos} onChange={setMotivos} etiqueta="¿Qué no le convenció?" />}
             <div className="space-y-1.5">
               <Label htmlFor="resp-comentarios">{aprobada ? "Comentarios (opcional)" : "Cambios que pidió"}</Label>
               <textarea

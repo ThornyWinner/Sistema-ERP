@@ -20,6 +20,8 @@ import { textoMarcas, type MarcaBoceto } from "../../lib/disenos";
 import { cargarPropuestaPublica, responderPropuestaPublica, type PropuestaPublica } from "../../lib/aprobacionPublica";
 import { formatFecha } from "../../lib/fechas";
 import { cargarRondasPublicas, pesos, type RondasPublicas } from "../../lib/parametrosDiseno";
+import MotivosRechazo from "../../components/disenos/MotivosRechazo";
+import type { MotivoRechazo } from "../../lib/disenos";
 
 const claseCampo =
   "w-full px-3 py-3 bg-input-background border border-border rounded-lg focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 text-base";
@@ -41,6 +43,7 @@ export default function AprobarDiseno() {
   const [modo, setModo] = useState<"aprobar" | "cambios" | null>(null);
   const [nombre, setNombre] = useState("");
   const [comentarios, setComentarios] = useState("");
+  const [motivos, setMotivos] = useState<MotivoRechazo[]>([]);
   const [confirmo, setConfirmo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,13 +128,14 @@ export default function AprobarDiseno() {
       setActiva(sinTexto);
       return setError(`Escribe qué cambiar en la marca ${sinTexto + 1} (o bórrala).`);
     }
+    if (modo === "cambios" && motivos.length === 0) return setError("Elige qué no te convenció (puede ser más de una opción).");
     if (modo === "cambios" && !comentarios.trim() && conMarcas.length === 0) return setError("Cuéntanos qué cambios necesitas.");
     // Las marcas también van como lista numerada en el texto (lo lee el vendedor en la notificación).
     const texto = [comentarios.trim(), conMarcas.length ? `Marcas en el diseño:\n${textoMarcas(conMarcas)}` : ""].filter(Boolean).join("\n\n");
     if (texto.length > 2000) return setError("Los cambios son muy largos (máximo 2000 letras). Resume un poco.");
     setEnviando(true);
     try {
-      setHecho(await responderPropuestaPublica(token, { aprobada: modo === "aprobar", nombre, comentarios: texto, marcas: conMarcas }));
+      setHecho(await responderPropuestaPublica(token, { aprobada: modo === "aprobar", nombre, comentarios: texto, marcas: conMarcas, motivos }));
       await cargar();
     } catch (err) {
       setError((err as Error).message || "No se pudo enviar. Inténtalo de nuevo.");
@@ -382,6 +386,9 @@ export default function AprobarDiseno() {
                     </ol>
                   )}
                 </div>
+              )}
+              {modo === "cambios" && (
+                <MotivosRechazo valor={motivos} onChange={setMotivos} grande etiqueta="¿Qué no te convenció? (elige uno o varios)" />
               )}
               <div className="space-y-1.5">
                 <label htmlFor="ap-comentarios" className="text-sm font-medium">

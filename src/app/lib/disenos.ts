@@ -62,7 +62,26 @@ export interface PropuestaDiseno {
   checklist: Record<string, { ok: boolean; auto: boolean }> | null;
   /** Las versiones subidas después del script no se envían sin checklist. */
   requiereChecklist: boolean;
+  /** Por qué pidió cambios el cliente (sql/diseno_motivos_rechazo.sql). */
+  respuestaMotivos: MotivoRechazo[];
 }
+
+/** Motivos por los que el cliente pide cambios (sql/diseno_motivos_rechazo.sql). */
+export type MotivoRechazo = "colores" | "tamano" | "tipografia" | "posicion" | "texto" | "logo" | "prenda" | "no_es_lo_que_pidio" | "otro";
+
+export const MOTIVOS_RECHAZO: { valor: MotivoRechazo; texto: string }[] = [
+  { valor: "colores", texto: "Colores" },
+  { valor: "tamano", texto: "Tamaño" },
+  { valor: "tipografia", texto: "Tipo de letra" },
+  { valor: "posicion", texto: "Posición en la prenda" },
+  { valor: "texto", texto: "Textos u ortografía" },
+  { valor: "logo", texto: "El logo o la imagen" },
+  { valor: "prenda", texto: "Prenda o color de la tela" },
+  { valor: "no_es_lo_que_pidio", texto: "No es lo que pedí" },
+  { valor: "otro", texto: "Otro" },
+];
+
+export const textoMotivo = (m: string) => MOTIVOS_RECHAZO.find((x) => x.valor === m)?.texto ?? m;
 
 /** Versión por enviar que no se puede mandar porque Diseño no ha llenado el checklist. */
 export const faltaChecklist = (p: Pick<PropuestaDiseno, "estado" | "checklist" | "requiereChecklist"> | undefined) =>
@@ -103,6 +122,7 @@ const desdeFila = (r: any): PropuestaDiseno => ({
   respuestaMarcas: Array.isArray(r.respuesta_marcas) ? r.respuesta_marcas : [],
   checklist: r.checklist ?? null,
   requiereChecklist: !!r.requiere_checklist,
+  respuestaMotivos: Array.isArray(r.respuesta_motivos) ? r.respuesta_motivos : [],
 });
 
 /** Propuestas visibles (de una orden, o todas las que el usuario puede ver), versión más nueva primero. */
@@ -116,7 +136,9 @@ export async function cargarPropuestas(ordenId?: string): Promise<PropuestaDisen
     if (ordenId) q = q.eq("orden_id", ordenId);
     return q;
   };
-  let r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas,checklist,requiere_checklist");
+  let r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas,checklist,requiere_checklist,respuesta_motivos");
+  // Sin sql/diseno_motivos_rechazo.sql aún no existe respuesta_motivos.
+  if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas,checklist,requiere_checklist");
   // Sin sql/diseno_checklist_boceto.sql aún no existen checklist / requiere_checklist.
   if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas");
   // Sin sql/diseno_marcas_errores_tiempos.sql aún no existe respuesta_marcas, y sin
@@ -188,16 +210,21 @@ export async function marcarEnviada(id: string, canal: string) {
 
 export async function responderPropuesta(
   id: string,
-  r: { aprobada: boolean; quien: string; canal: CanalRespuesta; fecha: string; comentarios: string }
+  r: { aprobada: boolean; quien: string; canal: CanalRespuesta; fecha: string; comentarios: string; motivos?: MotivoRechazo[] }
 ) {
-  const { error } = await supabase.rpc("responder_propuesta_diseno", {
+  const base = {
     p_id: id,
     p_aprobada: r.aprobada,
     p_quien: r.quien.trim() || null,
     p_canal: r.canal,
     p_fecha: r.fecha || null,
     p_comentarios: r.comentarios.trim() || null,
-  });
+  };
+  const motivos = !r.aprobada && r.motivos?.length ? r.motivos : null;
+  let { error } = await supabase.rpc("responder_propuesta_diseno", motivos ? { ...base, p_motivos: motivos } : base);
+  // Sin sql/diseno_motivos_rechazo.sql la función no recibe motivos: se guarda sin ellos.
+  if (error && motivos && (error.code === "PGRST202" || error.code === "42883"))
+    ({ error } = await supabase.rpc("responder_propuesta_diseno", base));
   if (error) throw error;
 }
 

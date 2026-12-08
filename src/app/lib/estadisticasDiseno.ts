@@ -112,3 +112,27 @@ export async function cargarRetrabajoTiempo(desde: string, hasta: string): Promi
   }
   return data as RetrabajoTiempo;
 }
+
+// ------------------------------------------------------------------ motivos de rechazo
+/** Cambios pedidos por motivo, por diseñador y por cliente (sql/diseno_motivos_rechazo.sql). */
+export interface MotivosRechazoStats {
+  rechazos: number;
+  sinMotivo: number;
+  porMotivo: { motivo: string; n: number }[];
+  porDisenador: { nombre: string; rechazos: number; motivos: Record<string, number> }[];
+  porCliente: { cliente: string; rechazos: number; motivos: Record<string, number> }[];
+}
+
+/** null si falta el script o el usuario no tiene permiso. */
+export async function cargarMotivosRechazo(desde: string, hasta: string): Promise<MotivosRechazoStats | null> {
+  const { data, error } = await supabase.rpc("motivos_rechazo_diseno", { p_desde: desde, p_hasta: hasta });
+  if (error) return null;
+  const d = data as any;
+  return {
+    rechazos: Number(d?.rechazos ?? 0),
+    sinMotivo: Number(d?.sin_motivo ?? 0),
+    porMotivo: ((d?.por_motivo ?? []) as any[]).map((x) => ({ motivo: x.motivo, n: Number(x.n) })),
+    porDisenador: ((d?.por_disenador ?? []) as any[]).map((x) => ({ nombre: x.nombre, rechazos: Number(x.rechazos), motivos: x.motivos ?? {} })),
+    porCliente: ((d?.por_cliente ?? []) as any[]).map((x) => ({ cliente: x.cliente, rechazos: Number(x.rechazos), motivos: x.motivos ?? {} })),
+  };
+}
