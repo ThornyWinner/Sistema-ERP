@@ -32,6 +32,7 @@ import {
   LayoutGrid,
   Loader2,
   Paperclip,
+  Printer,
   Shirt,
   UserRound,
 } from "lucide-react";
@@ -64,8 +65,12 @@ import {
   nombreArchivoCsv,
   numerosRepetidos,
   pideEstampado,
+  ESTADO_ESTAMPADO,
+  TECNICAS_ESTAMPADO,
+  imprimirHojaEstampado,
   type ListaEstampado,
 } from "../../lib/estampado";
+import EstampadoDialog from "../../components/disenos/EstampadoDialog";
 import { SEMAFORO, diasParaEntrega, semaforoEntrega, useDisenadores } from "../../lib/asignacionDiseno";
 import { formatFecha } from "../../lib/fechas";
 import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
@@ -248,6 +253,8 @@ export default function HojaDisenoOrden() {
 
   // Nombres y números a estampar (listas de tallas ligadas a la orden).
   const [estampado, setEstampado] = useState<ListaEstampado[] | null>(null);
+  const [recargaEstampado, setRecargaEstampado] = useState(0);
+  const [editandoEstampado, setEditandoEstampado] = useState(false);
   useEffect(() => {
     if (!id) return;
     let vigente = true;
@@ -257,7 +264,7 @@ export default function HojaDisenoOrden() {
     return () => {
       vigente = false;
     };
-  }, [id]);
+  }, [id, recargaEstampado]);
 
   if (!orden) {
     return (
@@ -382,14 +389,30 @@ export default function HojaDisenoOrden() {
       {/* Nombres y números a estampar */}
       {prendasEstampado.length > 0 && (
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row flex-wrap items-center gap-2">
             <CardTitle>Nombres y números a estampar</CardTitle>
+            {orden.productos[0] && (
+              <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEditandoEstampado(true)}>
+                Datos del estampado y revisión del cliente
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="space-y-6">
             {prendasEstampado.map(({ lista, prenda }) => {
               const filas = filasPrenda(lista, prenda);
               const repetidos = numerosRepetidos(filas);
               const faltan = filas.filter((f) => (prenda.estampaNombre && !f.nombre) || (prenda.estampaNumero && !f.numero)).length;
+              const config = lista.config[prenda.clave];
+              const datosEstampado = config
+                ? [
+                    config.tecnica && TECNICAS_ESTAMPADO[config.tecnica],
+                    config.fuente && `fuente ${config.fuente}`,
+                    config.altoCm != null && `${config.altoCm} cm de alto`,
+                    config.posicion,
+                    config.color,
+                    config.notas,
+                  ].filter(Boolean)
+                : [];
               return (
                 <div key={`${lista.listaId}-${prenda.clave}`} className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -408,6 +431,11 @@ export default function HojaDisenoOrden() {
                         Números repetidos: {[...repetidos].join(", ")}
                       </span>
                     )}
+                    {config && config.estado !== "sin_personas" && (
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ESTADO_ESTAMPADO[config.estado].clase}`}>
+                        {ESTADO_ESTAMPADO[config.estado].texto}
+                      </span>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -417,7 +445,27 @@ export default function HojaDisenoOrden() {
                       <Download className="w-4 h-4" />
                       CSV para Corel / Illustrator
                     </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={filas.length === 0}
+                      onClick={() => imprimirHojaEstampado({ folio: orden.numero, cliente: orden.cliente, lista, prenda })}
+                    >
+                      <Printer className="w-4 h-4" />
+                      Hoja para el taller
+                    </Button>
                   </div>
+                  {config && (
+                    <p className="text-sm">
+                      <span className="text-muted-foreground">Cómo se estampa: </span>
+                      {datosEstampado.length ? datosEstampado.join(" · ") : <span className="text-status-pending-text">sin definir</span>}
+                    </p>
+                  )}
+                  {config?.estado === "observado" && config.observacion && (
+                    <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                      <b>El cliente pidió corregir:</b> {config.observacion}
+                    </p>
+                  )}
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <table className="w-full text-sm">
                       <thead className="bg-secondary text-left">
@@ -457,6 +505,13 @@ export default function HojaDisenoOrden() {
           </CardContent>
         </Card>
       )}
+      <EstampadoDialog
+        datos={editandoEstampado && orden.productos[0] ? { orden, producto: orden.productos[0] } : null}
+        onClose={() => {
+          setEditandoEstampado(false);
+          setRecargaEstampado((n) => n + 1);
+        }}
+      />
     </div>
   );
 }

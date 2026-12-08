@@ -105,7 +105,7 @@ import {
   textoTalleres,
   useArchivosProduccion,
 } from "../../lib/archivosProduccion";
-import { useOrdenesConEstampado } from "../../lib/estampado";
+import { useOrdenesConEstampado, useOrdenesEstampadoSinConfirmar } from "../../lib/estampado";
 import type { Orden, ProductoOrden } from "../../data/modelo";
 import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, textoTallasGrupo, todosDelGrupo } from "../../lib/grupoDiseno";
 
@@ -173,6 +173,9 @@ export default function TallerDiseno() {
   const revisiones = useRevisiones();
   const archivosFinales = useArchivosProduccion();
   const conEstampado = useOrdenesConEstampado();
+  // Nombres y números que el cliente aún no confirma (sql/diseno_estampado_confirmacion.sql).
+  const [recargaNombres, setRecargaNombres] = useState(0);
+  const nombresSinConfirmar = useOrdenesEstampadoSinConfirmar(true, recargaNombres);
   const solicitudes = useSolicitudesDiseno();
   const { disenadores, disponible: asignacionDisponible } = useDisenadores();
   const hilos = useCatalogoHilos();
@@ -338,6 +341,15 @@ export default function TallerDiseno() {
   };
 
   const completar = async (orden: Orden, producto: ProductoOrden, miembros: ProductoOrden[]) => {
+    if (
+      nombresSinConfirmar.has(orden.id) &&
+      !window.confirm(
+        `El cliente todavía no confirma cómo se escriben los nombres y números de ${orden.numero}.
+
+¿Completar Diseño de todos modos?`
+      )
+    )
+      return;
     setCompletando(producto.id);
     try {
       // La partida principal primero (si una regla falla, falla en la que tiene el trabajo).
@@ -608,8 +620,14 @@ export default function TallerDiseno() {
         </button>
       )}
       {conEstampado.has(i.orden.id) && (
-        <button type="button" className={botonHerramienta} onClick={() => setEstampado({ orden: i.orden, producto: i.producto })}>
+        <button
+          type="button"
+          className={`${botonHerramienta} ${nombresSinConfirmar.has(i.orden.id) ? "border-status-pending-text/50 text-status-pending-text" : ""}`}
+          title={nombresSinConfirmar.has(i.orden.id) ? "El cliente aún no confirma la ortografía" : undefined}
+          onClick={() => setEstampado({ orden: i.orden, producto: i.producto })}
+        >
           <Shirt className="h-3.5 w-3.5" /> Nombres y números
+          {nombresSinConfirmar.has(i.orden.id) && <span className="font-semibold">· sin confirmar</span>}
         </button>
       )}
       {plantillas.disponible && i.etapa !== "terminado" && (
@@ -1096,7 +1114,13 @@ export default function TallerDiseno() {
         onClose={() => setFinales(null)}
         onCambio={() => void archivosFinales.recargar()}
       />
-      <EstampadoDialog datos={estampado} onClose={() => setEstampado(null)} />
+      <EstampadoDialog
+        datos={estampado}
+        onClose={() => {
+          setEstampado(null);
+          setRecargaNombres((n) => n + 1);
+        }}
+      />
       <CalculadoraBordadoDialog datos={calculadora} onClose={() => setCalculadora(null)} />
       <AjustesDisenoDialog abierto={ajustes} onClose={() => setAjustes(false)} />
       <PlantillasProductoDialog datos={verPlantillas} onClose={() => setVerPlantillas(null)} />

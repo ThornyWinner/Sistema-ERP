@@ -75,6 +75,7 @@ export const router = createBrowserRouter([
   { path: "/captura-tallas/:token", lazy: pagina(() => import("./pages/publico/CapturaTallas")) },
   { path: "/aprobar-diseno/:token", lazy: pagina(() => import("./pages/publico/AprobarDiseno")) },
   { path: "/archivos-diseno/:token", lazy: pagina(() => import("./pages/publico/ArchivosDiseno")) },
+  { path: "/revisar-nombres/:token", lazy: pagina(() => import("./pages/publico/RevisarNombres")) },
   { path: "/cotizacion/:token", lazy: pagina(() => import("./pages/publico/CotizacionCliente")) },
   { path: "/catalogo/:token", lazy: pagina(() => import("./pages/publico/CatalogoPublico")) },
   // Ruta raíz protegida: si no hay sesión, ProtectedRoute redirige a /login.

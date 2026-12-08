@@ -630,7 +630,7 @@ function CapturaManualDialog({
 function EstampadoPrenda({ lista, respuestas, clave }: { lista: ListaTallas; respuestas: RespuestaTallas[]; clave: string }) {
   const prenda = lista.productos.find((p) => p.clave === clave)!;
   const filas = filasPrenda(
-    { listaId: lista.id, titulo: lista.titulo, productos: lista.productos, personas: respuestas.map((r) => ({ ...r, estampado: r.estampado ?? {} })) },
+    { personas: respuestas.map((r) => ({ ...r, estampado: r.estampado ?? {} })) },
     prenda
   );
   const faltan = filas.filter((f) => (prenda.estampaNombre && !f.nombre) || (prenda.estampaNumero && !f.numero)).length;
