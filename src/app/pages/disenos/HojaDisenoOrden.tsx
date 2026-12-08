@@ -53,6 +53,7 @@ import {
   type SolicitudDiseno,
 } from "../../lib/solicitudDiseno";
 import { cargarFicha, type FichaTecnica } from "../../lib/fichaTecnica";
+import { cargarDirectorio } from "../../lib/notificaciones";
 import { NOMBRE_TALLER_ERROR, textoTipoError, useErroresDiseno, type ErrorDiseno } from "../../lib/erroresDiseno";
 import { talleresSinArchivoFinal, textoTalleres, useArchivosProduccion } from "../../lib/archivosProduccion";
 import {
@@ -199,6 +200,27 @@ export default function HojaDisenoOrden() {
   const { disenadores } = useDisenadores();
   const nombreDisenador = useMemo(() => new Map(disenadores.map((d) => [d.id, d.nombre])), [disenadores]);
 
+  // El diseñador no puede leer la tabla de usuarios (RLS), así que la orden llega sin el
+  // nombre del vendedor; se busca en el directorio (solo usuarios activos).
+  const [vendedorDirectorio, setVendedorDirectorio] = useState<string | null>(null);
+  const vendedorId = orden?.vendedorId ?? "";
+  const vendedorConocido = !!orden && orden.vendedor !== "Sin asignar";
+  useEffect(() => {
+    setVendedorDirectorio(null);
+    if (!vendedorId || vendedorConocido) return;
+    let vigente = true;
+    cargarDirectorio()
+      .then((d) => {
+        if (vigente) setVendedorDirectorio(d.find((u) => u.id === vendedorId)?.nombre ?? "Usuario inactivo");
+      })
+      .catch(() => {
+        if (vigente) setVendedorDirectorio("No disponible");
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [vendedorId, vendedorConocido]);
+
   const prendas = useMemo(() => (orden ? agruparPrendas(orden, propuestas.porDetalle) : []), [orden, propuestas.porDetalle]);
 
   // Fichas técnicas y referencias del cliente de la partida principal de cada prenda.
@@ -311,7 +333,7 @@ export default function HojaDisenoOrden() {
           )}
         </Dato>
         <Dato icono={<UserRound className="w-4 h-4" />} titulo="Vendedor">
-          {orden.vendedor || "—"}
+          {vendedorConocido ? orden.vendedor : vendedorId ? (vendedorDirectorio ?? "…") : "Sin asignar"}
         </Dato>
         <Dato icono={<Shirt className="w-4 h-4" />} titulo="Piezas con diseño">
           {prendas.reduce((s, p) => s + p.total, 0)} en {prendas.length} {prendas.length === 1 ? "prenda" : "prendas"}

@@ -193,12 +193,13 @@ const SELECT_PROVEEDORES =
 // Consulta de órdenes con todo su árbol de datos:
 //  - usuarios!ordenes_vendedor_id_fkey: el vendedor (se indica la FK porque `ordenes`
 //    tiene varias relaciones con `usuarios`).
+//    Por RLS, los demás roles reciben null aquí: ven el nombre con directorio_usuarios.
 //  - orden_detalles: cada producto de la orden, con su variante, su avance en cada
 //    taller (produccion_taller) y su personalización (bordado, logo, hilos).
 //  - Datos capturados de la partida (descripción, talla, color, marca) y piezas
 //    devueltas: sql/historial_clientes.sql y sql/devoluciones.sql.
 const SELECT_ORDENES =
-  'id,folio,cliente_id,fecha_creacion,fecha_entrega,subtotal,descuento,iva,total,anticipo,notas,' +
+  'id,folio,cliente_id,vendedor_id,fecha_creacion,fecha_entrega,subtotal,descuento,iva,total,anticipo,notas,' +
   'usuarios!ordenes_vendedor_id_fkey(id,nombre),clientes(razon_social,telefono,email),' +
   'estados_orden(nombre,orden_visualizacion),estados_pago(nombre),metodos_pago(nombre),tipos_venta(nombre),' +
   'orden_detalles(id,producto_id,variante_id,cantidad,cantidad_devuelta,precio_unitario,tipo_produccion,notas,' +
@@ -210,7 +211,7 @@ const SELECT_ORDENES =
 const SELECT_ORDENES_SIN_PIEZAS = SELECT_ORDENES.replace(',piezas_hechas,', ',');
 // Misma consulta sin las columnas nuevas, por si aún no se aplican esos scripts.
 const SELECT_ORDENES_BASE =
-  'id,folio,cliente_id,fecha_creacion,fecha_entrega,subtotal,descuento,iva,total,anticipo,notas,' +
+  'id,folio,cliente_id,vendedor_id,fecha_creacion,fecha_entrega,subtotal,descuento,iva,total,anticipo,notas,' +
   'usuarios!ordenes_vendedor_id_fkey(id,nombre),clientes(razon_social,telefono,email),' +
   'estados_orden(nombre,orden_visualizacion),estados_pago(nombre),metodos_pago(nombre),tipos_venta(nombre),' +
   'orden_detalles(id,producto_id,variante_id,cantidad,precio_unitario,tipo_produccion,notas,' +
@@ -356,7 +357,8 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
           id: o.id,
           numero: o.folio,
           vendedor: o.usuarios?.nombre ?? 'Sin asignar',
-          vendedorId: o.usuarios?.id ?? '',
+          // vendedor_id se lee directo: el nombre (usuarios) solo llega a admins y al propio vendedor.
+          vendedorId: o.vendedor_id ?? o.usuarios?.id ?? '',
           cliente: o.clientes?.razon_social ?? 'Sin cliente',
           clienteId: o.cliente_id ?? undefined,
           clienteTelefono: o.clientes?.telefono ?? undefined,
