@@ -11,6 +11,11 @@
  *   4. Preparar producción → aprobado: revisión técnica, archivos finales y completar.
  *   Terminados             → abajo, plegados.
  *
+ * Vista «Por diseñador»: una columna por diseñador (y «Sin asignar») con su carga —
+ * productos, piezas, urgentes, en qué paso va cada uno y horas del cronómetro—. Quien
+ * puede asignar arrastra la tarjeta a otra columna para reasignarla (en celular o con
+ * teclado se usa el selector de la tarjeta).
+ *
  * Cada tarjeta trae una sola acción principal (el paso que sigue), el estado en una
  * frase, avisos cortos (logo en baja, hilo agotado, cobro pendiente) y las herramientas
  * secundarias (solicitud, logos, ficha, archivos finales, comparar, nombres y números).
@@ -219,6 +224,16 @@ export default function TallerDiseno() {
   // El administrador secundario solo puede consultar.
   const isReadOnly = user?.rol === "admin_secundario";
   const puedeSubir = (user?.rol === "admin_primario" || user?.rol === "disenador") && !isReadOnly;
+  // Vista del tablero: por paso (carriles) o por diseñador (reparto de trabajo).
+  const [vista, setVista] = useState<"pasos" | "disenadores">(() =>
+    localStorage.getItem("diseno:vista") === "disenadores" ? "disenadores" : "pasos"
+  );
+  const cambiarVista = (v: "pasos" | "disenadores") => {
+    setVista(v);
+    localStorage.setItem("diseno:vista", v);
+  };
+  const [arrastrando, setArrastrando] = useState<string | null>(null);
+  const [sobreColumna, setSobreColumna] = useState<string | null>(null);
   const nombreDisenador = useMemo(() => new Map(disenadores.map((d) => [d.id, d.nombre])), [disenadores]);
 
   // En vivo: bocetos, respuestas del cliente, solicitudes, revisión, logos, archivos
@@ -823,6 +838,114 @@ export default function TallerDiseno() {
     );
   };
 
+  // ---------------------------------------------------------------- vista por diseñador
+  const soltarEn = (columna: string) => {
+    const id = arrastrando;
+    setArrastrando(null);
+    setSobreColumna(null);
+    if (!id) return;
+    const i = items.find((x) => x.producto.id === id);
+    const destino = columna === "sin_asignar" ? "" : columna;
+    if (!i || (i.asignado ?? "") === destino) return;
+    void asignar(i.ids, destino);
+  };
+
+  const porDisenador = () => {
+    const activos = items.filter((i) => i.etapa !== "terminado");
+    const columnas: { clave: string; titulo: string }[] = [
+      { clave: "sin_asignar", titulo: "Sin asignar" },
+      ...disenadores.map((d) => ({ clave: d.id, titulo: d.nombre })),
+    ];
+    // Asignados a alguien que ya no está activo en Diseño.
+    for (const i of activos)
+      if (i.asignado && !columnas.some((c) => c.clave === i.asignado))
+        columnas.push({ clave: i.asignado, titulo: nombreDisenador.get(i.asignado) ?? "Otro (inactivo)" });
+
+    return (
+      <div className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6">
+        {columnas.map((c) => {
+          const lista = activos.filter((i) => (i.asignado ?? "sin_asignar") === c.clave);
+          const piezas = lista.reduce((s, i) => s + i.producto.cantidad, 0);
+          const urgentes = lista.filter((i) => i.semaforo === "vencido" || i.semaforo === "rojo").length;
+          const minutos = lista.reduce((s, i) => s + (i.tiempo?.minutos ?? 0), 0);
+          const pasos = CARRILES.map((k) => ({ k, n: lista.filter((i) => i.etapa === k.etapa).length })).filter((x) => x.n > 0);
+          const resaltada = sobreColumna === c.clave && arrastrando;
+          return (
+            <section
+              key={c.clave}
+              aria-labelledby={`col-${c.clave}`}
+              onDragOver={(e) => {
+                if (!arrastrando) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (sobreColumna !== c.clave) setSobreColumna(c.clave);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobreColumna(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                soltarEn(c.clave);
+              }}
+              className={`flex w-[85vw] max-w-sm shrink-0 flex-col rounded-xl border bg-secondary/30 sm:w-80 ${
+                resaltada ? "border-primary ring-2 ring-primary/30" : "border-border"
+              } ${c.clave === "sin_asignar" && lista.length > 0 ? "border-t-4 border-t-status-pending" : ""}`}
+            >
+              <header className="space-y-1.5 border-b border-border px-3 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 id={`col-${c.clave}`} className="flex min-w-0 items-center gap-2 text-base font-semibold">
+                    <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="truncate">{c.titulo}</span>
+                  </h2>
+                  <span className="rounded-full bg-secondary px-2 py-0.5 text-sm font-medium tabular-nums">{lista.length}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {piezas} pzas
+                  {conCronometro && ` · ${minutos ? textoDuracion(minutos) : "0 min"} trabajados`}
+                  {urgentes > 0 && <span className="font-medium text-red-600 dark:text-red-400"> · {urgentes} urgente(s)</span>}
+                </p>
+                {pasos.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {pasos.map(({ k, n }) => (
+                      <span key={k.etapa} className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-[11px] text-muted-foreground">
+                        <k.icono className="h-3 w-3" aria-hidden /> {k.titulo} {n}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </header>
+              <div className="flex-1 space-y-3 overflow-y-auto p-3 xl:max-h-[calc(100vh-16rem)]">
+                {lista.map((i) => (
+                  <div
+                    key={i.producto.id}
+                    draggable={puedeSubir}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", i.producto.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setArrastrando(i.producto.id);
+                    }}
+                    onDragEnd={() => {
+                      setArrastrando(null);
+                      setSobreColumna(null);
+                    }}
+                    className={`${puedeSubir ? "cursor-grab active:cursor-grabbing" : ""} ${arrastrando === i.producto.id ? "opacity-50" : ""}`}
+                  >
+                    {tarjeta(i)}
+                  </div>
+                ))}
+                {lista.length === 0 && (
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    {puedeSubir ? "Arrastra aquí una tarjeta para asignarla." : "Sin productos."}
+                  </p>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    );
+  };
+
   const tarjeta = (i: Item) => {
     const urgente = i.semaforo === "vencido" || i.semaforo === "rojo";
     const s = SEMAFORO[i.semaforo];
@@ -963,6 +1086,26 @@ export default function TallerDiseno() {
           )}
         </label>
         {asignacionDisponible && (
+          <div className="inline-flex shrink-0 rounded-lg border border-border p-0.5" role="group" aria-label="Vista del tablero">
+            {(
+              [
+                ["pasos", "Por paso"],
+                ["disenadores", "Por diseñador"],
+              ] as const
+            ).map(([v, texto]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={vista === v}
+                onClick={() => cambiarVista(v)}
+                className={`min-h-8 rounded-md px-3 text-sm ${vista === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary"}`}
+              >
+                {texto}
+              </button>
+            ))}
+          </div>
+        )}
+        {asignacionDisponible && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por diseñador">
             {opcionesFiltro.map((o) => (
               <button
@@ -1012,7 +1155,10 @@ export default function TallerDiseno() {
         </p>
       )}
 
-      {/* Tablero: un carril por paso; se desliza de lado en pantallas angostas */}
+      {vista === "disenadores" && asignacionDisponible ? (
+        porDisenador()
+      ) : (
+      /* Tablero: un carril por paso; se desliza de lado en pantallas angostas */
       <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 xl:mx-0 xl:grid xl:grid-cols-4 xl:overflow-visible xl:px-0">
         {CARRILES.map((c, n) => {
           const lista = porEtapa(c.etapa);
@@ -1044,6 +1190,7 @@ export default function TallerDiseno() {
           );
         })}
       </div>
+      )}
 
       {/* Terminados, plegados para no estorbar */}
       <section className="rounded-xl border border-border">
