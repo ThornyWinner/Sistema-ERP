@@ -193,6 +193,8 @@ grant execute on function public.responder_propuesta_publica(uuid, boolean, text
 -- =================================================================== 3. estadística
 -- Cambios pedidos en el periodo (por fecha de registro de la respuesta). Diseñador = quien
 -- subió la versión. El vendedor solo ve sus órdenes.
+-- Solo cuentan las versiones «rechazada»: una versión con cambios pedidos se queda así al
+-- subir la siguiente; las «reemplazada» con respuesta son aprobadas que luego se cambiaron.
 create or replace function public.motivos_rechazo_diseno(p_desde date, p_hasta date)
 returns jsonb
 language plpgsql
@@ -214,8 +216,7 @@ begin
       join public.ordenes o on o.id = p.orden_id
       left join public.clientes c on c.id = o.cliente_id
       where p.respuesta_registrada_at is not null
-        and p.respuesta_comentarios is not null
-        and (p.estado = 'rechazada' or (p.estado = 'reemplazada' and p.respuesta_fecha is not null))
+        and p.estado = 'rechazada'
         and (p.respuesta_registrada_at at time zone 'America/Monterrey')::date between p_desde and p_hasta
         and (v_rol <> 'vendedor' or o.vendedor_id = private.mi_usuario_id())
     ),
