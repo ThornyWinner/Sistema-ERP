@@ -27,6 +27,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import LogoMiniatura from "./LogoMiniatura";
 import AvisoRevisionArchivo from "./AvisoRevisionArchivo";
 import SelectorHilos from "./SelectorHilos";
+import ColoresDetectados from "./ColoresDetectados";
+import { esImagenLegible } from "../../lib/coloresLogo";
 import { useCatalogoHilos } from "../../lib/hilos";
 import {
   ACCEPT,
@@ -174,6 +176,16 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
   }, [archivos.vista]);
 
   const set = <K extends keyof DatosLogo>(k: K, v: DatosLogo[K]) => setDatos((d) => ({ ...d, [k]: v }));
+
+  // Colores del logo (mejora #4): de la vista recién elegida (solo) o de la guardada (con botón).
+  const vistaNueva = archivos.vista && esImagenLegible(archivos.vista.type || archivos.vista.name) ? archivos.vista : null;
+  const vistaGuardada = !archivos.vista && logo?.archivoVista && esImagenLegible(logo.archivoVista) ? logo.archivoVista : null;
+  const obtenerVista = async (): Promise<Blob> => {
+    if (vistaNueva) return vistaNueva;
+    const { data, error } = await supabase.storage.from("logos_clientes").download(vistaGuardada!);
+    if (error || !data) throw error ?? new Error("Sin archivo");
+    return data;
+  };
 
   /** Al elegir el ponchado: se lee y llena puntadas (y medidas si están vacías). */
   const elegirPonchado = async (f: File | null) => {
@@ -406,6 +418,23 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
               <p className="text-xs text-muted-foreground">Marca, código y color, en el orden de bordado.</p>
             </div>
           </div>
+
+          {(vistaNueva || vistaGuardada) && (
+            <ColoresDetectados
+              clave={vistaNueva ? `n:${vistaNueva.name}:${vistaNueva.size}:${vistaNueva.lastModified}` : `g:${vistaGuardada}`}
+              obtener={obtenerVista}
+              auto={!!vistaNueva}
+              catalogo={catalogo.hilos}
+              catalogoListo={!catalogo.cargando}
+              conHilos={datos.tecnica === "bordado"}
+              coloresVacios={aLista(colores).length === 0}
+              hilosVacios={aLista(hilos).length === 0}
+              onAplicar={(c) => {
+                if (c.colores) setColores(c.colores.join(", "));
+                if (c.hilos) setHilos(c.hilos.join(", "));
+              }}
+            />
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
