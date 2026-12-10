@@ -9,15 +9,24 @@
  * La respuesta llega al vendedor y a Diseño al momento.
  * Si ya respondió, o hay una versión más nueva, la página lo dice. Todo lo valida
  * public.responder_propuesta_publica (sql/aprobacion_enlace_revision.sql).
+ * Ya aprobado, puede calificar el diseño de 1 a 5 estrellas con un comentario opcional
+ * (una vez, hasta 30 días después; sql/diseno_calificacion_cliente.sql).
  */
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { CheckCircle2, ExternalLink, FileText, Loader2, MapPin, MessageSquareWarning, RefreshCw, Trash2, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileText, Loader2, MapPin, MessageSquareWarning, RefreshCw, Star, Trash2, XCircle } from "lucide-react";
 import PaginaPublica, { TarjetaPublica } from "../../components/PaginaPublica";
 import ContactoAsesor from "../../components/ContactoAsesor";
 import MarcasBoceto from "../../components/disenos/MarcasBoceto";
 import { textoMarcas, type MarcaBoceto } from "../../lib/disenos";
-import { cargarPropuestaPublica, responderPropuestaPublica, type PropuestaPublica } from "../../lib/aprobacionPublica";
+import {
+  calificarDisenoPublico,
+  cargarCalificacionPublica,
+  cargarPropuestaPublica,
+  responderPropuestaPublica,
+  type CalificacionPublica,
+  type PropuestaPublica,
+} from "../../lib/aprobacionPublica";
 import { formatFecha } from "../../lib/fechas";
 import { cargarRondasPublicas, pesos, type RondasPublicas } from "../../lib/parametrosDiseno";
 import MotivosRechazo from "../../components/disenos/MotivosRechazo";
@@ -53,6 +62,8 @@ export default function AprobarDiseno() {
   // Puntos sobre la imagen al pedir cambios.
   const [marcas, setMarcas] = useState<MarcaBoceto[]>([]);
   const [activa, setActiva] = useState<number | null>(null);
+  // Calificación del diseño aprobado (si falta el script, no se muestra).
+  const [calificacion, setCalificacion] = useState<CalificacionPublica | null>(null);
 
   const cargar = useCallback(async () => {
     if (!/^[0-9a-f-]{36}$/i.test(token)) {
@@ -62,6 +73,7 @@ export default function AprobarDiseno() {
     setEstado("cargando");
     try {
       void cargarRondasPublicas(token).then(setRondas);
+      void cargarCalificacionPublica(token).then(setCalificacion);
       const r = await cargarPropuestaPublica(token);
       setP(r);
       setEstado(r ? "listo" : "no_existe");
@@ -441,7 +453,125 @@ export default function AprobarDiseno() {
           )}
         </TarjetaPublica>
       )}
+      {calificacion && (calificacion.puede || calificacion.estrellas) && (hecho?.estado === "aprobada" || p.estado === "aprobada") && (
+        <CalificarDiseno token={token} calificacion={calificacion} onCalificado={setCalificacion} />
+      )}
       <ContactoAsesor tipo="diseno" token={token} nombre={p.vendedor} referencia={`el diseño de mi pedido ${p.folio}`} />
     </PaginaPublica>
+  );
+}
+
+const TEXTO_ESTRELLAS = ["", "Muy malo", "Malo", "Regular", "Bueno", "Excelente"];
+
+/** Calificación de 1 a 5 estrellas con comentario opcional; se puede omitir. */
+function CalificarDiseno({
+  token,
+  calificacion,
+  onCalificado,
+}: {
+  token: string;
+  calificacion: CalificacionPublica;
+  onCalificado: (c: CalificacionPublica) => void;
+}) {
+  const [estrellas, setEstrellas] = useState(0);
+  const [comentario, setComentario] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [omitido, setOmitido] = useState(false);
+
+  if (calificacion.estrellas) {
+    return (
+      <TarjetaPublica className="text-center py-6 space-y-2" aria-live="polite">
+        <p className="text-2xl tracking-widest text-amber-500" aria-label={`${calificacion.estrellas} de 5 estrellas`}>
+          {"★".repeat(calificacion.estrellas)}
+          <span className="text-muted-foreground/40">{"★".repeat(5 - calificacion.estrellas)}</span>
+        </p>
+        <p className="text-sm text-muted-foreground">Gracias por calificar el diseño. Tu opinión nos ayuda a mejorar.</p>
+      </TarjetaPublica>
+    );
+  }
+  if (omitido) return null;
+
+  const enviar = async () => {
+    if (!estrellas) return setError("Toca las estrellas para calificar.");
+    setError(null);
+    setEnviando(true);
+    try {
+      await calificarDisenoPublico(token, estrellas, comentario);
+      onCalificado({ puede: false, estrellas, comentario: comentario.trim() || null });
+    } catch (err) {
+      setError((err as Error).message || "No se pudo enviar. Inténtalo de nuevo.");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <TarjetaPublica className="space-y-4">
+      <div>
+        <h2 className="font-semibold">¿Cómo calificas el diseño?</h2>
+        <p className="text-sm text-muted-foreground">Opcional. Nos ayuda a mejorar.</p>
+      </div>
+      <div className="flex flex-col items-center gap-1">
+        <div role="radiogroup" aria-label="Calificación" className="flex gap-1">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={estrellas === n}
+              aria-label={`${n} ${n === 1 ? "estrella" : "estrellas"}: ${TEXTO_ESTRELLAS[n]}`}
+              onClick={() => {
+                setEstrellas(n);
+                setError(null);
+              }}
+              className="flex h-12 w-12 items-center justify-center rounded-lg hover:bg-secondary"
+            >
+              <Star className={`h-9 w-9 ${n <= estrellas ? "fill-amber-400 text-amber-500" : "text-muted-foreground/50"}`} />
+            </button>
+          ))}
+        </div>
+        <p className="h-5 text-sm font-medium">{TEXTO_ESTRELLAS[estrellas]}</p>
+      </div>
+      {estrellas > 0 && (
+        <div className="space-y-1.5">
+          <label htmlFor="ap-calificacion" className="text-sm font-medium">
+            {estrellas <= 3 ? "¿Qué podríamos mejorar? (opcional)" : "Comentario (opcional)"}
+          </label>
+          <textarea
+            id="ap-calificacion"
+            rows={2}
+            maxLength={500}
+            value={comentario}
+            onChange={(e) => setComentario(e.target.value)}
+            className={claseCampo}
+          />
+        </div>
+      )}
+      {error && (
+        <p className="text-sm text-status-pending-text" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={() => setOmitido(true)}
+          disabled={enviando}
+          className="flex-1 py-3 rounded-lg border border-border font-medium text-muted-foreground"
+        >
+          Ahora no
+        </button>
+        <button
+          type="button"
+          onClick={() => void enviar()}
+          disabled={enviando}
+          className="flex-[2] py-3 rounded-lg bg-primary text-primary-foreground font-medium disabled:opacity-60 flex items-center justify-center gap-2"
+        >
+          {enviando && <Loader2 className="w-4 h-4 animate-spin" />}
+          Enviar calificación
+        </button>
+      </div>
+    </TarjetaPublica>
   );
 }

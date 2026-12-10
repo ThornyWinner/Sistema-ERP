@@ -136,3 +136,57 @@ export async function cargarMotivosRechazo(desde: string, hasta: string): Promis
     porCliente: ((d?.por_cliente ?? []) as any[]).map((x) => ({ cliente: x.cliente, rechazos: Number(x.rechazos), motivos: x.motivos ?? {} })),
   };
 }
+
+// ------------------------------------------------------------------ calificación del cliente
+/** Estrellas que dio el cliente al aprobar (sql/diseno_calificacion_cliente.sql). */
+export interface CalificacionesDiseno {
+  calificadas: number;
+  promedio: number | null;
+  sinCalificar: number;
+  distribucion: { estrellas: number; n: number }[];
+  porDisenador: { nombre: string; n: number; promedio: number; bajas: number }[];
+  ultimas: {
+    ordenId: string;
+    folio: string;
+    cliente: string;
+    producto: string;
+    version: number;
+    estrellas: number;
+    comentario: string | null;
+    fecha: string;
+    disenador: string;
+  }[];
+}
+
+/** null si falta el script o el usuario no tiene permiso. */
+export async function cargarCalificaciones(desde: string, hasta: string): Promise<CalificacionesDiseno | null> {
+  const { data, error } = await supabase.rpc("calificaciones_diseno", { p_desde: desde, p_hasta: hasta });
+  if (error || !data) return null;
+  const d = data as any;
+  return {
+    calificadas: Number(d.calificadas ?? 0),
+    promedio: d.promedio == null ? null : Number(d.promedio),
+    sinCalificar: Number(d.sin_calificar ?? 0),
+    distribucion: ((d.distribucion ?? []) as any[]).map((x) => ({ estrellas: Number(x.estrellas), n: Number(x.n) })),
+    porDisenador: ((d.por_disenador ?? []) as any[]).map((x) => ({
+      nombre: x.nombre,
+      n: Number(x.n),
+      promedio: Number(x.promedio),
+      bajas: Number(x.bajas),
+    })),
+    ultimas: ((d.ultimas ?? []) as any[]).map((x) => ({
+      ordenId: x.orden_id,
+      folio: x.folio,
+      cliente: x.cliente,
+      producto: x.producto,
+      version: x.version,
+      estrellas: Number(x.estrellas),
+      comentario: x.comentario ?? null,
+      fecha: x.fecha,
+      disenador: x.disenador,
+    })),
+  };
+}
+
+/** «★★★★☆» */
+export const textoEstrellas = (n: number) => "★".repeat(Math.max(0, Math.min(5, n))) + "☆".repeat(5 - Math.max(0, Math.min(5, n)));

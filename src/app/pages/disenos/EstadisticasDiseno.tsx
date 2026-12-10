@@ -12,6 +12,9 @@
  * Además (sql/diseno_marcas_errores_tiempos.sql): retrabajo — errores que reportaron los
  * talleres desde la tableta, por diseñador, tipo y taller — y las horas reales del
  * cronómetro por diseñador y por diseño contra el cargo de desarrollo cobrado.
+ *
+ * Calificación del cliente (sql/diseno_calificacion_cliente.sql): estrellas que dio al
+ * aprobar desde el enlace, por diseñador (quien subió la versión) y sus comentarios.
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -37,7 +40,13 @@ import {
 import { NOMBRE_TALLER_ERROR, textoTipoError, type TallerErrorDiseno } from "../../lib/erroresDiseno";
 import { pesos } from "../../lib/parametrosDiseno";
 import { cargarEfectoChecklist, type EfectoChecklist } from "../../lib/checklistBoceto";
-import { cargarMotivosRechazo, type MotivosRechazoStats } from "../../lib/estadisticasDiseno";
+import {
+  cargarCalificaciones,
+  cargarMotivosRechazo,
+  textoEstrellas,
+  type CalificacionesDiseno,
+  type MotivosRechazoStats,
+} from "../../lib/estadisticasDiseno";
 import { cargarCalibracionPuntadas, textoBase, type CalibracionPuntadas } from "../../lib/estimadoPuntadas";
 import { textoMotivo } from "../../lib/disenos";
 
@@ -69,6 +78,7 @@ export default function EstadisticasDiseno() {
   const [efecto, setEfecto] = useState<{ con: EfectoChecklist; sin: EfectoChecklist } | null>(null);
   const [motivos, setMotivos] = useState<MotivosRechazoStats | null>(null);
   const [calibracion, setCalibracion] = useState<CalibracionPuntadas | null>(null);
+  const [calificaciones, setCalificaciones] = useState<CalificacionesDiseno | null>(null);
 
   useEffect(() => {
     if (periodo !== "personalizado") setRango(rango(periodo));
@@ -89,6 +99,8 @@ export default function EstadisticasDiseno() {
     void cargarMotivosRechazo(desde, hasta).then(setMotivos);
     // Estimado de puntadas contra el ponchado real (sql/diseno_estimado_puntadas.sql).
     void cargarCalibracionPuntadas().then(setCalibracion);
+    // Estrellas que dio el cliente al aprobar (sql/diseno_calificacion_cliente.sql).
+    void cargarCalificaciones(desde, hasta).then(setCalificaciones);
     try {
       setDatos(await cargarEstadisticasDiseno(desde, hasta));
       setError(null);
@@ -277,8 +289,18 @@ export default function EstadisticasDiseno() {
             <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-6">
               <Tabla
                 titulo="Por diseñador"
-                columnas={["Diseñador", "Aprobados", "Rondas prom.", "A la primera", "Versiones"]}
-                filas={(datos?.por_disenador ?? []).map((d) => [d.nombre, n(d.aprobados), n(d.rondas_promedio), n(d.primera_ronda_pct, " %"), n(d.versiones_subidas)])}
+                columnas={["Diseñador", "Aprobados", "Rondas prom.", "A la primera", "Versiones", ...(calificaciones ? ["Calificación"] : [])]}
+                filas={(datos?.por_disenador ?? []).map((d) => {
+                  const c = calificaciones?.porDisenador.find((x) => x.nombre === d.nombre);
+                  return [
+                    d.nombre,
+                    n(d.aprobados),
+                    n(d.rondas_promedio),
+                    n(d.primera_ronda_pct, " %"),
+                    n(d.versiones_subidas),
+                    ...(calificaciones ? [c ? `${c.promedio.toFixed(1)} ★ (${c.n})` : "—"] : []),
+                  ];
+                })}
               />
               <Tabla
                 titulo="Por vendedor"
@@ -296,6 +318,10 @@ export default function EstadisticasDiseno() {
                 filas={(datos?.por_cliente ?? []).map((c) => [c.cliente, n(c.aprobados), n(c.rondas_promedio), n(c.max_rondas)])}
               />
             </div>
+
+            {calificaciones && calificaciones.calificadas + calificaciones.sinCalificar > 0 && (
+              <SeccionCalificaciones c={calificaciones} rutaDe={(id) => (user ? rutaOrden(user.rol, id) : `/ordenes/${id}`)} />
+            )}
 
             {rt && <SeccionRetrabajoTiempo rt={rt} />}
 
@@ -329,6 +355,80 @@ export default function EstadisticasDiseno() {
         </Esqueleto>
       )}
     </div>
+  );
+}
+
+/** Estrellas que dio el cliente al aprobar: promedio, distribución, por diseñador y comentarios. */
+function SeccionCalificaciones({ c, rutaDe }: { c: CalificacionesDiseno; rutaDe: (ordenId: string) => string }) {
+  const max = Math.max(1, ...c.distribucion.map((x) => x.n));
+  const total = c.calificadas + c.sinCalificar;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Calificación de los clientes</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+          <p>
+            <span className="text-3xl font-semibold tabular-nums">{c.promedio == null ? "—" : c.promedio.toFixed(1)}</span>
+            <span className="text-muted-foreground"> de 5</span>
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {c.calificadas} {c.calificadas === 1 ? "diseño calificado" : "diseños calificados"}
+            {total > 0 ? ` · ${Math.round((100 * c.calificadas) / total)} % de los aprobados desde el enlace` : ""}
+            {c.sinCalificar > 0 ? ` (${c.sinCalificar} sin calificar)` : ""}
+          </p>
+        </div>
+        {c.calificadas > 0 && (
+          <ul className="space-y-1.5" aria-label="Calificaciones por estrellas">
+            {c.distribucion.map((x) => (
+              <li key={x.estrellas} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-3 text-sm">
+                <span className="text-amber-500 tracking-wider" aria-label={`${x.estrellas} estrellas`}>
+                  {textoEstrellas(x.estrellas)}
+                </span>
+                <span className="h-3 rounded-r bg-secondary" title={`${x.estrellas} estrellas: ${x.n}`}>
+                  <span className="block h-full rounded-r bg-primary" style={{ width: `${(x.n / max) * 100}%` }} />
+                </span>
+                <span className="text-right tabular-nums font-medium">{x.n}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <TablaSimple
+            titulo="Por diseñador (quien subió la versión aprobada)"
+            columnas={["Diseñador", "Promedio", "Calificados", "1–2 ★"]}
+            filas={c.porDisenador.map((x) => [x.nombre, `${x.promedio.toFixed(1)} ★`, String(x.n), String(x.bajas)])}
+          />
+          <div className="min-w-0">
+            <p className="mb-2 text-sm font-medium">Últimas calificaciones</p>
+            {c.ultimas.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Sin datos.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {c.ultimas.map((u) => (
+                  <li key={`${u.folio}-${u.version}-${u.fecha}`} className="py-2 text-sm">
+                    <p className="flex flex-wrap items-center gap-x-2">
+                      <span className="text-amber-500 tracking-wider" aria-label={`${u.estrellas} de 5 estrellas`}>
+                        {textoEstrellas(u.estrellas)}
+                      </span>
+                      <Link to={rutaDe(u.ordenId)} className="font-medium hover:underline">
+                        {u.folio}
+                      </Link>
+                      <span className="text-muted-foreground">
+                        · {u.cliente} · {u.disenador}
+                      </span>
+                      <span className="text-xs text-muted-foreground">{tiempoRelativo(u.fecha)}</span>
+                    </p>
+                    {u.comentario && <p className="text-muted-foreground whitespace-pre-line">“{u.comentario}”</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

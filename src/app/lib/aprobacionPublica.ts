@@ -161,3 +161,29 @@ export async function responderPropuestaPublica(
   if (error) throw new Error(error.message);
   return data as { estado: "aprobada" | "rechazada"; nombre: string };
 }
+
+// ---------------------------------------------------------------- calificación (#9)
+/** Calificación del diseño aprobado (sql/diseno_calificacion_cliente.sql). */
+export interface CalificacionPublica {
+  /** Aprobado, sin calificar y dentro de los 30 días. */
+  puede: boolean;
+  estrellas: number | null;
+  comentario: string | null;
+}
+
+/** null si el enlace no existe o falta el script (la página simplemente no la muestra). */
+export async function cargarCalificacionPublica(token: string): Promise<CalificacionPublica | null> {
+  const { data, error } = await supabase.rpc("calificacion_diseno_publica", { p_token: token });
+  if (error || !data) return null;
+  const d = data as any;
+  return { puede: !!d.puede, estrellas: d.estrellas ?? null, comentario: d.comentario ?? null };
+}
+
+export async function calificarDisenoPublico(token: string, estrellas: number, comentario: string) {
+  const { error } = await supabase.rpc("calificar_diseno_publico", {
+    p_token: token,
+    p_estrellas: estrellas,
+    p_comentario: comentario.trim() || null,
+  });
+  if (error) throw new Error(error.message);
+}
