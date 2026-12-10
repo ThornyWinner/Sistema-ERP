@@ -304,3 +304,63 @@ export function textosParaCampos(detectados: ColorDetectado[], textoHilo: (h: Hi
     hilos: unico(detectados.map((d) => (d.hilo ? textoHilo(d.hilo.item) : ""))),
   };
 }
+
+// ------------------------------------------------------------------ cobertura (mejora #5)
+export interface Cobertura {
+  /** Parte del rectángulo del logo que ocupa el diseño, 0–1. */
+  cobertura: number;
+  /** Ancho ÷ alto del rectángulo del diseño (sin el fondo). */
+  proporcion: number;
+}
+
+/**
+ * Qué tanto del rectángulo del logo ocupa el diseño: píxeles opacos que no son el fondo
+ * (el color de casi todo el borde) entre el área del rectángulo que los encierra.
+ */
+export function coberturaDePixeles(data: Uint8ClampedArray, width: number, height: number): Cobertura | null {
+  // Fondo: color que ocupa ≥ 60 % del borde opaco; si el borde es transparente, no hay.
+  const borde: [number, number, number][] = [];
+  for (let x = 0; x < width; x++) for (const y of [0, height - 1]) borde.push([x, y, 0]);
+  for (let y = 1; y < height - 1; y++) for (const x of [0, width - 1]) borde.push([x, y, 0]);
+  const cubetas = new Map<number, { n: number; r: number; g: number; b: number }>();
+  let opacosBorde = 0;
+  for (const [x, y] of borde) {
+    const i = (y * width + x) * 4;
+    if (data[i + 3] < 200) continue;
+    opacosBorde++;
+    const k = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
+    const c = cubetas.get(k) ?? { n: 0, r: 0, g: 0, b: 0 };
+    c.n++;
+    c.r += data[i];
+    c.g += data[i + 1];
+    c.b += data[i + 2];
+    cubetas.set(k, c);
+  }
+  let fondo: Lab | null = null;
+  if (opacosBorde > borde.length * 0.5) {
+    const top = [...cubetas.values()].sort((p, q) => q.n - p.n)[0];
+    if (top && top.n / opacosBorde >= 0.6) fondo = rgbALab(top.r / top.n, top.g / top.n, top.b / top.n);
+  }
+
+  let n = 0, x0 = width, y0 = height, x1 = -1, y1 = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (data[i + 3] < 128) continue;
+      if (fondo && de76(rgbALab(data[i], data[i + 1], data[i + 2]), fondo) < 12) continue;
+      n++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (!n) return null;
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  return { cobertura: Math.min(1, Math.max(0.01, n / (w * h))), proporcion: w / h };
+}
+
+export async function medirCobertura(blob: Blob): Promise<Cobertura | null> {
+  const { data, width, height } = await dibujar(blob, 200);
+  return coberturaDePixeles(data, width, height);
+}

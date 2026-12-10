@@ -117,6 +117,11 @@ export interface LogoCliente {
   /** El admin primario decidió no cobrarlo. */
   cargoExento: boolean;
   cargoNota: string | null;
+  /** Estimado de puntadas antes del ponchado (sql/diseno_estimado_puntadas.sql). */
+  cobertura: number | null;
+  puntadasEstimadas: number | null;
+  estimadoBase: number | null;
+  estimadoAt: string | null;
 }
 
 export type ConceptoDesarrollo = "vectorizado" | "ponchado" | "ambos";
@@ -146,6 +151,9 @@ export type DatosLogo = Pick<
   | "activo"
   | "cargoDesarrollo"
   | "conceptoDesarrollo"
+  | "cobertura"
+  | "puntadasEstimadas"
+  | "estimadoBase"
 >;
 
 const num = (v: any) => (v === null || v === undefined || v === "" ? null : Number(v));
@@ -182,6 +190,10 @@ const desdeFila = (r: any): LogoCliente => ({
   cargoAt: r.cargo_at ?? null,
   cargoExento: !!r.cargo_exento,
   cargoNota: r.cargo_nota ?? null,
+  cobertura: num(r.cobertura),
+  puntadasEstimadas: num(r.puntadas_estimadas),
+  estimadoBase: num(r.estimado_base),
+  estimadoAt: r.estimado_at ?? null,
 });
 
 /** Error de "la migración aún no se aplica" (tabla o función inexistente). */
@@ -240,6 +252,7 @@ const COLUMNAS_LOGO =
   "puntadas,programa,notas,archivo_vista,archivo_fuente,archivo_fuente_nombre,archivo_ponchado," +
   "archivo_ponchado_nombre,activo,updated_at";
 const COLUMNAS_CARGO = ",cargo_desarrollo,concepto_desarrollo,cargo_orden_id,cargo_at,cargo_exento,cargo_nota";
+const COLUMNAS_ESTIMADO = ",cobertura,puntadas_estimadas,estimado_base,estimado_at";
 
 export async function cargarLogosDeOrdenes(ordenId?: string): Promise<Map<string, LogoCliente[]>> {
   const consulta = (columnas: string) => {
@@ -251,7 +264,9 @@ export async function cargarLogosDeOrdenes(ordenId?: string): Promise<Map<string
     return q;
   };
   // Sin sql/diseno_organizacion.sql no existen las columnas del cargo.
-  let { data, error } = await consulta(COLUMNAS_LOGO + COLUMNAS_CARGO);
+  // Sin sql/diseno_estimado_puntadas.sql no existen las del estimado.
+  let { data, error } = await consulta(COLUMNAS_LOGO + COLUMNAS_CARGO + COLUMNAS_ESTIMADO);
+  if (error?.code === "42703") ({ data, error } = await consulta(COLUMNAS_LOGO + COLUMNAS_CARGO));
   if (error?.code === "42703") ({ data, error } = await consulta(COLUMNAS_LOGO));
   if (error) throw error;
   const mapa = new Map<string, LogoCliente[]>();
@@ -356,10 +371,16 @@ const aFila = (d: DatosLogo) => ({
   activo: d.activo,
   cargo_desarrollo: d.cargoDesarrollo && d.cargoDesarrollo > 0 ? Math.round(d.cargoDesarrollo * 100) / 100 : null,
   concepto_desarrollo: d.cargoDesarrollo && d.cargoDesarrollo > 0 ? d.conceptoDesarrollo ?? "vectorizado" : null,
+  cobertura: d.cobertura != null && d.cobertura > 0 ? Math.min(1, Math.max(0.01, Math.round(d.cobertura * 1000) / 1000)) : null,
+  puntadas_estimadas: d.puntadasEstimadas && d.puntadasEstimadas > 0 ? Math.round(d.puntadasEstimadas) : null,
+  estimado_base: d.puntadasEstimadas && d.estimadoBase ? Math.round(d.estimadoBase * 10) / 10 : null,
+  estimado_at: d.puntadasEstimadas && d.puntadasEstimadas > 0 ? new Date().toISOString() : null,
 });
 
 /** Sin la migración del cargo, se guarda sin esas columnas. */
 const sinCargo = ({ cargo_desarrollo: _c, concepto_desarrollo: _d, ...resto }: Record<string, any>) => resto;
+/** Sin sql/diseno_estimado_puntadas.sql, sin las columnas del estimado. */
+const sinEstimado = ({ cobertura: _a, puntadas_estimadas: _b, estimado_base: _c, estimado_at: _d, ...resto }: Record<string, any>) => resto;
 const columnaInexistente = (err: any) => ["42703", "PGRST204"].includes(err?.code);
 
 /**
@@ -402,7 +423,8 @@ export async function guardarLogo(params: {
         : supabase.from("logos_cliente").insert({ id, cliente_id: params.clienteId, ...fila });
     const fila = { ...aFila(params.datos), ...cambios };
     let { error } = await escribir(fila);
-    if (error && columnaInexistente(error)) ({ error } = await escribir(sinCargo(fila)));
+    if (error && columnaInexistente(error)) ({ error } = await escribir(sinEstimado(fila)));
+    if (error && columnaInexistente(error)) ({ error } = await escribir(sinCargo(sinEstimado(fila))));
     if (error) throw error;
   } catch (err) {
     if (subidos.length) await supabase.storage.from("logos_clientes").remove(subidos);

@@ -28,7 +28,9 @@ import LogoMiniatura from "./LogoMiniatura";
 import AvisoRevisionArchivo from "./AvisoRevisionArchivo";
 import SelectorHilos from "./SelectorHilos";
 import ColoresDetectados from "./ColoresDetectados";
-import { esImagenLegible } from "../../lib/coloresLogo";
+import { esImagenLegible, medirCobertura } from "../../lib/coloresLogo";
+import { diferenciaPct, estimarPorCobertura, textoBase, useCalibracionPuntadas } from "../../lib/estimadoPuntadas";
+import { DENSIDADES, type Densidad } from "../../lib/parametrosDiseno";
 import { useCatalogoHilos } from "../../lib/hilos";
 import {
   ACCEPT,
@@ -85,6 +87,9 @@ const VACIO: DatosLogo = {
   activo: true,
   cargoDesarrollo: null,
   conceptoDesarrollo: null,
+  cobertura: null,
+  puntadasEstimadas: null,
+  estimadoBase: null,
 };
 
 const campo =
@@ -111,6 +116,11 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
   // Lectura del ponchado (el nuevo elegido o el guardado del logo).
   const [lectura, setLectura] = useState<ResultadoLectura | null>(null);
   const [leyendo, setLeyendo] = useState(false);
+  // Estimado de puntadas (mejora #5): cobertura medida en la vista previa o supuesta.
+  const [cobertura, setCobertura] = useState<number | null>(null);
+  const [densidad, setDensidad] = useState<Densidad>("normal");
+  const [midiendo, setMidiendo] = useState(false);
+  const calibracion = useCalibracionPuntadas(!!destino);
 
   const logo = destino?.logo;
 
@@ -133,6 +143,9 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
           activo: logo.activo,
           cargoDesarrollo: logo.cargoDesarrollo,
           conceptoDesarrollo: logo.conceptoDesarrollo,
+          cobertura: logo.cobertura,
+          puntadasEstimadas: logo.puntadasEstimadas,
+          estimadoBase: logo.estimadoBase,
         }
       : { ...VACIO, ...destino.inicial };
     setCargo(base.cargoDesarrollo?.toString() ?? "");
@@ -145,6 +158,8 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
     setClienteId(logo?.clienteId ?? destino.clienteId ?? "");
     setArchivos(destino.vistaInicial ? { vista: destino.vistaInicial } : {});
     setLectura(null);
+    setCobertura(logo?.cobertura ?? null);
+    setDensidad("normal");
     if (logo?.archivoPonchado && esFormatoLegible(logo.archivoPonchadoNombre || logo.archivoPonchado)) {
       let vigente = true;
       setLeyendo(true);
@@ -186,6 +201,40 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
     if (error || !data) throw error ?? new Error("Sin archivo");
     return data;
   };
+  const claveVista = vistaNueva
+    ? `n:${vistaNueva.name}:${vistaNueva.size}:${vistaNueva.lastModified}`
+    : vistaGuardada
+    ? `g:${vistaGuardada}`
+    : "";
+
+  // Cobertura del bordado: se mide con la vista nueva, o con la guardada si aún no se medía.
+  useEffect(() => {
+    setMidiendo(false);
+    if (!destino || datos.tecnica !== "bordado" || !claveVista) return;
+    if (!vistaNueva && logo?.cobertura != null) return;
+    let vigente = true;
+    setMidiendo(true);
+    obtenerVista()
+      .then(medirCobertura)
+      .then((c) => vigente && c && setCobertura(c.cobertura))
+      .catch(() => undefined)
+      .finally(() => vigente && setMidiendo(false));
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claveVista, datos.tecnica, destino]);
+
+  // Si el logo ya tenía puntadas reales y un estimado, ese estimado (hecho antes del
+  // ponchado) se conserva para compararlo; si no, se guarda el nuevo.
+  const congelado = !!logo && logo.puntadas != null && logo.puntadasEstimadas != null;
+  const estimadoNuevo =
+    datos.tecnica === "bordado"
+      ? estimarPorCobertura(numero(ancho), numero(alto), cobertura ?? DENSIDADES[densidad].factor, calibracion.base)
+      : 0;
+  const estimadoGuardar = datos.tecnica !== "bordado" ? null : congelado ? logo!.puntadasEstimadas : estimadoNuevo || null;
+  const baseGuardar = congelado ? logo!.estimadoBase : estimadoNuevo ? calibracion.base : null;
+  const puntadasReales = numero(puntadas) ?? 0;
 
   /** Al elegir el ponchado: se lee y llena puntadas (y medidas si están vacías). */
   const elegirPonchado = async (f: File | null) => {
@@ -254,6 +303,9 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
           hilos: aLista(hilos),
           cargoDesarrollo: cargoCobrado ? logo!.cargoDesarrollo : cargoNum,
           conceptoDesarrollo: cargoCobrado ? logo!.conceptoDesarrollo : datos.conceptoDesarrollo,
+          cobertura,
+          puntadasEstimadas: estimadoGuardar,
+          estimadoBase: baseGuardar,
         },
       });
       // La lectura del ponchado nuevo queda ligada a la ruta con la que se guardó.
@@ -421,7 +473,7 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
 
           {(vistaNueva || vistaGuardada) && (
             <ColoresDetectados
-              clave={vistaNueva ? `n:${vistaNueva.name}:${vistaNueva.size}:${vistaNueva.lastModified}` : `g:${vistaGuardada}`}
+              clave={claveVista}
               obtener={obtenerVista}
               auto={!!vistaNueva}
               catalogo={catalogo.hilos}
@@ -458,6 +510,57 @@ export default function LogoDialog({ destino, onClose, onGuardado }: Props) {
               </select>
             </div>
           </div>
+
+          {datos.tecnica === "bordado" && (
+            <div className="space-y-1.5 rounded-lg border border-border p-3 text-sm">
+              <p className="font-medium">Estimado antes del ponchado</p>
+              {!numero(ancho) || !numero(alto) ? (
+                <p className="text-xs text-muted-foreground">Captura el ancho y el alto para estimar las puntadas.</p>
+              ) : (
+                <p>
+                  ≈ <span className="font-semibold tabular-nums">{(congelado ? logo!.puntadasEstimadas! : estimadoNuevo).toLocaleString("es-MX")}</span> puntadas
+                  {congelado && <span className="text-xs text-muted-foreground"> (el que se hizo antes del ponchado)</span>}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                {midiendo ? (
+                  <span>Midiendo la vista previa…</span>
+                ) : cobertura != null ? (
+                  <span>El diseño cubre {Math.round(cobertura * 100)} % de su rectángulo (medido en la vista previa).</span>
+                ) : (
+                  <>
+                    <label htmlFor="logo-densidad">Sin vista previa para medir; qué tan lleno es:</label>
+                    <select
+                      id="logo-densidad"
+                      value={densidad}
+                      onChange={(e) => setDensidad(e.target.value as Densidad)}
+                      className="rounded-md border border-border bg-secondary px-2 py-1 text-xs"
+                    >
+                      {Object.entries(DENSIDADES).map(([k, d]) => (
+                        <option key={k} value={k}>
+                          {d.texto}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                <span>Base: {textoBase(calibracion)}.</span>
+              </div>
+              {puntadasReales > 0 && (congelado ? logo!.puntadasEstimadas! : estimadoNuevo) > 0 && (
+                <p className="text-xs">
+                  {(() => {
+                    const d = diferenciaPct(congelado ? logo!.puntadasEstimadas! : estimadoNuevo, puntadasReales);
+                    return d === 0
+                      ? "El estimado coincide con las puntadas reales."
+                      : `Contra las puntadas reales (${puntadasReales.toLocaleString("es-MX")}) el estimado ${d > 0 ? "se pasó" : "se quedó corto"} ${Math.abs(d)} %.`;
+                  })()}
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Mientras no haya ponchado, Bordado planea su carga con este estimado. Las puntadas reales se capturan arriba.
+              </p>
+            </div>
+          )}
 
           <div className="rounded-lg border border-border p-4 space-y-4">
             <div className="flex items-start gap-4">

@@ -145,7 +145,13 @@ export async function imprimirFichaTecnica(d: {
         <td>${l.ubicacion ? esc(UBICACIONES[l.ubicacion]) : "—"}${l.posicion ? `<br><small>${esc(l.posicion)}</small>` : ""}</td>
         <td class="n">${l.anchoCm ?? "—"} × ${l.altoCm ?? "—"}</td>
         <td>${l.tecnica === "bordado" ? lista(l.hilos) : lista(l.colores)}</td>
-        <td>${l.puntadas ? l.puntadas.toLocaleString("es-MX") : "—"}</td>
+        <td>${
+          l.puntadas
+            ? l.puntadas.toLocaleString("es-MX")
+            : l.puntadasEstimadas
+            ? `≈ ${l.puntadasEstimadas.toLocaleString("es-MX")} (estimado)`
+            : "—"
+        }</td>
         <td><small>${esc(l.archivoPonchadoNombre ?? (l.archivoPonchado ? "Sí" : "—"))}<br>${esc(l.archivoFuenteNombre ?? "")}</small></td>
       </tr>`;
     })

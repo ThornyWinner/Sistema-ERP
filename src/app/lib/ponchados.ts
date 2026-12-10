@@ -126,11 +126,12 @@ export async function leerPonchadoGuardado(
 
 /**
  * Puntadas por color de un logo para la hoja de máquina y el consumo de hilo: las del
- * ponchado leído o, si no hay, las puntadas del logo repartidas en partes iguales entre
- * sus hilos. `estimado` = true cuando son repartidas.
+ * ponchado leído o, si no hay, las puntadas del logo (o su estimado antes del ponchado,
+ * sql/diseno_estimado_puntadas.sql) repartidas en partes iguales entre sus hilos.
+ * `estimado` = true cuando son repartidas.
  */
 export function puntadasPorHilo(
-  logo: Pick<LogoCliente, "hilos" | "puntadas">,
+  logo: Pick<LogoCliente, "hilos" | "puntadas"> & { puntadasEstimadas?: number | null },
   ponchado?: PonchadoGuardado | null
 ): PasoColor[] & { estimado: boolean } {
   let pasos: { hilo: string; puntadas: number }[];
@@ -139,7 +140,7 @@ export function puntadasPorHilo(
     pasos = ponchado.puntadasPorColor.map((p, i) => ({ hilo: logo.hilos[i] ?? `Color ${i + 1} (sin hilo capturado)`, puntadas: p }));
     estimado = false;
   } else {
-    const total = logo.puntadas ?? 0;
+    const total = logo.puntadas ?? logo.puntadasEstimadas ?? 0;
     const hilos = logo.hilos.length ? logo.hilos : total > 0 ? ["Sin color indicado"] : [];
     const parte = hilos.length ? Math.round(total / hilos.length) : 0;
     pasos = hilos.map((h) => ({ hilo: h, puntadas: parte }));

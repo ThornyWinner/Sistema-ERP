@@ -241,7 +241,7 @@ export async function cargarRondasPublicas(token: string): Promise<RondasPublica
 // ------------------------------------------------------------------ calculadora de bordado
 export const pesos = (n: number) => `$${n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Cobertura aproximada del logo para estimar puntadas por tamaño. */
+/** Cobertura supuesta del logo cuando no hay imagen para medirla (lib/estimadoPuntadas.ts). */
 export const DENSIDADES = {
   ligero: { texto: "Ligero (contorno, letras delgadas)", factor: 0.3 },
   normal: { texto: "Normal (logo con relleno parcial)", factor: 0.5 },
@@ -249,9 +249,7 @@ export const DENSIDADES = {
 } as const;
 export type Densidad = keyof typeof DENSIDADES;
 
-/** ~310 puntadas por cm² de relleno completo (≈ 2,000 por pulgada²). */
-export const estimarPuntadas = (anchoCm: number, altoCm: number, densidad: Densidad) =>
-  Math.round((Math.max(anchoCm, 0) * Math.max(altoCm, 0) * 310 * DENSIDADES[densidad].factor) / 100) * 100;
+// El estimado por tamaño está en lib/estimadoPuntadas.ts (base ajustada con los ponchados).
 
 export interface ResultadoBordado {
   puntadas: number;

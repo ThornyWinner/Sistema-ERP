@@ -702,7 +702,11 @@ export default function TallerDiseno() {
               cantidad: i.producto.cantidad,
               ubicaciones: i.ligados
                 .filter((l) => l.tecnica === "bordado")
-                .map((l) => ({ nombre: l.ubicacion ? UBICACIONES[l.ubicacion] : l.nombre, puntadas: l.puntadas })),
+                .map((l) => ({
+                  nombre: l.ubicacion ? UBICACIONES[l.ubicacion] : l.nombre,
+                  puntadas: l.puntadas ?? l.puntadasEstimadas,
+                  estimado: !l.puntadas && !!l.puntadasEstimadas,
+                })),
             })
           }
         >

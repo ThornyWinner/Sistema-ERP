@@ -114,7 +114,11 @@ export default function HojaBordadoDialog({
           })
           .join("");
         return `<h2>${escaparHtml(l.nombre)}</h2><p>${escaparHtml(resumenMedidas(l) || "Sin medidas")}${
-          l.puntadas ? ` · ${n0(l.puntadas)} puntadas` : ""
+          l.puntadas
+            ? ` · ${n0(l.puntadas)} puntadas`
+            : l.puntadasEstimadas
+            ? ` · ≈ ${n0(l.puntadasEstimadas)} puntadas (estimado, sin ponchado)`
+            : ""
         }${l.archivoPonchadoNombre ? ` · ponchado: ${escaparHtml(l.archivoPonchadoNombre)}` : ""}${
           pasos.estimado ? " · <i>puntadas por color estimadas</i>" : ""
         }</p>${l.posicion ? `<p>Posición: ${escaparHtml(l.posicion)}</p>` : ""}${
@@ -201,7 +205,11 @@ table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border:1px solid 
                       <h3 className="font-semibold">{l.nombre}</h3>
                       <p className="text-xs text-muted-foreground">
                         {resumenMedidas(l) || "Sin medidas"}
-                        {l.puntadas ? ` · ${n0(l.puntadas)} puntadas` : " · sin puntadas"}
+                        {l.puntadas
+                          ? ` · ${n0(l.puntadas)} puntadas`
+                          : l.puntadasEstimadas
+                          ? ` · ≈ ${n0(l.puntadasEstimadas)} puntadas (estimado, sin ponchado)`
+                          : " · sin puntadas"}
                         {porLogo.get(l.id) ? ` · ${porLogo.get(l.id)!.recortes} recortes` : ""}
                       </p>
                     </div>

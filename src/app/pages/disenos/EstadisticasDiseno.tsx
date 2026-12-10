@@ -38,6 +38,7 @@ import { NOMBRE_TALLER_ERROR, textoTipoError, type TallerErrorDiseno } from "../
 import { pesos } from "../../lib/parametrosDiseno";
 import { cargarEfectoChecklist, type EfectoChecklist } from "../../lib/checklistBoceto";
 import { cargarMotivosRechazo, type MotivosRechazoStats } from "../../lib/estadisticasDiseno";
+import { cargarCalibracionPuntadas, textoBase, type CalibracionPuntadas } from "../../lib/estimadoPuntadas";
 import { textoMotivo } from "../../lib/disenos";
 
 type Periodo = "mes" | "mes_pasado" | "90" | "anio" | "personalizado";
@@ -67,6 +68,7 @@ export default function EstadisticasDiseno() {
   const [rt, setRt] = useState<RetrabajoTiempo | null>(null);
   const [efecto, setEfecto] = useState<{ con: EfectoChecklist; sin: EfectoChecklist } | null>(null);
   const [motivos, setMotivos] = useState<MotivosRechazoStats | null>(null);
+  const [calibracion, setCalibracion] = useState<CalibracionPuntadas | null>(null);
 
   useEffect(() => {
     if (periodo !== "personalizado") setRango(rango(periodo));
@@ -85,6 +87,8 @@ export default function EstadisticasDiseno() {
       .catch(() => setEfecto(null));
     // Por qué piden cambios los clientes (sql/diseno_motivos_rechazo.sql).
     void cargarMotivosRechazo(desde, hasta).then(setMotivos);
+    // Estimado de puntadas contra el ponchado real (sql/diseno_estimado_puntadas.sql).
+    void cargarCalibracionPuntadas().then(setCalibracion);
     try {
       setDatos(await cargarEstadisticasDiseno(desde, hasta));
       setError(null);
@@ -299,6 +303,8 @@ export default function EstadisticasDiseno() {
 
             {motivos && motivos.rechazos > 0 && <SeccionMotivos m={motivos} />}
 
+            {calibracion && (calibracion.comparaciones.length > 0 || calibracion.muestras > 0) && <SeccionPuntadas c={calibracion} />}
+
             {(datos?.ultimos_cambios?.length ?? 0) > 0 && (
               <Card>
                 <CardHeader>
@@ -323,6 +329,36 @@ export default function EstadisticasDiseno() {
         </Esqueleto>
       )}
     </div>
+  );
+}
+
+/** Estimado de puntadas contra el ponchado real (no depende del periodo). */
+function SeccionPuntadas({ c }: { c: CalibracionPuntadas }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Estimado de puntadas vs. ponchado real</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          Base del estimado: {textoBase(c)}
+          {c.muestras >= 3 && c.base !== c.baseInicial ? ` (empezó en ${c.baseInicial})` : ""}.
+          {c.errorMedianoPct != null ? ` El estimado se equivoca típicamente ${Math.round(c.errorMedianoPct)} % (mediana).` : ""}
+        </p>
+        {c.comparaciones.length > 0 && (
+          <TablaSimple
+            titulo="Últimos logos con estimado y ponchado"
+            columnas={["Logo", "Estimado", "Real", "Diferencia"]}
+            filas={c.comparaciones.map((x) => [
+              `${x.nombre} · ${x.cliente}`,
+              x.estimado.toLocaleString("es-MX"),
+              x.real.toLocaleString("es-MX"),
+              `${x.diferenciaPct > 0 ? "+" : ""}${x.diferenciaPct} %`,
+            ])}
+          />
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

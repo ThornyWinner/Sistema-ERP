@@ -3,7 +3,9 @@
  * (lib/parametrosDiseno.ts; parámetros en «Ajustes de Diseño»).
  *
  * Se capturan las ubicaciones (pecho, espalda, manga…) con sus puntadas; si no se
- * conocen, se estiman por tamaño (ancho × alto y qué tan lleno es el logo). Muestra el
+ * conocen, se estiman por tamaño: ancho × alto × qué tanto cubre el logo (medido en su
+ * imagen o supuesto) × la base de puntadas por cm², que se ajusta con los ponchados reales
+ * (lib/estimadoPuntadas.ts, mejora #5). Muestra el
  * precio por pieza con el descuento por volumen, los minutos por pieza y las horas de
  * máquina del pedido; a los administradores también el costo y el margen.
  * Con `onAplicar` (formulario de orden o cotización) suma el bordado al precio unitario.
@@ -15,10 +17,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Calculator, Plus, Ruler, Trash2 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { medirCobertura } from "../../lib/coloresLogo";
+import { estimarPorCobertura, textoBase, useCalibracionPuntadas } from "../../lib/estimadoPuntadas";
 import {
   DENSIDADES,
   calcularBordado,
-  estimarPuntadas,
   pesos,
   textoHoras,
   textoMinutos,
@@ -36,13 +39,18 @@ interface Ubicacion {
   ancho?: string;
   alto?: string;
   densidad?: Densidad;
+  /** Cobertura medida en la imagen (0–1); si falta, se usa la densidad supuesta. */
+  cobertura?: number;
+  midiendo?: boolean;
+  /** Las puntadas vienen del estimado guardado en el logo. */
+  estimadoLogo?: boolean;
 }
 
 export interface DatosCalculadora {
   titulo?: string;
   cantidad: number;
   /** Ubicaciones conocidas (p. ej. de los logos ligados). */
-  ubicaciones?: { nombre: string; puntadas: number | null }[];
+  ubicaciones?: { nombre: string; puntadas: number | null; estimado?: boolean }[];
 }
 
 const campo =
@@ -67,6 +75,7 @@ export default function CalculadoraBordadoDialog({
   const maquinas = useMaquinasBordado(!!datos);
   const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);
   const [cantidad, setCantidad] = useState("1");
+  const calibracion = useCalibracionPuntadas(!!datos);
 
   // Se llena al abrir (no en cada render del formulario de atrás).
   const abierto = !!datos;
@@ -75,7 +84,13 @@ export default function CalculadoraBordadoDialog({
     setCantidad(String(Math.max(1, datos.cantidad || 1)));
     setUbicaciones(
       datos.ubicaciones?.length
-        ? datos.ubicaciones.map((u) => ({ nombre: u.nombre, puntadas: u.puntadas ? String(u.puntadas) : "", estimar: !u.puntadas, densidad: "normal" }))
+        ? datos.ubicaciones.map((u) => ({
+            nombre: u.nombre,
+            puntadas: u.puntadas ? String(u.puntadas) : "",
+            estimar: !u.puntadas,
+            estimadoLogo: !!u.puntadas && !!u.estimado,
+            densidad: "normal",
+          }))
         : [{ nombre: "Pecho", puntadas: "", densidad: "normal" }]
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -87,18 +102,39 @@ export default function CalculadoraBordadoDialog({
         if (j !== i) return u;
         const n = { ...u, ...c };
         // Al estimar por tamaño, las puntadas se calculan solas.
-        if (n.estimar && ("ancho" in c || "alto" in c || "densidad" in c || "estimar" in c)) {
-          const est = estimarPuntadas(numero(n.ancho), numero(n.alto), n.densidad ?? "normal");
+        if (n.estimar && ("ancho" in c || "alto" in c || "densidad" in c || "estimar" in c || "cobertura" in c)) {
+          const est = estimarPorCobertura(
+            numero(n.ancho),
+            numero(n.alto),
+            n.cobertura ?? DENSIDADES[n.densidad ?? "normal"].factor,
+            calibracion.base
+          );
           n.puntadas = est ? String(est) : "";
         }
+        if ("puntadas" in c) n.estimadoLogo = false;
         return n;
       })
     );
 
+  /** Mide qué tanto cubre el logo en su imagen; si falta el alto, lo saca de la proporción. */
+  const medirImagen = async (i: number, f: File | null) => {
+    if (!f) return;
+    cambiar(i, { midiendo: true });
+    try {
+      const m = await medirCobertura(f);
+      if (!m) throw new Error();
+      const u = ubicaciones[i];
+      const alto = !numero(u?.alto) && numero(u?.ancho) ? String(Math.round((numero(u!.ancho) / m.proporcion) * 10) / 10) : undefined;
+      cambiar(i, { midiendo: false, cobertura: m.cobertura, ...(alto ? { alto } : {}) });
+    } catch {
+      cambiar(i, { midiendo: false });
+    }
+  };
+
   const totalPuntadas = ubicaciones.reduce((s, u) => s + numero(u.puntadas), 0);
   const piezas = Math.max(1, Math.round(numero(cantidad)) || 1);
   const r = useMemo(() => (parametros ? calcularBordado(parametros, totalPuntadas, piezas) : null), [parametros, totalPuntadas, piezas]);
-  const estimado = ubicaciones.some((u) => u.estimar && numero(u.puntadas) > 0);
+  const estimado = ubicaciones.some((u) => (u.estimar || u.estimadoLogo) && numero(u.puntadas) > 0);
   const porMaquina = useMemo(
     () => (parametros ? tiemposPorMaquina(parametros, totalPuntadas, piezas, maquinas) : []),
     [parametros, totalPuntadas, piezas, maquinas]
@@ -167,16 +203,38 @@ export default function CalculadoraBordadoDialog({
                         Alto (cm)
                         <input value={u.alto ?? ""} onChange={(e) => cambiar(i, { alto: e.target.value })} inputMode="decimal" className={campo} />
                       </label>
-                      <label className="col-span-2 text-xs text-muted-foreground sm:col-span-1">
-                        ¿Qué tan lleno?
-                        <select value={u.densidad ?? "normal"} onChange={(e) => cambiar(i, { densidad: e.target.value as Densidad })} className={campo}>
-                          {Object.entries(DENSIDADES).map(([k, d]) => (
-                            <option key={k} value={k}>
-                              {d.texto}
-                            </option>
-                          ))}
-                        </select>
+                      {u.cobertura != null ? (
+                        <div className="col-span-2 text-xs text-muted-foreground sm:col-span-1">
+                          ¿Qué tan lleno?
+                          <p className="py-2 text-foreground">
+                            Cubre {Math.round(u.cobertura * 100)} % (medido){" "}
+                            <button type="button" className="text-primary hover:underline" onClick={() => cambiar(i, { cobertura: undefined })}>
+                              quitar
+                            </button>
+                          </p>
+                        </div>
+                      ) : (
+                        <label className="col-span-2 text-xs text-muted-foreground sm:col-span-1">
+                          ¿Qué tan lleno?
+                          <select value={u.densidad ?? "normal"} onChange={(e) => cambiar(i, { densidad: e.target.value as Densidad })} className={campo}>
+                            {Object.entries(DENSIDADES).map(([k, d]) => (
+                              <option key={k} value={k}>
+                                {d.texto}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label className="col-span-2 text-xs text-muted-foreground sm:col-span-3">
+                        {u.midiendo ? "Midiendo la imagen…" : "¿Tienes la imagen del logo? Mídela para un estimado más fino:"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                          onChange={(e) => void medirImagen(i, e.target.files?.[0] ?? null)}
+                          className="mt-1 block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-secondary file:px-2 file:py-1"
+                        />
                       </label>
+                      <p className="col-span-2 text-xs text-muted-foreground sm:col-span-3">Base: {textoBase(calibracion)}.</p>
                     </div>
                   ) : (
                     <button
