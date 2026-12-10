@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <title>Uso obligatorio de casco</title>
+  <circle cx="100" cy="100" r="96" fill="#005EB8"/>
+  <g fill="#FFFFFF" stroke="#FFFFFF">
+    <path d="M48 122 Q48 60 100 54 Q152 60 152 122 Z" stroke="none"/>
+    <rect x="94" y="54" width="12" height="68" fill="#005EB8" stroke="none"/>
+    <rect x="36" y="120" width="128" height="16" rx="8" stroke="none"/>
+  </g>
+</svg>

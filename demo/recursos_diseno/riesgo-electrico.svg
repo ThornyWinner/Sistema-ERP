@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <title>Riesgo eléctrico</title>
+  <polygon points="100,22 186,172 14,172" fill="#FFD100" stroke="#000000" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="110,62 76,120 99,120 86,158 130,98 106,98 122,62" fill="#000000"/>
+</svg>

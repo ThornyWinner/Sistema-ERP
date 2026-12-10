@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <title>Uso obligatorio de chaleco reflejante</title>
+  <circle cx="100" cy="100" r="96" fill="#005EB8"/>
+  <g fill="#FFFFFF" stroke="#FFFFFF">
+    <path d="M70 46 H88 L100 72 L112 46 H130 L152 68 L142 162 H110 V92 L100 82 L90 92 V162 H58 L48 68 Z" stroke="none"/>
+    <rect x="52" y="112" width="38" height="9" fill="#005EB8" stroke="none"/>
+    <rect x="110" y="112" width="38" height="9" fill="#005EB8" stroke="none"/>
+    <rect x="54" y="132" width="36" height="9" fill="#005EB8" stroke="none"/>
+    <rect x="110" y="132" width="36" height="9" fill="#005EB8" stroke="none"/>
+  </g>
+</svg>

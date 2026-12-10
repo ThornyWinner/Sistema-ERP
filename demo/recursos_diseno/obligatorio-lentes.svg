@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <title>Uso obligatorio de lentes de seguridad</title>
+  <circle cx="100" cy="100" r="96" fill="#005EB8"/>
+  <g fill="#FFFFFF" stroke="#FFFFFF">
+    <rect x="38" y="82" width="54" height="42" rx="16" stroke="none"/>
+    <rect x="108" y="82" width="54" height="42" rx="16" stroke="none"/>
+    <path d="M90 100 Q100 90 110 100" fill="none" stroke-width="8" stroke-linecap="round"/>
+    <path d="M40 94 L20 86 M160 94 L180 86" fill="none" stroke-width="8" stroke-linecap="round"/>
+  </g>
+</svg>

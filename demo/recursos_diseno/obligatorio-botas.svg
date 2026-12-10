@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <title>Uso obligatorio de calzado de seguridad</title>
+  <circle cx="100" cy="100" r="96" fill="#005EB8"/>
+  <g fill="#FFFFFF" stroke="#FFFFFF">
+    <path d="M72 42 H116 V110 L150 120 Q166 126 166 142 V154 H62 V118 Q62 108 72 102 Z" stroke="none"/>
+    <rect x="58" y="158" width="112" height="12" rx="4" stroke="none"/>
+    <path d="M128 122 Q150 128 152 150" fill="none" stroke="#005EB8" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>
