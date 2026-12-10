@@ -36,6 +36,7 @@ import {
   Landmark,
   LayoutDashboard,
   Library,
+  Images,
   FileStack,
   ListTodo,
   type LucideIcon,
@@ -145,6 +146,7 @@ const MENU: GrupoMenu[] = [
     items: [
       { route: "/talleres/diseno", icon: Palette, label: "Taller de diseño" },
       { route: "/disenos/logos", icon: Library },
+      { route: "/disenos/galeria", icon: Images, label: "Galería de diseños" },
       { route: "/disenos/plantillas", icon: FileStack, label: "Plantillas de prenda" },
       { route: "/disenos/estadisticas", icon: BarChart3, label: "Estadísticas" },
     ],

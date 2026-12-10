@@ -31,6 +31,7 @@ import {
   ImageOff,
   LayoutGrid,
   Loader2,
+  Images,
   Paperclip,
   Printer,
   Shirt,
@@ -72,6 +73,7 @@ import {
 } from "../../lib/estampado";
 import EstampadoDialog from "../../components/disenos/EstampadoDialog";
 import { useConversacionPartidas } from "../../components/disenos/ConversacionPartida";
+import { ElegirBaseDialog, type DestinoBase } from "../../components/disenos/GaleriaTrabajos";
 import { SEMAFORO, diasParaEntrega, semaforoEntrega, useDisenadores } from "../../lib/asignacionDiseno";
 import { formatFecha } from "../../lib/fechas";
 import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
@@ -205,6 +207,9 @@ export default function HojaDisenoOrden() {
   const errores = useErroresDiseno(!!id);
   // Conversación interna de cada prenda (mejora #6).
   const conversacion = useConversacionPartidas(ordenes, id, !!id);
+  // «Partir de un diseño anterior»: copia un diseño aprobado a las referencias del producto.
+  const [base, setBase] = useState<DestinoBase | null>(null);
+  const [recargaReferencias, setRecargaReferencias] = useState(0);
   const { disenadores } = useDisenadores();
   const nombreDisenador = useMemo(() => new Map(disenadores.map((d) => [d.id, d.nombre])), [disenadores]);
 
@@ -252,7 +257,7 @@ export default function HojaDisenoOrden() {
     return () => {
       vigente = false;
     };
-  }, [principales]);
+  }, [principales, recargaReferencias]);
 
   // Nombres y números a estampar (listas de tallas ligadas a la orden).
   const [estampado, setEstampado] = useState<ListaEstampado[] | null>(null);
@@ -385,7 +390,30 @@ export default function HojaDisenoOrden() {
                 : []
             }
             disenador={nombreDisenador.get(prenda.principal.responsables?.diseno ?? "")}
-            conversacion={conversacion.boton(orden, prenda.principal)}
+            conversacion={
+              <>
+                {conversacion.boton(orden, prenda.principal)}
+                {user?.rol !== "admin_secundario" &&
+                  !(propuestas.porDetalle.get(prenda.principal.id) ?? []).some((v) => v.estado === "aprobada") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1.5 text-xs"
+                    title="Copiar un diseño aprobado como referencia de esta prenda"
+                    onClick={() =>
+                      setBase({
+                        ordenId: orden.id,
+                        detalleId: prenda.principal.id,
+                        clienteId: orden.clienteId,
+                        titulo: `${orden.numero} · ${prenda.principal.nombre} · ${orden.cliente}`,
+                      })
+                    }
+                  >
+                    <Images className="w-3.5 h-3.5" /> Partir de un diseño anterior
+                  </Button>
+                )}
+              </>
+            }
           />
         ))
       )}
@@ -510,6 +538,7 @@ export default function HojaDisenoOrden() {
         </Card>
       )}
       {conversacion.dialogo}
+      <ElegirBaseDialog destino={base} onClose={() => setBase(null)} onUsado={() => setRecargaReferencias((n) => n + 1)} />
       <EstampadoDialog
         datos={editandoEstampado && orden.productos[0] ? { orden, producto: orden.productos[0] } : null}
         onClose={() => {

@@ -67,8 +67,10 @@ import {
   X,
   type LucideIcon,
   MessageSquare,
+  Images,
 } from "lucide-react";
 import { useConversacionPartidas } from "../../components/disenos/ConversacionPartida";
+import { ElegirBaseDialog, type DestinoBase } from "../../components/disenos/GaleriaTrabajos";
 import BocetoMiniatura from "../../components/disenos/BocetoMiniatura";
 import SubirBocetoDialog from "../../components/disenos/SubirBocetoDialog";
 import LogosProductoDialog, { type DatosLogosProducto } from "../../components/disenos/LogosProductoDialog";
@@ -206,6 +208,8 @@ export default function TallerDiseno() {
   const [ficha, setFicha] = useState<{ orden: Orden; producto: ProductoOrden } | null>(null);
   const [solicitud, setSolicitud] = useState<DatosSolicitud | null>(null);
   const [comparar, setComparar] = useState<DatosComparacion | null>(null);
+  // «Partir de un diseño anterior» (galería de trabajos aprobados, sql/diseno_galeria.sql).
+  const [base, setBase] = useState<DestinoBase | null>(null);
   const [busqueda, setBusqueda] = useState(() => new URLSearchParams(window.location.search).get("buscar") ?? "");
   const [verTerminados, setVerTerminados] = useState(false);
   const [completando, setCompletando] = useState<string | null>(null);
@@ -699,6 +703,18 @@ export default function TallerDiseno() {
             </button>
           );
         })()}
+      {(i.etapa === "info" || i.etapa === "disenar") && (
+        <button
+          type="button"
+          className={botonHerramienta}
+          title="Copiar un diseño aprobado como referencia de este producto"
+          onClick={() =>
+            setBase({ ordenId: i.orden.id, detalleId: i.producto.id, clienteId: i.orden.clienteId, titulo: tituloDe(i) })
+          }
+        >
+          <Images className="h-3.5 w-3.5" /> Partir de un diseño anterior
+        </button>
+      )}
       {conEstampado.has(i.orden.id) && (
         <button
           type="button"
@@ -1348,6 +1364,7 @@ export default function TallerDiseno() {
       />
       <CalculadoraBordadoDialog datos={calculadora} onClose={() => setCalculadora(null)} />
       {conversacion.dialogo}
+      <ElegirBaseDialog destino={base} onClose={() => setBase(null)} />
       <AjustesDisenoDialog abierto={ajustes} onClose={() => setAjustes(false)} />
       <PlantillasProductoDialog datos={verPlantillas} onClose={() => setVerPlantillas(null)} />
       <CompararVersionesDialog datos={comparar} onClose={() => setComparar(null)} />

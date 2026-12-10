@@ -138,6 +138,7 @@ export const router = createBrowserRouter([
       { path: "produccion/carga", lazy: pagina(() => import("./pages/CargaTalleres")) },
       // Diseño: biblioteca de logos por cliente y estadísticas de rondas de aprobación.
       { path: "disenos/logos", lazy: pagina(() => import("./pages/disenos/BibliotecaLogos")) },
+      { path: "disenos/galeria", lazy: pagina(() => import("./pages/disenos/GaleriaDisenos")) },
       { path: "disenos/estadisticas", lazy: pagina(() => import("./pages/disenos/EstadisticasDiseno")) },
       { path: "disenos/plantillas", lazy: pagina(() => import("./pages/disenos/PlantillasPrenda")) },
       // Secciones de seguimiento y administración.

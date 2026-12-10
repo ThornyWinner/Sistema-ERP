@@ -167,6 +167,14 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Diseños aprobados por giro, técnica y prenda (sql/diseno_galeria.sql): ventas los
+      // enseña, Diseño parte de uno anterior; respeta el permiso de cada cliente.
+      route: '/disenos/galeria',
+      label: 'Galería de diseños',
+      icon: 'Images',
+      permission: noPermission,
+    },
+    {
       // Plantillas oficiales de prenda (CDR/AI/PDF/trazos): Diseño y el primario las
       // suben; el secundario y los talleres las descargan.
       route: '/disenos/plantillas',
@@ -396,7 +404,7 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
           return { ...r, permission: fullPermission };
         }
         // Diseño: consulta la biblioteca de logos y las estadísticas de sus órdenes.
-        if (r.route === '/disenos/logos' || r.route === '/disenos/estadisticas') return { ...r, permission: readOnlyPermission };
+        if (r.route === '/disenos/logos' || r.route === '/disenos/estadisticas' || r.route === '/disenos/galeria') return { ...r, permission: readOnlyPermission };
         if (r.route.startsWith('/inventario')) {
           return { ...r, permission: readOnlyPermission };
         }
@@ -409,7 +417,7 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
     // propio taller (Diseño lo usa para trabajar; los demás, solo de consulta).
     case 'disenador':
       return routes.map(r => {
-        if (r.route === '/' || r.route === '/talleres/diseno' || r.route === '/disenos/logos' || r.route === '/disenos/plantillas') {
+        if (r.route === '/' || r.route === '/talleres/diseno' || r.route === '/disenos/logos' || r.route === '/disenos/plantillas' || r.route === '/disenos/galeria') {
           return { ...r, permission: fullPermission };
         }
         if (r.route === '/disenos/estadisticas') return { ...r, permission: readOnlyPermission };
