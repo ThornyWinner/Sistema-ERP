@@ -155,7 +155,9 @@ declare
   v_id uuid;
   v_envio uuid := gen_random_uuid();
 begin
-  select d.orden_id, o.folio, o.vendedor_id, coalesce(p.nombre, 'Producto')
+  select d.orden_id, o.folio, o.vendedor_id,
+         left(coalesce(nullif(btrim(p.nombre), ''), nullif(btrim(d.descripcion), ''),
+                       nullif(btrim(d.tipo_prenda), ''), 'Producto'), 60)
     into v_orden, v_folio, v_vendedor, v_producto
   from public.orden_detalles d
   join public.ordenes o on o.id = d.orden_id
