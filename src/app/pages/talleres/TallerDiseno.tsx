@@ -66,7 +66,9 @@ import {
   UserRound,
   X,
   type LucideIcon,
+  MessageSquare,
 } from "lucide-react";
+import { useConversacionPartidas } from "../../components/disenos/ConversacionPartida";
 import BocetoMiniatura from "../../components/disenos/BocetoMiniatura";
 import SubirBocetoDialog from "../../components/disenos/SubirBocetoDialog";
 import LogosProductoDialog, { type DatosLogosProducto } from "../../components/disenos/LogosProductoDialog";
@@ -178,6 +180,8 @@ const botonPrincipal =
 export default function TallerDiseno() {
   const { user } = useAuth();
   const { ordenes, actualizarProgresoTaller, refresh } = useErpData();
+  // Conversación interna de cada producto (mejora #6).
+  const conversacion = useConversacionPartidas(ordenes);
   const { porDetalle, disponible, recargar } = usePropuestasDiseno();
   const logosOrden = useLogosOrden();
   const revisiones = useRevisiones();
@@ -670,6 +674,31 @@ export default function TallerDiseno() {
           <Columns2 className="h-3.5 w-3.5" /> Comparar versiones
         </button>
       )}
+      {conversacion.disponible &&
+        (() => {
+          const c = conversacion.info(i.orden, i.producto);
+          const sinLeer = c?.sinLeer ?? 0;
+          return (
+            <button
+              type="button"
+              className={`${botonHerramienta} ${sinLeer ? "border-primary/50 text-primary" : ""}`}
+              onClick={() => conversacion.abrir(i.orden, i.producto)}
+              title={sinLeer ? `${sinLeer} mensaje${sinLeer === 1 ? "" : "s"} sin leer${c?.menciones ? " (te mencionaron)" : ""}` : undefined}
+            >
+              <MessageSquare className="h-3.5 w-3.5" /> Conversación
+              {sinLeer ? (
+                <span className="font-semibold">
+                  · {c?.menciones ? "@" : ""}
+                  {sinLeer} sin leer
+                </span>
+              ) : c?.total ? (
+                ` (${c.total})`
+              ) : (
+                ""
+              )}
+            </button>
+          );
+        })()}
       {conEstampado.has(i.orden.id) && (
         <button
           type="button"
@@ -1318,6 +1347,7 @@ export default function TallerDiseno() {
         }}
       />
       <CalculadoraBordadoDialog datos={calculadora} onClose={() => setCalculadora(null)} />
+      {conversacion.dialogo}
       <AjustesDisenoDialog abierto={ajustes} onClose={() => setAjustes(false)} />
       <PlantillasProductoDialog datos={verPlantillas} onClose={() => setVerPlantillas(null)} />
       <CompararVersionesDialog datos={comparar} onClose={() => setComparar(null)} />

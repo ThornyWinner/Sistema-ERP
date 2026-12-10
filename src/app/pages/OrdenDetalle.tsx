@@ -27,6 +27,7 @@ import DesgloseImportes from "../components/DesgloseImportes";
 import EditarOrdenDialog from "../components/EditarOrdenDialog";
 import ContactarClienteDialog from "../components/ContactarClienteDialog";
 import AprobacionDisenoCard from "../components/disenos/AprobacionDisenoCard";
+import { useConversacionPartidas } from "../components/disenos/ConversacionPartida";
 import MuestraBordadoCard from "../components/disenos/MuestraBordadoCard";
 import PrendasClienteCard from "../components/materiales/PrendasClienteCard";
 import FacturaOrdenCard from "../components/facturacion/FacturaOrdenCard";
@@ -89,6 +90,8 @@ export default function OrdenDetalle() {
   const navigate = useNavigate();
   const orden = mockOrdenes.find((o) => o.id === id);
   const { user } = useAuth();
+  // Conversación interna de cada producto con Diseño y los talleres (mejora #6 de Diseño).
+  const conversacion = useConversacionPartidas(mockOrdenes, id, !!id);
   // Diálogo para registrar un abono (pago a plazos).
   const [abonoAbierto, setAbonoAbierto] = useState(false);
   // Diálogo para editar la orden cuando el cliente pide cambios.
@@ -412,6 +415,7 @@ export default function OrdenDetalle() {
                       {producto.notas && (
                         <p className="text-xs text-muted-foreground mt-0.5">{producto.notas}</p>
                       )}
+                      {conversacion.disponible && <div className="mt-1.5">{conversacion.boton(orden, producto)}</div>}
                     </div>
                   </div>
                   {/* Tipo de producción y precio total del producto (cantidad * precio unitario) */}
@@ -542,6 +546,7 @@ export default function OrdenDetalle() {
 
       {/* Bocetos y aprobación del diseño por el cliente (productos que pasan por Diseño) */}
       <AprobacionDisenoCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
+      {conversacion.dialogo}
       <MuestraBordadoCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />
       {/* Prendas que trae el cliente para bordar: conteo al recibir y al entregar (sql/bordado_mejoras.sql) */}
       <PrendasClienteCard orden={orden} puedeEditar={puedeModificar && orden.estadoNombre !== "Cancelada"} />

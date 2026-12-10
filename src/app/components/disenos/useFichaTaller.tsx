@@ -6,12 +6,16 @@
  *    (para descargar) y el botón "Ficha técnica", para la tarjeta;
  *  - `logosDe(productoId)`: logos ligados al producto (p. ej. para descargar el ponchado);
  *  - `dialogo`: el diálogo, para ponerlo una vez en la página.
+ * Junto a la ficha va la conversación del producto (mejora #6), que también se abre desde
+ * el enlace del aviso (?conversacion=<partida>).
  * Los archivos finales se actualizan en vivo (sql/diseno_archivos_estampado.sql).
  */
 import { useState } from "react";
 import { toast } from "sonner";
 import { Download, FileCheck2, FileText } from "lucide-react";
 import FichaTecnicaDialog from "./FichaTecnicaDialog";
+import { useConversacionPartidas } from "./ConversacionPartida";
+import { useErpData } from "../../context/ErpDataContext";
 import { usePropuestasDiseno } from "../../lib/disenos";
 import { idsGrupoDiseno, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
 import { useLogosOrden } from "../../lib/logosCliente";
@@ -24,6 +28,8 @@ export function useFichaTaller() {
   const logos = useLogosOrden();
   const archivos = useArchivosProduccion();
   const [abierta, setAbierta] = useState<{ orden: Orden; producto: ProductoOrden } | null>(null);
+  const { ordenes } = useErpData();
+  const conversacion = useConversacionPartidas(ordenes);
 
   useCambiosEnVivo("archivos-finales-taller", [{ tabla: "archivos_produccion" }], () => void archivos.recargar(), archivos.disponible);
 
@@ -66,31 +72,37 @@ export function useFichaTaller() {
             )}
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => setAbierta({ orden, producto })}
-          className="w-full flex items-center justify-center gap-1 px-2 py-1.5 bg-secondary rounded text-xs font-medium hover:bg-secondary/70 transition-colors"
-        >
-          <FileText className="w-3 h-3" /> Ficha técnica
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAbierta({ orden, producto })}
+            className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-secondary rounded text-xs font-medium hover:bg-secondary/70 transition-colors"
+          >
+            <FileText className="w-3 h-3" /> Ficha técnica
+          </button>
+          {conversacion.boton(orden, producto, true)}
+        </div>
       </div>
     );
   };
 
   const dialogo = (
-    <FichaTecnicaDialog
-      datos={
-        abierta
-          ? {
-              ...abierta,
-              versiones: primeroConDatos(porDetalle, idsGrupoDiseno(abierta.orden, abierta.producto)),
-              logos: primeroConDatos(logos.porDetalle, idsGrupoDiseno(abierta.orden, abierta.producto)),
-              editable: false,
-            }
-          : null
-      }
-      onClose={() => setAbierta(null)}
-    />
+    <>
+      {conversacion.dialogo}
+      <FichaTecnicaDialog
+        datos={
+          abierta
+            ? {
+                ...abierta,
+                versiones: primeroConDatos(porDetalle, idsGrupoDiseno(abierta.orden, abierta.producto)),
+                logos: primeroConDatos(logos.porDetalle, idsGrupoDiseno(abierta.orden, abierta.producto)),
+                editable: false,
+              }
+            : null
+        }
+        onClose={() => setAbierta(null)}
+      />
+    </>
   );
 
   return { boton, logosDe, dialogo, logosDisponibles: logos.disponible };

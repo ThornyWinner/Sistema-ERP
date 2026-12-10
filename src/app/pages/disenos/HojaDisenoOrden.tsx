@@ -71,6 +71,7 @@ import {
   type ListaEstampado,
 } from "../../lib/estampado";
 import EstampadoDialog from "../../components/disenos/EstampadoDialog";
+import { useConversacionPartidas } from "../../components/disenos/ConversacionPartida";
 import { SEMAFORO, diasParaEntrega, semaforoEntrega, useDisenadores } from "../../lib/asignacionDiseno";
 import { formatFecha } from "../../lib/fechas";
 import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
@@ -202,6 +203,8 @@ export default function HojaDisenoOrden() {
   const solicitudes = useSolicitudesDiseno(id, !!id);
   const archivos = useArchivosProduccion(id, !!id);
   const errores = useErroresDiseno(!!id);
+  // Conversación interna de cada prenda (mejora #6).
+  const conversacion = useConversacionPartidas(ordenes, id, !!id);
   const { disenadores } = useDisenadores();
   const nombreDisenador = useMemo(() => new Map(disenadores.map((d) => [d.id, d.nombre])), [disenadores]);
 
@@ -382,6 +385,7 @@ export default function HojaDisenoOrden() {
                 : []
             }
             disenador={nombreDisenador.get(prenda.principal.responsables?.diseno ?? "")}
+            conversacion={conversacion.boton(orden, prenda.principal)}
           />
         ))
       )}
@@ -505,6 +509,7 @@ export default function HojaDisenoOrden() {
           </CardContent>
         </Card>
       )}
+      {conversacion.dialogo}
       <EstampadoDialog
         datos={editandoEstampado && orden.productos[0] ? { orden, producto: orden.productos[0] } : null}
         onClose={() => {
@@ -550,6 +555,7 @@ function FilaPrenda({
   errores,
   sinFinal,
   disenador,
+  conversacion,
 }: {
   indice: number;
   prenda: Prenda;
@@ -561,6 +567,7 @@ function FilaPrenda({
   errores: ErrorDiseno[];
   sinFinal: ReturnType<typeof talleresSinArchivoFinal>;
   disenador?: string;
+  conversacion?: React.ReactNode;
 }) {
   const p = prenda.principal;
   const aprobada = versiones.find((v) => v.estado === "aprobada");
@@ -596,6 +603,7 @@ function FilaPrenda({
             {[prenda.color && `Color ${prenda.color}`, prenda.marca].filter(Boolean).join(" · ")}
           </span>
           <span className={`ml-auto rounded-full px-3 py-1 text-sm font-medium ${proceso.clase}`}>{proceso.texto}</span>
+          {conversacion}
         </div>
 
         <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,15rem)]">
