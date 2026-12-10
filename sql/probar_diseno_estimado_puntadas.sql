@@ -23,7 +23,7 @@ create temp table resultados (n serial, prueba text, resultado text) on commit d
 grant all on resultados to authenticated, anon;
 grant usage on sequence resultados_n_seq to authenticated, anon;
 
--- Un producto sin logos (y sin agrupar con otras tallas) de una orden con vendedor activo.
+-- Un producto sin logos (ni en sus tallas agrupadas) de una orden con vendedor activo.
 select set_config('prueba.detalle', d.id::text, true),
        set_config('prueba.orden', o.id::text, true),
        set_config('prueba.cliente', o.cliente_id::text, true),
@@ -31,8 +31,9 @@ select set_config('prueba.detalle', d.id::text, true),
 from public.orden_detalles d
 join public.ordenes o on o.id = d.orden_id and o.cliente_id is not null
 join public.usuarios u on u.id = o.vendedor_id and u.estado = 'activo' and u.auth_user_id is not null
-where not exists (select 1 from public.orden_detalle_logos x where x.orden_detalle_id = d.id)
-  and private.grupo_diseno(d.id) is null
+-- grupo_diseno da el producto solo o con sus tallas agrupadas: ninguno debe tener logos.
+where not exists (select 1 from public.orden_detalle_logos x
+                  where x.orden_detalle_id = any(coalesce(private.grupo_diseno(d.id), array[d.id])))
 order by o.fecha_creacion desc
 limit 1;
 
