@@ -183,6 +183,14 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Fuentes autorizadas y elementos frecuentes (sql/diseno_recursos.sql): Diseño y el
+      // primario los suben; el secundario consulta.
+      route: '/disenos/recursos',
+      label: 'Recursos de diseño',
+      icon: 'Type',
+      permission: noPermission,
+    },
+    {
       // Rondas de aprobación del boceto y tiempos de respuesta del cliente.
       route: '/disenos/estadisticas',
       label: 'Estadísticas de diseño',
@@ -417,7 +425,8 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
     // propio taller (Diseño lo usa para trabajar; los demás, solo de consulta).
     case 'disenador':
       return routes.map(r => {
-        if (r.route === '/' || r.route === '/talleres/diseno' || r.route === '/disenos/logos' || r.route === '/disenos/plantillas' || r.route === '/disenos/galeria') {
+        if (r.route === '/' || r.route === '/talleres/diseno' || r.route === '/disenos/logos' || r.route === '/disenos/plantillas' ||
+            r.route === '/disenos/galeria' || r.route === '/disenos/recursos') {
           return { ...r, permission: fullPermission };
         }
         if (r.route === '/disenos/estadisticas') return { ...r, permission: readOnlyPermission };
