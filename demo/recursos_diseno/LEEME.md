@@ -17,3 +17,14 @@ no los oficiales de una norma; para producción usen los de la norma que pida el
 
 El escudo trae textos («TEXTO», «00», «NOMBRE DEL EQUIPO») y colores para cambiar en
 Illustrator o CorelDRAW.
+
+## Fuente de ejemplo
+
+Pestaña **Fuentes autorizadas** → «Subir fuente»:
+
+| Archivo | Nombre | Licencia | Notas |
+|---|---|---|---|
+| Anton-Regular.ttf | Anton | Libre para uso comercial | Condensada, para nombres en espalda y números |
+
+Anton es de Google Fonts, con licencia SIL Open Font License 1.1 (ver Anton-OFL.txt):
+se puede usar en pedidos comerciales.
