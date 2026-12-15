@@ -18,6 +18,13 @@
  *  6. Producción por persona: reportes de la tableta del 30-nov a hoy contra los
  *     trabajos en proceso de cada taller (sin pasarse de las piezas de la partida).
  *  7. Vacaciones programadas a futuro (2): «Próximas vacaciones» estaba vacía.
+ *  8. Bordado (sql/bordado_mejoras.sql): servicios de mantenimiento de las máquinas,
+ *     prendas que trae el cliente (una recepción abierta y otra cerrada), piezas dañadas
+ *     en varios talleres (2 de prenda del cliente) y consumo de hilo registrado, que
+ *     descuenta del inventario y se regresa al almacén con --borrar.
+ *
+ * Las fechas se calculan desde el día en que se corre: si pasan días sin uso, vuelve a
+ * correrlo para que asistencia, producción y ventas del mes lleguen hasta hoy.
  *
  * Todo lo creado lleva la marca [PRUEBA PANTALLAS] (en notas) y se borra con --borrar;
  * al volver a correrlo primero borra lo anterior para no duplicar.
@@ -221,6 +228,23 @@ async function quitarArchivos(bucket, rutas) {
 async function borrar() {
   // Órdenes (en cascada: partidas, pagos, bocetos, rondas, cronómetro, historial…).
   const ordenes = ok(await sb.from("ordenes").select("id").like("notas", `${MARCA}%`), "buscar órdenes");
+
+  // Consumo de bordado: antes de borrar la orden se regresa al almacén lo que descontó.
+  if (ordenes.length) {
+    const consumos = ok(await sb.from("consumos_bordado").select("movimientos").in("orden_id", ordenes.map((o) => o.id)), "buscar consumos");
+    const idsMov = consumos.flatMap((c) => c.movimientos ?? []);
+    if (idsMov.length) {
+      const movs = ok(await sb.from("movimientos_material").select("id,material_id,cantidad").in("id", idsMov), "movimientos del consumo");
+      for (const m of movs) {
+        const { stock_actual } = ok(await sb.from("materiales").select("stock_actual").eq("id", m.material_id).single(), "existencia");
+        ok(await sb.from("materiales").update({ stock_actual: Number(stock_actual) + Number(m.cantidad) }).eq("id", m.material_id), "regresar existencia");
+      }
+      ok(await sb.from("movimientos_material").delete().in("id", idsMov), "borrar salidas del consumo");
+    }
+  }
+  const mermas = ok(await sb.from("mermas_produccion").delete().like("descripcion", `${MARCA}%`).select("id"), "borrar piezas dañadas");
+  const servicios = ok(await sb.from("servicios_maquina").delete().like("descripcion", `${MARCA}%`).select("id"), "borrar servicios de máquina");
+  if (mermas.length || servicios.length) console.log(`  ${mermas.length} pieza(s) dañada(s) y ${servicios.length} servicio(s) de máquina borrados.`);
   for (const o of ordenes) await quitarArchivos("disenos", await listarRecursivo("disenos", o.id));
   if (ordenes.length) ok(await sb.from("ordenes").delete().in("id", ordenes.map((o) => o.id)), "borrar órdenes");
 
@@ -579,10 +603,12 @@ async function crear() {
 
   // =================================================================== 7. Vacaciones programadas
   const empleadoPorNombre = (txt) => empleados.find((e) => e.nombre.toLowerCase().includes(txt.toLowerCase()));
+  // Años cumplidos a la fecha de inicio: validar_vacaciones exige que el aniversario
+  // de ese año ya haya pasado (año N = a partir de ingreso + N años).
   const anioServicio = (ingreso, fecha) => {
     const [ai, mi, di] = ingreso.split("-").map(Number);
     const [af, mf, df] = fecha.split("-").map(Number);
-    return Math.max(1, af - ai + (mf > mi || (mf === mi && df >= di) ? 1 : 0));
+    return Math.max(1, af - ai - (mf < mi || (mf === mi && df < di) ? 1 : 0));
   };
   const VAC = [
     ["Ramón", sumarDias(hoy, 17), 6, "Vacaciones de fin de año."],
@@ -596,10 +622,157 @@ async function crear() {
       empleado_id: e.id, anio_servicio: anioServicio(e.fecha_ingreso, inicio), fecha_inicio: inicio, fecha_fin: sumarDias(inicio, dias - 1), dias,
       prima_vacacional: Math.round(dias * Number(e.salario_diario) * 0.25 * 100) / 100, notas: `${MARCA} ${nota}`, registrado_por: admin?.id ?? null,
     });
-    if (error) console.warn(`  (No se programaron las vacaciones de ${e.nombre}: ${error.message})`);
+    // El trigger validar_vacaciones usa funciones de private: requiere sql/permisos_service_role_private.sql.
+    if (error) {
+      const permiso = /permission denied/i.test(error.message) ? " Aplica sql/permisos_service_role_private.sql." : "";
+      console.warn(`  (No se programaron las vacaciones de ${e.nombre}: ${error.message}.${permiso})`);
+    }
     else nVac++;
   }
   console.log(`  Vacaciones programadas: ${nVac}`);
+
+  // =================================================================== 8. Bordado
+  const maquinas = ok(await sb.from("maquinas").select("id,nombre,taller_id").eq("activo", true), "máquinas");
+  const maqDe = (taller) => maquinas.filter((m) => m.taller_id === talleres[taller]);
+  const [maqGrande, maqMediana, maqChica] = maqDe("bordado");
+  const personalDe = async (taller) =>
+    ok(await sb.from("empleados").select("id,nombre").eq("taller_id", talleres[taller]).eq("activo", true).is("fecha_baja", null), `personal de ${taller}`);
+  const bordadores = await personalDe("bordado");
+
+  // 8a. Mantenimiento de máquinas (contador de puntadas desde el último servicio).
+  const SERVICIOS = [
+    [maqGrande, -40, "servicio", "Servicio preventivo completo: lubricación, ajuste de tensiones y gancho.", 1850, 4, true],
+    [maqGrande, -12, "agujas", "Cambio de agujas 75/11 en las 6 cabezas.", 180, 0.5, false],
+    [maqMediana, -25, "reparacion", "Se cambió el sensor de hilo roto de la cabeza 3.", 950, 6, false],
+    [maqMediana, -5, "limpieza", "Limpieza de pelusa en el área del gancho y la bobina.", null, 1, false],
+    [maqChica, -60, "servicio", "Servicio anual del técnico de Tajima.", 1500, 3, true],
+    [maqDe("costura")[0], -8, "otro", "Cambio de banda del motor.", 320, 2, false],
+  ].filter(([m]) => m);
+  ok(
+    await sb.from("servicios_maquina").insert(
+      SERVICIOS.map(([m, dias, tipo, desc, costo, horas, reinicia]) => ({
+        maquina_id: m.id, fecha: sumarDias(hoy, dias), tipo, descripcion: `${MARCA} ${desc}`, costo, horas_paro: horas, reinicia_contador: reinicia,
+        registrado_por: admin?.id ?? null, // explícito: el valor por defecto usa private.mi_usuario_id()
+      }))
+    ),
+    "servicios de máquina"
+  );
+
+  // 8b. Prendas que trae el cliente: una orden en Bordado con recepción abierta y otra
+  //     entregada con la recepción cerrada (bordadas, sobrantes y dañadas).
+  const bordarCliente = await orden({
+    cliente: cli("Agroindustrias"), vendedor: vA, creada: sumarDias(hoy, -6), entrega: sumarDias(hoy, 5),
+    partidas: [{ cantidad: 50, precio_unitario: 65, descripcion: "Bordado de logo en polo del cliente", tipo_prenda: "playera", color: "Verde" }],
+    notas: "Bordado sobre prendas que trajo el cliente",
+  });
+  const detBordado = bordarCliente.detalles[0];
+  const ptBordado = ok(
+    await sb
+      .from("produccion_taller")
+      .insert({ orden_detalle_id: detBordado.id, taller_id: talleres.bordado, estado: "in-progress", fecha_inicio: hace(30), usuario_id: null })
+      .select("id")
+      .single(),
+    "bordado de la orden"
+  );
+  // El trigger proteger_recepcion llama a private.mi_usuario_id(): con la llave
+  // service_role solo funciona si se aplicó sql/permisos_service_role_private.sql.
+  const recepcion = async (fila, que) => {
+    const { error } = await sb.from("recepciones_prendas").insert({ ...fila, recibido_por: admin?.id ?? null });
+    if (!error) return true;
+    console.warn(`  (No se creó la ${que}: ${error.message}. Aplica sql/permisos_service_role_private.sql y vuelve a correr el script.)`);
+    return false;
+  };
+  const nRecepciones = [
+    await recepcion(
+      {
+        orden_id: bordarCliente.id, fecha: sumarDias(hoy, -6), descripcion: "Playeras polo verdes del cliente (sin bordar)", cantidad: 52,
+        entrego: "Ing. Martínez (almacén del cliente)", notas: "Traen 2 de más por si se daña alguna.",
+      },
+      "recepción abierta"
+    ),
+  ];
+
+  const entregadaCliente = await orden({
+    cliente: cli("Hotel"), vendedor: vB, estado: "Entregada", creada: sumarDias(hoy, -30), entrega: sumarDias(hoy, -16),
+    partidas: [{ cantidad: 30, precio_unitario: 70, descripcion: "Bordado de corona en filipina del cliente", tipo_prenda: "camisa", color: "Blanco" }],
+    notas: "Prendas del cliente ya entregadas",
+  });
+  await pago(entregadaCliente, entregadaCliente.total, sumarDias(hoy, -16), "Efectivo", "Pago al entregar");
+  nRecepciones.push(
+    await recepcion(
+      {
+        orden_id: entregadaCliente.id, fecha: sumarDias(hoy, -30), descripcion: "Filipinas blancas de cocina", cantidad: 32, entrego: "Chef ejecutivo",
+        entregadas: 30, sobrantes: 1, danadas: 1, fecha_cierre: sumarDias(hoy, -16), recibio_cierre: "Gerente de alimentos",
+        notas: "Una filipina se dañó en la máquina; el cliente aceptó la reposición con descuento.",
+      },
+      "recepción cerrada"
+    )
+  );
+
+  // 8c. Piezas dañadas en varios talleres (una de prenda del cliente).
+  const otrosTrabajos = enProceso.filter((p) => ["corte", "costura", "sublimacion"].includes(nombreTaller[p.taller_id]));
+  const personalPor = {};
+  for (const t of ["corte", "costura", "sublimacion"]) personalPor[t] = await personalDe(t);
+  const mermas = [
+    {
+      taller: "bordado", orden_detalle_id: detBordado.id, orden_id: bordarCliente.id, produccion_taller_id: ptBordado.id, empleado_id: bordadores[0]?.id ?? null,
+      maquina_id: maqGrande?.id ?? null, cantidad: 1, causa: "registro", prenda_cliente: true, fecha: sumarDias(hoy, -2),
+      descripcion: `${MARCA} El aro se movió y el logo quedó desfasado.`,
+    },
+    {
+      taller: "bordado", orden_detalle_id: detBordado.id, orden_id: bordarCliente.id, produccion_taller_id: ptBordado.id, empleado_id: bordadores[1]?.id ?? bordadores[0]?.id ?? null,
+      maquina_id: maqMediana?.id ?? null, cantidad: 1, causa: "perforada", prenda_cliente: true, fecha: sumarDias(hoy, -1),
+      descripcion: `${MARCA} La aguja perforó la tela delgada.`,
+    },
+  ];
+  const causas = { corte: ["mancha", "Mancha de gis en el delantero."], costura: ["otro", "Costura torcida en el cuello; se descosió."], sublimacion: ["posicion", "El papel se movió en la plancha."] };
+  for (const p of otrosTrabajos.slice(0, 3)) {
+    const t = nombreTaller[p.taller_id];
+    mermas.push({
+      taller: t, orden_detalle_id: p.orden_detalle_id, orden_id: p.orden_detalles?.orden_id ?? null, produccion_taller_id: p.id,
+      empleado_id: personalPor[t]?.[0]?.id ?? null, maquina_id: maqDe(t)[0]?.id ?? null, cantidad: 1 + hash(p.id, 2), causa: causas[t][0],
+      fecha: sumarDias(hoy, -(1 + hash(p.id, 5))), descripcion: `${MARCA} ${causas[t][1]}`, origen: "captura",
+    });
+  }
+  // Todas las filas con las mismas columnas: en un insert múltiple supabase-js manda
+  // NULL en las que falten (no usa el valor por defecto) y origen es NOT NULL.
+  ok(
+    await sb.from("mermas_produccion").insert(mermas.map((m) => ({ origen: "tableta", prenda_cliente: false, ...m }))),
+    "piezas dañadas"
+  );
+
+  // 8d. Consumo de hilo registrado (igual que registrar_consumo_bordado: salidas del kárdex).
+  const hilosInv = ok(await sb.from("materiales").select("id,nombre,unidad,stock_actual,precio_unitario").eq("tipo", "hilo").gt("stock_actual", 5).not("nombre", "ilike", "%[PRUEBA]%").limit(2), "hilos del inventario");
+  const movimientos = [];
+  const detalleConsumo = [];
+  for (const [i, h] of hilosInv.entries()) {
+    const cant = i === 0 ? 3 : 1;
+    const stock = Number(h.stock_actual);
+    ok(await sb.from("materiales").update({ stock_actual: stock - cant }).eq("id", h.id), "descontar hilo");
+    const nota = i === 0 ? "Relleno del logo · 2,650 m" : "Contorno y letras · 610 m";
+    const mov = ok(
+      await sb
+        .from("movimientos_material")
+        .insert({
+          material_id: h.id, tipo_movimiento: "salida", cantidad: cant, stock_anterior: stock, stock_nuevo: stock - cant,
+          motivo: `Consumo ${bordarCliente.folio} · Bordado · ${nota}`, orden_id: bordarCliente.id, costo_unitario: Number(h.precio_unitario ?? 0),
+        })
+        .select("id")
+        .single(),
+      "salida de hilo"
+    );
+    movimientos.push(mov.id);
+    detalleConsumo.push({ material_id: h.id, material: h.nombre, cantidad: cant, unidad: h.unidad, nota });
+  }
+  if (movimientos.length)
+    ok(
+      await sb.from("consumos_bordado").insert({ orden_detalle_id: detBordado.id, orden_id: bordarCliente.id, movimientos, detalle: detalleConsumo, registrado_por: admin?.id ?? null }),
+      "consumo de bordado"
+    );
+  console.log(
+    `  Bordado: ${SERVICIOS.length} servicio(s) de máquina, ${nRecepciones.filter(Boolean).length} recepción(es) de prendas del cliente (${bordarCliente.folio} abierta, ${entregadaCliente.folio} cerrada), ` +
+      `${mermas.length} pieza(s) dañada(s), consumo de hilo ${movimientos.length ? "registrado" : "omitido (sin hilo en existencia)"}`
+  );
 }
 
 // ------------------------------------------------------------------ main
