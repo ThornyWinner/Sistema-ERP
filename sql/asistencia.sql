@@ -123,10 +123,10 @@ from (values
   ('Establecimiento', 1, '09:00', '18:00'), ('Establecimiento', 2, '09:00', '18:00'),
   ('Establecimiento', 3, '09:00', '18:00'), ('Establecimiento', 4, '09:00', '18:00'),
   ('Establecimiento', 5, '09:00', '18:00'), ('Establecimiento', 6, '10:00', '14:00'),
-  -- Taller de Costura: L-V 08:00-17:00, sábado 08:00-12:00
+  -- Taller de Costura: L-J 08:00-17:00, viernes 08:00-16:00, sábado 08:00-12:00
   ('Taller de Costura', 1, '08:00', '17:00'), ('Taller de Costura', 2, '08:00', '17:00'),
   ('Taller de Costura', 3, '08:00', '17:00'), ('Taller de Costura', 4, '08:00', '17:00'),
-  ('Taller de Costura', 5, '08:00', '17:00'), ('Taller de Costura', 6, '08:00', '12:00'),
+  ('Taller de Costura', 5, '08:00', '16:00'), ('Taller de Costura', 6, '08:00', '12:00'),
   -- Bordado diurno: L, Mi, V 08:00-16:00; Ma, J 08:00-17:00; sábado 08:00-14:00
   ('Bordado - turno diurno', 1, '08:00', '16:00'), ('Bordado - turno diurno', 2, '08:00', '17:00'),
   ('Bordado - turno diurno', 3, '08:00', '16:00'), ('Bordado - turno diurno', 4, '08:00', '17:00'),
