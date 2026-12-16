@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
 import { useErpData } from "../context/ErpDataContext";
 import { hasPermission } from "../utils/permissions";
+import { supabase } from "../lib/supabase";
 import { formatMonto, saldoPendiente } from "../lib/pagos";
 import { avanceOrden, claseEtapa, textoEtapa } from "../lib/avanceProduccion";
 import {
@@ -46,11 +47,16 @@ type Situacion = "activas" | "pronto" | "saldo" | "terminadas" | "todas";
 /** Días hacia adelante que cuentan como "entrega pronto". */
 const DIAS_PRONTO = 7;
 
+/** Cancelada: ya no se produce ni se entrega (su estado general se reporta como pendiente). */
+const esCancelada = (o: Orden) => o.estadoNombre === "Cancelada";
+/** Sigue en proceso: ni entregada ni cancelada. */
+const enProceso = (o: Orden) => o.estado !== "completed" && !esCancelada(o);
+
 const situacionDe: Record<Situacion, (o: Orden) => boolean> = {
-  activas: (o) => o.estado !== "completed",
-  pronto: (o) => o.estado !== "completed" && (calcularDiasRestantes(o.fechaEntrega) ?? Infinity) <= DIAS_PRONTO,
-  saldo: (o) => o.estadoPago !== "cancelado" && saldoPendiente(o) > 0,
-  terminadas: (o) => o.estado === "completed",
+  activas: enProceso,
+  pronto: (o) => enProceso(o) && (calcularDiasRestantes(o.fechaEntrega) ?? Infinity) <= DIAS_PRONTO,
+  saldo: (o) => o.estadoPago !== "cancelado" && !esCancelada(o) && saldoPendiente(o) > 0,
+  terminadas: (o) => o.estado === "completed" || esCancelada(o),
   todas: () => true,
 };
 
@@ -106,19 +112,30 @@ export default function Ordenes() {
   const conteo = (s: Situacion) => coincidentes.filter(situacionDe[s]).length;
   const filteredOrdenes = coincidentes.filter(situacionDe[situacion]);
 
-  // Turno FIFO de cada orden no completada: 1 = la más antigua, la siguiente en
-  // atenderse. Se calcula sobre todas las órdenes (ya vienen de la más antigua a la
-  // más reciente) para que el turno no cambie al filtrar la tabla.
-  const turnos = new Map(
-    ordenes
-      .filter((o) => o.estado !== "completed")
-      .map((o, i) => [o.id, i + 1] as const)
-  );
+  // Turno FIFO de cada orden en proceso: 1 = la más antigua, la siguiente en atenderse.
+  // Lo calcula la BD sobre TODAS las órdenes (aquí un vendedor solo recibe las suyas,
+  // así que contarlas en pantalla daría una cola por vendedor). Se vuelve a pedir
+  // cuando cambian las órdenes (nueva, entregada, cancelada…).
+  const [turnos, setTurnos] = useState<Map<string, number>>(new Map());
+  useEffect(() => {
+    let vigente = true;
+    supabase.rpc("turnos_ordenes").then(({ data, error }) => {
+      if (!vigente) return;
+      if (error) {
+        console.error("turnos_ordenes:", error.message);
+        return;
+      }
+      setTurnos(new Map((data ?? []).map((t: { orden_id: string; turno: number }) => [t.orden_id, t.turno])));
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [ordenes]);
 
   // Órdenes visibles sin completar y con fecha de entrega válida, de la más
   // próxima a la más lejana (solo las 3 primeras).
   const proximasEntregas = ordenesVisibles
-    .filter((o) => o.estado !== "completed" && parseFecha(o.fechaEntrega))
+    .filter((o) => enProceso(o) && parseFecha(o.fechaEntrega))
     .sort(
       (a, b) =>
         parseFecha(a.fechaEntrega)!.getTime() - parseFecha(b.fechaEntrega)!.getTime()
@@ -379,6 +396,8 @@ export default function Ordenes() {
                       <td className="px-4 py-3 align-top whitespace-nowrap">
                         {cerrada ? (
                           <OrdenCerradaBadge orden={orden} size="sm" />
+                        ) : esCancelada(orden) ? (
+                          <p className="text-sm text-muted-foreground">Sin entrega (cancelada)</p>
                         ) : orden.estado === "completed" ? (
                           <p className="text-sm text-muted-foreground">Entregada {formatFecha(orden.fechaEntrega)}</p>
                         ) : (
@@ -394,7 +413,11 @@ export default function Ordenes() {
                       </td>
                       {/* En qué taller va + barra de avance (no aplica a venta directa) */}
                       <td className="px-4 py-3 align-top min-w-40">
-                        {avance.sinTalleres || avance.etapa === "entregada" || avance.etapa === "cancelada" ? (
+                        {avance.etapa === "cancelada" ? (
+                          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${claseEtapa(avance)}`}>
+                            {textoEtapa(avance)}
+                          </span>
+                        ) : avance.sinTalleres || avance.etapa === "entregada" ? (
                           cerrada ? null : <StatusBadge status={orden.estado} size="sm" />
                         ) : (
                           <div className="space-y-1.5">
