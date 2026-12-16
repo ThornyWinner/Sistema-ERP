@@ -6,8 +6,12 @@
  *               retardo, falta, descanso, vacaciones…), con la foto y la distancia de cada
  *               checada; checada manual y procesamiento de faltas.
  *  - Sedes y QR: ubicación y radio permitido de cada sede, y su código QR para imprimir.
- *  - Horarios y personal: horarios de cada sede, tolerancia, y asignación de horario y
- *               fecha de inicio del control a cada empleado.
+ *  - Horarios y personal: horarios de cada sede, tolerancia, horas efectivas a la semana
+ *               contra la jornada máxima del año (reforma de 2026: 46 h en 2027 … 40 h en
+ *               2030), y asignación de horario y fecha de inicio del control a cada empleado.
+ *
+ * "Registro de jornada" exporta el inicio y fin de la jornada de cada persona en un
+ * periodo (LFT Art. 132 fr. XXXIV, obligatorio desde el 1 de enero de 2027).
  *
  * Los retardos y faltas los registra la BD (ver sql/asistencia.sql) en Incidencias:
  * el retardo al checar la entrada y la falta cada noche (pg_cron) para el día anterior.
@@ -21,6 +25,7 @@ import {
   CheckCircle2,
   Clock,
   Crosshair,
+  Download,
   MapPin,
   Plus,
   Printer,
@@ -48,6 +53,8 @@ import {
   DialogTitle,
 } from "../components/ui/dialog";
 import { enlacePublico } from "../lib/urlPublica";
+import { horasSemanaHorario, jornadaMaximaSemanal } from "../lib/jornadaLegal";
+import RegistroJornadaDialog from "../components/asistencia/RegistroJornadaDialog";
 
 {/* Tipos */}
 interface Sede {
@@ -272,6 +279,7 @@ function ResumenDia({ empleados, horarios, sedes }: { empleados: EmpleadoAsisten
   const [manualAbierta, setManualAbierta] = useState(false);
   const [foto, setFoto] = useState<{ url: string; titulo: string } | null>(null);
   const [procesando, setProcesando] = useState(false);
+  const [registroAbierto, setRegistroAbierto] = useState(false);
 
   const cargarDia = useCallback(async () => {
     const [c, i, v, d] = await Promise.all([
@@ -375,6 +383,12 @@ function ResumenDia({ empleados, horarios, sedes }: { empleados: EmpleadoAsisten
               {procesando ? "Procesando…" : "Procesar faltas del día"}
             </Button>
           )}
+          <Button variant="outline" onClick={() => setRegistroAbierto(true)}>
+            <Download className="w-4 h-4" />
+            Registro de jornada
+          </Button>
+          <RegistroJornadaDialog abierto={registroAbierto} onCerrar={() => setRegistroAbierto(false)}
+            empleados={empleados} horarios={horarios} sedes={sedes} />
           <Button onClick={() => setManualAbierta(true)}>
             <Plus className="w-4 h-4" />
             Checada manual
@@ -842,6 +856,7 @@ function HorariosPersonal({
                 {DIAS.slice(1).map((d) => (
                   <TableHead key={d}>{d}</TableHead>
                 ))}
+                <TableHead>Horas / semana</TableHead>
                 <TableHead>Tolerancia</TableHead>
               </TableRow>
             </TableHeader>
@@ -876,6 +891,9 @@ function HorariosPersonal({
                       </TableCell>
                     );
                   })}
+                  <TableCell className="whitespace-nowrap text-sm tabular-nums">
+                    <HorasSemana horas={horasSemanaHorario(h.horario_dias)} />
+                  </TableCell>
                   <TableCell>
                     <ToleranciaInput horario={h} onCambio={onCambio} />
                   </TableCell>
@@ -883,6 +901,12 @@ function HorariosPersonal({
               ))}
             </TableBody>
           </Table>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Horas efectivas: de la entrada a la salida, sin la comida (si la persona no puede salir del centro de trabajo a
+            comer, la comida cuenta como trabajada, Art. 64 LFT). Jornada máxima semanal: {jornadaMaximaSemanal(anioActual)} h
+            en {anioActual} y {jornadaMaximaSemanal(anioActual + 1)} h en {anioActual + 1} (40 h desde 2030). Lo que pase del
+            máximo se paga como tiempo extra.
+          </p>
         </CardContent>
       </Card>
 
@@ -914,6 +938,29 @@ function HorariosPersonal({
       </Card>
     </div>
   );
+}
+
+const anioActual = Number(hoyISO().slice(0, 4));
+
+/** Horas efectivas del horario, marcadas si pasan la jornada máxima de este año o del próximo. */
+function HorasSemana({ horas }: { horas: number }) {
+  const ahora = jornadaMaximaSemanal(anioActual);
+  const proximo = jornadaMaximaSemanal(anioActual + 1);
+  if (horas > ahora) {
+    return (
+      <span className="font-semibold text-status-pending" title={`Pasa la jornada máxima de ${ahora} h de ${anioActual}`}>
+        {horas} h <AlertTriangle className="inline w-3.5 h-3.5" />
+      </span>
+    );
+  }
+  if (horas > proximo) {
+    return (
+      <span className="font-medium text-amber-600 dark:text-amber-400" title={`En ${anioActual + 1} la jornada máxima baja a ${proximo} h`}>
+        {horas} h · ajustar en {anioActual + 1}
+      </span>
+    );
+  }
+  return <span>{horas} h</span>;
 }
 
 function ToleranciaInput({ horario, onCambio }: { horario: Horario; onCambio: () => void }) {
