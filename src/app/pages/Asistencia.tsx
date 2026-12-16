@@ -53,7 +53,7 @@ import {
   DialogTitle,
 } from "../components/ui/dialog";
 import { enlacePublico } from "../lib/urlPublica";
-import { horasSemanaHorario, jornadaMaximaSemanal } from "../lib/jornadaLegal";
+import { COMIDA_ES_TIEMPO_EFECTIVO, horasSemanaHorario, jornadaMaximaSemanal } from "../lib/jornadaLegal";
 import RegistroJornadaDialog from "../components/asistencia/RegistroJornadaDialog";
 
 {/* Tipos */}
@@ -143,14 +143,14 @@ const sedeDelDia = (h: Horario, d: HorarioDia) => d.sede_id ?? h.sede_id;
 const instanteLocal = (fecha: string, hhmmss: string) => new Date(`${fecha}T${hhmm(hhmmss)}:00${OFFSET_LOCAL}`).getTime();
 
 /**
- * Horas trabajadas entre la entrada y la salida, sin la parte de la hora de comida que
- * quede dentro (la comida no se checa).
+ * Horas trabajadas entre la entrada y la salida. La comida es parte de la jornada y no
+ * se descuenta (lib/jornadaLegal.ts → COMIDA_ES_TIEMPO_EFECTIVO).
  */
 function horasTrabajadas(fecha: string, entradaIso: string, salidaIso: string, dia?: HorarioDia): number {
   const ini = new Date(entradaIso).getTime();
   const fin = new Date(salidaIso).getTime();
   let ms = fin - ini;
-  if (dia?.comida_inicio && dia.comida_fin) {
+  if (!COMIDA_ES_TIEMPO_EFECTIVO && dia?.comida_inicio && dia.comida_fin) {
     const traslape = Math.min(fin, instanteLocal(fecha, dia.comida_fin)) - Math.max(ini, instanteLocal(fecha, dia.comida_inicio));
     if (traslape > 0) ms -= traslape;
   }
@@ -902,8 +902,8 @@ function HorariosPersonal({
             </TableBody>
           </Table>
           <p className="mt-3 text-xs text-muted-foreground">
-            Horas efectivas: de la entrada a la salida, sin la comida (si la persona no puede salir del centro de trabajo a
-            comer, la comida cuenta como trabajada, Art. 64 LFT). Jornada máxima semanal: {jornadaMaximaSemanal(anioActual)} h
+            Horas efectivas: de la entrada a la salida, con la comida incluida (es parte de la jornada pagada, aunque algún
+            día la persona salga a comer fuera). Jornada máxima semanal: {jornadaMaximaSemanal(anioActual)} h
             en {anioActual} y {jornadaMaximaSemanal(anioActual + 1)} h en {anioActual + 1} (40 h desde 2030). Lo que pase del
             máximo se paga como tiempo extra.
           </p>

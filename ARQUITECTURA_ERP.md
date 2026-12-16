@@ -300,7 +300,7 @@ Exclusivo del administrador primario. Reglas de la LFT en `lib/vacaciones.ts` y 
 | 2029 | 42 h | 11 | por publicar |
 | 2030 en adelante | 40 h | 12 | por publicar |
 
-- La prenómina toma las reglas del año del día central de la semana. El valor de la hora es el salario diario ÷ las horas efectivas por día del horario (sin la comida). Si el horario pasa de la jornada máxima, las horas de más de los días trabajados se pagan siempre como extra.
+- La prenómina toma las reglas del año del día central de la semana. El valor de la hora es el salario diario ÷ las horas por día del horario (la comida es parte de la jornada pagada y cuenta como tiempo trabajado). Si el horario pasa de la jornada máxima, las horas de más de los días trabajados se pagan siempre como extra.
 - Avisa si el salario queda bajo el mínimo, si hubo más de 4 h extra en un día o extras en más de 4 días.
 - En Asistencia → Horarios se ve cuántas horas efectivas suma cada horario contra el máximo de este año y del siguiente.
 - "Registro de jornada" (Asistencia → Día) exporta el inicio y fin de la jornada de cada persona para cumplir el Art. 132 fr. XXXIV (obligatorio desde 2027).

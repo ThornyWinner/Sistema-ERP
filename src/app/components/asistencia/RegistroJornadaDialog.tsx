@@ -3,7 +3,7 @@
  * (LFT Art. 132 fr. XXXIV, exigible desde el 1 de enero de 2027).
  *
  * Una fila por persona y día con checadas: hora de inicio y de fin, horas efectivas
- * (sin la comida del horario), sede, si fue por QR o manual (y su nota) y las horas
+ * (la comida es parte de la jornada), sede, si fue por QR o manual (y su nota) y las horas
  * semanales que permite la ley ese año. Es el respaldo que se entrega a la autoridad
  * si lo solicita; las checadas no se borran ni se editan (solo se agregan manuales).
  */
@@ -13,7 +13,7 @@ import { Download } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { hoyISO } from "../../lib/fechas";
 import { descargarArchivo, escribirCsv } from "../../lib/facturacion";
-import { jornadaMaximaSemanal } from "../../lib/jornadaLegal";
+import { COMIDA_ES_TIEMPO_EFECTIVO, jornadaMaximaSemanal } from "../../lib/jornadaLegal";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -85,7 +85,7 @@ export default function RegistroJornadaDialog({ abierto, onCerrar, empleados, ho
             const ini = new Date(entrada.fecha_hora).getTime();
             const fin = new Date(salida.fecha_hora).getTime();
             let ms = fin - ini;
-            if (dia?.comida_inicio && dia.comida_fin) {
+            if (!COMIDA_ES_TIEMPO_EFECTIVO && dia?.comida_inicio && dia.comida_fin) {
               const ci = new Date(`${fecha}T${dia.comida_inicio.slice(0, 5)}:00${OFFSET_LOCAL}`).getTime();
               const cf = new Date(`${fecha}T${dia.comida_fin.slice(0, 5)}:00${OFFSET_LOCAL}`).getTime();
               const traslape = Math.min(fin, cf) - Math.max(ini, ci);

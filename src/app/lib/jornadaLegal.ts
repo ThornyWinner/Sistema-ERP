@@ -28,6 +28,7 @@ const JORNADA_SEMANAL: TablaAnual = [
   [2030, 40],
 ];
 
+/* Tope de horas extra que se pagan al doble */
 const TOPE_EXTRA_DOBLE: TablaAnual = [
   [0, 9],
   [2028, 10],
@@ -35,6 +36,7 @@ const TOPE_EXTRA_DOBLE: TablaAnual = [
   [2030, 12],
 ];
 
+/** Salario mínimo general diario (zona general; Saltillo) */
 const SALARIO_MINIMO: TablaAnual = [
   [0, 315.04],
   [2027, 348.12],
@@ -44,8 +46,10 @@ const SALARIO_MINIMO: TablaAnual = [
 export const EXTRA_MAX_HORAS_DIA = 4;
 export const EXTRA_MAX_DIAS_SEMANA = 4;
 
+/** Convierte fecha a año (string "YYYY-MM-DD" o número YYYY). */
 const anioDe = (fecha: string | number) => (typeof fecha === "number" ? fecha : Number(fecha.slice(0, 4)));
 
+/** Busca el valor vigente en la tabla para la fecha o año dados. */
 function valor(tabla: TablaAnual, fecha: string | number): number {
   const anio = anioDe(fecha);
   let v = tabla[0][1];
@@ -80,13 +84,17 @@ const minutos = (t: string) => {
 };
 
 /**
- * Minutos efectivos de un día del horario: de la entrada a la salida, sin la comida.
- * La comida se descuenta porque el trabajador puede salir; si no pudiera salir del
- * centro de trabajo, por ley contaría como tiempo efectivo (Art. 64).
+ * La comida es parte de la jornada (se paga y cuenta como tiempo trabajado, Art. 64):
+ * así es en este negocio. Aunque alguien salga a comer algún día, sigue siendo tiempo
+ * de la jornada. Si algún día la empresa decide que la comida no cuenta, poner false.
  */
+export const COMIDA_ES_TIEMPO_EFECTIVO = true;
+
+/** Minutos efectivos de un día del horario: de la entrada a la salida (con la comida). */
 export function minutosEfectivosDia(d: DiaHorarioLegal): number {
   const total = minutos(d.hora_salida) - minutos(d.hora_entrada);
-  const comida = d.comida_inicio && d.comida_fin ? minutos(d.comida_fin) - minutos(d.comida_inicio) : 0;
+  const comida =
+    !COMIDA_ES_TIEMPO_EFECTIVO && d.comida_inicio && d.comida_fin ? minutos(d.comida_fin) - minutos(d.comida_inicio) : 0;
   return Math.max(0, total - comida);
 }
 

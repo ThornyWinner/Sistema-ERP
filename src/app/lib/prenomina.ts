@@ -19,7 +19,7 @@
  *    desde 2030) al doble y el excedente al triple (Arts. 66 y 68). Las que se detectan
  *    con las checadas solo se pagan si el administrador las incluye.
  *  - Valor de la hora: salario diario ÷ horas efectivas de la jornada diaria del horario
- *    (sin la comida), sin pasar del máximo legal.
+ *    (con la comida, que es parte de la jornada), sin pasar del máximo legal.
  *  - Se avisa si el salario queda bajo el mínimo del año o si las extras pasan de 4 h al
  *    día o de 4 días a la semana.
  *  - Los retardos no se descuentan (Art. 107: no se permiten multas); se informan.
@@ -271,7 +271,8 @@ export function calcularPrenomina(datos: DatosNomina, inicio: string, hoy: strin
 
       // Horas del horario por encima de la jornada legal, en los días que sí se trabajaron.
       const minProgramados = dias.reduce((a, d) => {
-        if (d.estado !== "trabajado") return a;
+        // Los días por venir cuentan como proyección (se pagan como trabajados).
+        if (d.estado !== "trabajado" && d.estado !== "futuro") return a;
         const t = horario?.horario_dias.find((x) => x.dia_semana === isoDow(d.fecha));
         return a + (t ? minutosEfectivosDia(t) : 0);
       }, 0);
