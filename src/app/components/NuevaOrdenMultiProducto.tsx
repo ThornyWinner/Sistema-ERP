@@ -40,7 +40,16 @@ import PanelPoliticasVenta from "./PanelPoliticasVenta";
 import { usePoliticasVenta } from "../lib/politicasVenta";
 import SolicitarAutorizacionDialog from "./autorizaciones/SolicitarAutorizacionDialog";
 import { autorizacionQueCubre, solicitarAutorizacion, useAutorizacionesAprobadas } from "../lib/autorizacionesVenta";
-import { piezasMayoreo, precioSugerido, useListasPrecios, type PrecioCalculado } from "../lib/listasPrecios";
+import {
+  avisoBajoMinimo,
+  bajoMinimo,
+  minimoDe,
+  partidasBajoMinimo,
+  piezasMayoreo,
+  precioSugerido,
+  useListasPrecios,
+  type PrecioCalculado,
+} from "../lib/listasPrecios";
 import { formatMonto } from "../lib/pagos";
 import SelectorHilos from "./disenos/SelectorHilos";
 import CalculadoraBordadoDialog from "./disenos/CalculadoraBordadoDialog";
@@ -310,6 +319,14 @@ export default function NuevaOrdenMultiProducto({
     revisarCredito: !esCotizacion,
   });
 
+  // Mayoreo por cantidad, precio mínimo y precios especiales por cliente
+  // (sql/listas_precios.sql, sql/mayoreo_precio_por_rango.sql).
+  const listas = useListasPrecios(isOpen);
+  // Precio negociado debajo del mínimo del producto: en una orden necesita autorización
+  // (el admin primario está exento; en una cotización solo se avisa en cada partida).
+  const debajoDelMinimo = partidasBajoMinimo(listas, productos);
+  const avisoMinimo = esCotizacion || politicas.exento ? null : avisoBajoMinimo(debajoDelMinimo);
+
   // Autorizaciones del admin primario (sql/autorizaciones_venta.sql): solo en órdenes y
   // para quien está sujeto a las políticas.
   const puedePedirAutorizacion = !esCotizacion && (user?.rol === "vendedor" || user?.rol === "admin_secundario");
@@ -318,15 +335,15 @@ export default function NuevaOrdenMultiProducto({
   const necesita = {
     descuento: politicas.avisoDescuento ? formData.descuento : null,
     saldo: politicas.avisoCredito ? saldoNuevo : null,
+    bajoMinimo: avisoMinimo ? bajoMinimo(listas, productos) : null,
   };
+  const motivosBloqueo = [politicas.avisoDescuento, politicas.avisoCredito, avisoMinimo].filter((m): m is string => !!m);
+  const bloqueoPoliticas = politicas.bloqueo ?? avisoMinimo;
   // Que el descuento supere el subtotal no se autoriza.
   const autorizable = puedePedirAutorizacion && formData.descuento <= importesOrden.subtotal;
-  const autorizada = autorizable && politicas.bloqueo ? autorizacionQueCubre(aprobadas, necesita) : undefined;
-  const bloqueo = autorizada ? null : politicas.bloqueo;
+  const autorizada = autorizable && bloqueoPoliticas ? autorizacionQueCubre(aprobadas, necesita) : undefined;
+  const bloqueo = autorizada ? null : bloqueoPoliticas;
   const [pidiendoAutorizacion, setPidiendoAutorizacion] = useState(false);
-
-  // Mayoreo y precios especiales por cliente (sql/listas_precios.sql).
-  const listas = useListasPrecios(isOpen);
   // El mayoreo cuenta todas las piezas del mismo producto en el documento.
   const reglaDe = (p: ProductoCaptura, lista: ProductoCaptura[] = productos, cliente = formData.cliente) =>
     precioSugerido(listas, {
@@ -986,6 +1003,12 @@ export default function NuevaOrdenMultiProducto({
                 cliente={formData.cliente}
                 metodoPago={formData.metodoPago}
               />
+              {/* Precio negociado debajo del mínimo (sql/mayoreo_precio_por_rango.sql) */}
+              {avisoMinimo && !autorizada && (
+                <p role="alert" className="rounded-lg px-3 py-2 text-sm bg-status-pending-bg text-status-pending-text">
+                  {avisoMinimo}
+                </p>
+              )}
               {autorizada && (
                 <p
                   role="status"
@@ -996,6 +1019,7 @@ export default function NuevaOrdenMultiProducto({
                     Autorizado por {autorizada.resueltaPor ?? "el administrador"}
                     {autorizada.descuento != null && ` · descuento hasta ${formatMonto(autorizada.descuento)}`}
                     {autorizada.saldo != null && ` · saldo hasta ${formatMonto(autorizada.saldo)}`}
+                    {autorizada.bajoMinimo != null && ` · debajo del mínimo hasta ${formatMonto(autorizada.bajoMinimo)}`}
                     {autorizada.vence && ` · vigente hasta el ${autorizada.vence.split("-").reverse().join("/")}`}. Ya puedes
                     crear la orden.
                   </span>
@@ -1306,6 +1330,7 @@ export default function NuevaOrdenMultiProducto({
                             <AvisoPrecioLista
                               producto={producto}
                               calculo={reglaDe(producto)}
+                              minimo={minimoDe(listas, producto.productoId)}
                               onAplicar={(precioLista, precio, regla) =>
                                 actualizarCampos(index, { precioLista, precioUnitario: precio, reglaPrecio: regla })
                               }
@@ -1577,16 +1602,18 @@ export default function NuevaOrdenMultiProducto({
           total={totalOrden}
           descuento={necesita.descuento}
           saldo={necesita.saldo}
-          motivos={[politicas.avisoDescuento, politicas.avisoCredito].filter((m): m is string => !!m)}
+          bajoMinimo={necesita.bajoMinimo}
+          motivos={motivosBloqueo}
           onEnviar={async (justificacion) => {
             try {
               await solicitarAutorizacion({
                 cliente: formData.cliente.trim(),
                 descuento: necesita.descuento,
                 saldo: necesita.saldo,
+                bajoMinimo: necesita.bajoMinimo,
                 subtotal: importesOrden.subtotal,
                 total: totalOrden,
-                motivo: [politicas.avisoDescuento, politicas.avisoCredito].filter(Boolean).join(" "),
+                motivo: motivosBloqueo.join(" "),
                 justificacion,
                 captura: {
                   cliente: formData.cliente.trim(),
@@ -1647,24 +1674,29 @@ export default function NuevaOrdenMultiProducto({
 }
 
 /**
- * Aviso bajo el precio unitario: regla de mayoreo / precio especial aplicada (con
- * "Quitar"), o sugerida (con "Aplicar") cuando el precio se escribió a mano; y cuánto
- * mejoraría con la siguiente escala de mayoreo.
+ * Aviso bajo el precio unitario: precio por cantidad / precio especial aplicado (con
+ * "Quitar"), o sugerido (con "Aplicar") cuando el precio se escribió a mano (negociado);
+ * el precio del siguiente rango de mayoreo, y el precio mínimo del producto (en rojo si
+ * el precio negociado queda debajo: la orden necesitará autorización).
  */
 function AvisoPrecioLista({
   producto,
   calculo,
+  minimo,
   onAplicar,
   onQuitar,
 }: {
   producto: ProductoCaptura;
   calculo: PrecioCalculado;
+  /** Precio mínimo por pieza del producto (sql/mayoreo_precio_por_rango.sql). */
+  minimo?: number;
   onAplicar: (precioLista: number, precio: number, regla: string) => void;
   onQuitar: () => void;
 }) {
   const aplicada = producto.precioLista != null && !!producto.reglaPrecio;
   const sugerida = !aplicada && calculo.regla && calculo.precio !== producto.precioUnitario;
-  if (!aplicada && !sugerida && !calculo.siguiente) return null;
+  const debajo = minimo != null && (Number(producto.precioUnitario) || 0) < minimo - 0.005;
+  if (!aplicada && !sugerida && !calculo.siguiente && minimo == null) return null;
   return (
     <div className="mt-1.5 space-y-1 text-xs">
       {aplicada && (
@@ -1689,9 +1721,17 @@ function AvisoPrecioLista({
       )}
       {calculo.siguiente && (
         <p className="text-muted-foreground">
-          Con {calculo.siguiente.cantidadMin} pzs o más de este producto: −{calculo.siguiente.descuentoPct} %
+          Con {calculo.siguiente.cantidadMin} pzs o más de este producto: {formatMonto(calculo.siguiente.precio)} por pieza
         </p>
       )}
+      {minimo != null &&
+        (debajo ? (
+          <p className="font-medium text-status-pending" role="alert">
+            Debajo del precio mínimo ({formatMonto(minimo)}): necesita autorización del administrador.
+          </p>
+        ) : (
+          <p className="text-muted-foreground">Precio mínimo para negociar: {formatMonto(minimo)}</p>
+        ))}
     </div>
   );
 }

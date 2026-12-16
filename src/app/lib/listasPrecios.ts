@@ -1,14 +1,18 @@
 /**
- * listasPrecios.ts — Precios de mayoreo y precios especiales por cliente (sql/listas_precios.sql).
+ * listasPrecios.ts — Mayoreo por rangos de cantidad, precio mínimo y precios especiales
+ * por cliente (sql/listas_precios.sql y sql/mayoreo_precio_por_rango.sql).
  *
  * Regla (precioSugerido):
  *  1. Si el cliente tiene precio fijo vigente para el producto, ese es el precio.
- *  2. Si no, se aplica el MAYOR descuento entre:
- *     - el % del cliente para ese producto (o, si no tiene, su % general), y
- *     - la escala de mayoreo que alcance la cantidad (las del producto si tiene; si no,
- *       la general).
- *  No se acumulan. El precio base es el de la variante (con su sobreprecio por talla) o
- *  el que se capturó a mano.
+ *  2. Si no, el MÁS BAJO entre:
+ *     - el precio del rango de mayoreo que alcance la cantidad (precio por pieza desde
+ *       N piezas del mismo producto en la orden; aplica a todas las tallas), y
+ *     - el precio de lista con el % del cliente para ese producto (o su % general).
+ *  Sin rango ni condición del cliente se queda el precio de lista de la variante.
+ *
+ * El precio sugerido es el punto de partida: el vendedor puede escribir el que negoció
+ * con el cliente. Si queda debajo del precio mínimo del producto, la orden necesita
+ * autorización del administrador primario (bajoMinimo / partidasBajoMinimo).
  */
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
@@ -17,9 +21,11 @@ import { hoyISO } from "./fechas";
 
 export interface EscalaMayoreo {
   id: string;
-  productoId: string | null;
+  productoId: string;
+  /** Desde cuántas piezas del producto aplica. */
   cantidadMin: number;
-  descuentoPct: number;
+  /** Precio por pieza (antes de IVA). */
+  precio: number;
 }
 
 export interface PrecioCliente {
@@ -37,27 +43,33 @@ export interface PrecioCliente {
 export interface ListasPrecios {
   escalas: EscalaMayoreo[];
   preciosCliente: PrecioCliente[];
+  /** Precio mínimo por pieza de cada producto que lo tiene (id → precio). */
+  minimos: Map<string, number>;
 }
 
-export const LISTAS_VACIAS: ListasPrecios = { escalas: [], preciosCliente: [] };
+export const LISTAS_VACIAS: ListasPrecios = { escalas: [], preciosCliente: [], minimos: new Map() };
 
 export async function cargarListasPrecios(): Promise<ListasPrecios> {
-  const [esc, pc] = await Promise.all([
-    supabase.from("escalas_mayoreo").select("id,producto_id,cantidad_min,descuento_pct").order("cantidad_min"),
+  const [esc, pc, min] = await Promise.all([
+    supabase.from("escalas_mayoreo").select("id,producto_id,cantidad_min,precio").order("cantidad_min"),
     supabase
       .from("precios_cliente")
       .select("id,cliente_id,producto_id,descuento_pct,precio,vigente_hasta,notas,clientes(razon_social),productos(nombre)")
       .order("updated_at", { ascending: false }),
+    supabase.from("productos").select("id,precio_minimo").not("precio_minimo", "is", null),
   ]);
   if (esc.error) throw esc.error;
   if (pc.error) throw pc.error;
+  if (min.error) throw min.error;
   return {
-    escalas: (esc.data ?? []).map((r: any) => ({
-      id: r.id,
-      productoId: r.producto_id,
-      cantidadMin: Number(r.cantidad_min),
-      descuentoPct: Number(r.descuento_pct),
-    })),
+    escalas: (esc.data ?? [])
+      .filter((r: any) => r.producto_id && r.precio != null)
+      .map((r: any) => ({
+        id: r.id,
+        productoId: r.producto_id,
+        cantidadMin: Number(r.cantidad_min),
+        precio: Number(r.precio),
+      })),
     preciosCliente: (pc.data ?? []).map((r: any) => ({
       id: r.id,
       clienteId: r.cliente_id,
@@ -69,6 +81,7 @@ export async function cargarListasPrecios(): Promise<ListasPrecios> {
       vigenteHasta: r.vigente_hasta,
       notas: r.notas,
     })),
+    minimos: new Map((min.data ?? []).map((r: any) => [r.id as string, Number(r.precio_minimo)])),
   };
 }
 
@@ -93,12 +106,15 @@ const normalizar = (s: string) => s.trim().toUpperCase();
 /** Condición vigente hoy (sin fecha o con fecha >= hoy). */
 const vigente = (p: PrecioCliente, hoy = hoyISO()) => !p.vigenteHasta || p.vigenteHasta >= hoy;
 
-/** Escalas que aplican al producto: las suyas si tiene, si no las generales (ordenadas). */
+/** Rangos de mayoreo del producto, de menos a más piezas. */
 export function escalasDe(escalas: EscalaMayoreo[], productoId?: string | null): EscalaMayoreo[] {
-  const propias = productoId ? escalas.filter((e) => e.productoId === productoId) : [];
-  return (propias.length > 0 ? propias : escalas.filter((e) => e.productoId === null)).sort(
-    (a, b) => a.cantidadMin - b.cantidadMin
-  );
+  if (!productoId) return [];
+  return escalas.filter((e) => e.productoId === productoId).sort((a, b) => a.cantidadMin - b.cantidadMin);
+}
+
+/** Precio mínimo por pieza del producto, o undefined si no tiene. */
+export function minimoDe(listas: ListasPrecios, productoId?: string | null): number | undefined {
+  return productoId ? listas.minimos.get(productoId) : undefined;
 }
 
 export interface PrecioCalculado {
@@ -106,8 +122,8 @@ export interface PrecioCalculado {
   precio: number;
   /** Descripción de la regla aplicada, o null si no aplica ninguna. */
   regla: string | null;
-  /** Siguiente escala de mayoreo que mejora el precio (para avisar "con N piezas…"). */
-  siguiente?: { cantidadMin: number; descuentoPct: number };
+  /** Siguiente rango de mayoreo que mejora el precio (para avisar "con N piezas…"). */
+  siguiente?: { cantidadMin: number; precio: number };
 }
 
 /**
@@ -131,28 +147,30 @@ export function precioSugerido(
     return { precio: especifico.precio, regla: "Precio especial del cliente" };
   }
 
-  // 2. Mejor descuento entre el del cliente y el de mayoreo.
+  // 2. El más bajo entre el rango de mayoreo y el % del cliente sobre la lista.
   const general = delCliente.find((p) => p.productoId === null);
   const pctCliente = especifico?.descuentoPct ?? general?.descuentoPct ?? 0;
+  const conCliente = pctCliente > 0 && base > 0 ? redondearCentavos(base * (1 - pctCliente / 100)) : null;
+
   const escalas = escalasDe(listas.escalas, productoId);
-  const escala = [...escalas].reverse().find((e) => cantidad >= e.cantidadMin);
-  const pctMayoreo = escala?.descuentoPct ?? 0;
-  const siguienteEscala = escalas.find((e) => e.cantidadMin > cantidad && e.descuentoPct > Math.max(pctCliente, pctMayoreo));
-  const siguiente = siguienteEscala
-    ? { cantidadMin: siguienteEscala.cantidadMin, descuentoPct: siguienteEscala.descuentoPct }
-    : undefined;
+  const rango = [...escalas].reverse().find((e) => cantidad >= e.cantidadMin);
 
-  if (base <= 0 || (pctCliente <= 0 && pctMayoreo <= 0)) return { precio: base, regla: null, siguiente };
+  const candidatos: { precio: number; regla: string }[] = [];
+  if (rango) {
+    candidatos.push({
+      precio: rango.precio,
+      regla: rango.cantidadMin <= 1 ? "Precio por pieza" : `Mayoreo desde ${rango.cantidadMin} pzs`,
+    });
+  }
+  if (conCliente != null) candidatos.push({ precio: conCliente, regla: `Descuento del cliente −${pctCliente} %` });
 
-  const usarCliente = pctCliente >= pctMayoreo;
-  const pct = usarCliente ? pctCliente : pctMayoreo;
-  return {
-    precio: redondearCentavos(base * (1 - pct / 100)),
-    regla: usarCliente
-      ? `Descuento del cliente −${pct} %`
-      : `Mayoreo ${escala!.cantidadMin}+ pzs −${pct} %`,
-    siguiente,
-  };
+  const mejor = candidatos.sort((a, b) => a.precio - b.precio)[0];
+  const precio = mejor ? mejor.precio : base;
+  // Siguiente rango que baje el precio que hoy se obtiene.
+  const siguienteRango = escalas.find((e) => e.cantidadMin > cantidad && e.precio < precio - 0.005);
+  const siguiente = siguienteRango ? { cantidadMin: siguienteRango.cantidadMin, precio: siguienteRango.precio } : undefined;
+
+  return { precio, regla: mejor?.regla ?? null, siguiente };
 }
 
 type PartidaMayoreo = { productoId?: string | null; nombre?: string; cantidad: number };
@@ -170,9 +188,9 @@ export function piezasMayoreo(p: PartidaMayoreo, partidas: PartidaMayoreo[]): nu
   return partidas.reduce((s, x) => (claveMayoreo(x) === clave ? s + (x.cantidad || 0) : s), 0);
 }
 
-/** "50+ pzs −5 %, 100+ pzs −8 %". */
+/** "1+ pzs $250 · 12+ pzs $230 · 50+ pzs $210". */
 export function textoEscalas(escalas: EscalaMayoreo[]): string {
-  return escalas.map((e) => `${e.cantidadMin}+ pzs −${e.descuentoPct} %`).join(", ");
+  return escalas.map((e) => `${e.cantidadMin}+ pzs ${formatMonto(e.precio)}`).join(" · ");
 }
 
 /** "−10 %" o "$250 por pieza". */
@@ -180,12 +198,55 @@ export function textoCondicion(p: Pick<PrecioCliente, "descuentoPct" | "precio">
   return p.precio != null ? `${formatMonto(p.precio)} por pieza` : `−${p.descuentoPct} %`;
 }
 
+// ---------------------------------------------------------------- precio mínimo
+
+type PartidaPrecio = { productoId?: string | null; nombre?: string; cantidad: number; precioUnitario: number };
+
+export interface PartidaBajoMinimo {
+  indice: number;
+  nombre: string;
+  precio: number;
+  minimo: number;
+  /** Pesos que esta partida queda debajo del mínimo (cantidad × diferencia). */
+  falta: number;
+}
+
+/** Partidas con precio debajo del mínimo de su producto. */
+export function partidasBajoMinimo(listas: ListasPrecios, partidas: PartidaPrecio[]): PartidaBajoMinimo[] {
+  return partidas.flatMap((p, indice) => {
+    const minimo = minimoDe(listas, p.productoId);
+    const precio = Number(p.precioUnitario) || 0;
+    if (minimo == null || precio >= minimo - 0.005 || !(p.cantidad > 0)) return [];
+    return [{ indice, nombre: p.nombre ?? "Producto", precio, minimo, falta: redondearCentavos(p.cantidad * (minimo - precio)) }];
+  });
+}
+
+/** Total en pesos (antes de IVA) que las partidas quedan debajo de los mínimos. */
+export function bajoMinimo(listas: ListasPrecios, partidas: PartidaPrecio[]): number {
+  return redondearCentavos(partidasBajoMinimo(listas, partidas).reduce((s, p) => s + p.falta, 0));
+}
+
+/** Mensaje para el formulario, o null si todas respetan el mínimo. */
+export function avisoBajoMinimo(lista: PartidaBajoMinimo[]): string | null {
+  if (lista.length === 0) return null;
+  const detalle = lista
+    .map((p) => `${p.nombre} a ${formatMonto(p.precio)} (mínimo ${formatMonto(p.minimo)})`)
+    .join("; ");
+  return `Precio debajo del mínimo: ${detalle}. Pide autorización al administrador.`;
+}
+
 // ---------------------------------------------------------------- edición (admin primario)
 
-export async function guardarEscalas(productoId: string | null, escalas: { cantidadMin: number; descuentoPct: number }[]) {
-  const { error } = await supabase.rpc("guardar_escalas_mayoreo", {
+/** Guarda los rangos de mayoreo y el precio mínimo de un producto ([] y null los quitan). */
+export async function guardarMayoreoProducto(
+  productoId: string,
+  escalas: { cantidadMin: number; precio: number }[],
+  precioMinimo: number | null
+) {
+  const { error } = await supabase.rpc("guardar_mayoreo_producto", {
     p_producto: productoId,
-    p_escalas: escalas.map((e) => ({ cantidad_min: e.cantidadMin, descuento_pct: e.descuentoPct })),
+    p_escalas: escalas.map((e) => ({ cantidad_min: e.cantidadMin, precio: e.precio })),
+    p_precio_minimo: precioMinimo,
   });
   if (error) throw error;
 }

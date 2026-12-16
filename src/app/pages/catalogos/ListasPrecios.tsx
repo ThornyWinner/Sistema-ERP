@@ -1,8 +1,8 @@
 /**
  * ListasPrecios.tsx — Mayoreo y precios especiales por cliente (ruta /catalogos/precios).
  *
- *  - Mayoreo general: % de descuento a partir de N piezas, para todo producto sin escala propia.
- *  - Mayoreo por producto: escalas propias que reemplazan a la general.
+ *  - Mayoreo por producto: precio por pieza según la cantidad (desde 1, 12, 50… piezas)
+ *    y precio mínimo para negociar (sql/mayoreo_precio_por_rango.sql).
  *  - Precios por cliente: % en todos sus productos, o % / precio fijo de un producto, con
  *    vigencia opcional.
  *  - Simulador: precio que tomarían los formularios para un cliente, producto y cantidad.
@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Calculator, Layers, Pencil, Plus, Search, Tag, Trash2, Users, X } from "lucide-react";
+import { Calculator, Pencil, Plus, Search, Tag, Trash2, Users, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useErpData } from "../../context/ErpDataContext";
 import type { Producto } from "../../data/modelo";
@@ -24,11 +24,11 @@ import {
   cargarListasPrecios,
   eliminarPrecioCliente,
   escalasDe,
-  guardarEscalas,
+  guardarMayoreoProducto,
   guardarPrecioCliente,
+  minimoDe,
   precioSugerido,
   textoCondicion,
-  textoEscalas,
   type ListasPrecios as Listas,
   type PrecioCliente,
 } from "../../lib/listasPrecios";
@@ -61,8 +61,8 @@ export default function ListasPrecios() {
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [clientes, setClientes] = useState<ClienteMin[]>([]);
-  // Editor de escalas: undefined = cerrado; null = generales; id = de ese producto.
-  const [editandoEscalas, setEditandoEscalas] = useState<string | null | undefined>(undefined);
+  // Editor de mayoreo y precio mínimo: undefined = cerrado; id = de ese producto.
+  const [editandoEscalas, setEditandoEscalas] = useState<string | undefined>(undefined);
   const [eligiendoProducto, setEligiendoProducto] = useState(false);
   const [editandoPrecio, setEditandoPrecio] = useState<PrecioCliente | "nuevo" | null>(null);
   const [borrando, setBorrando] = useState<PrecioCliente | null>(null);
@@ -90,13 +90,18 @@ export default function ListasPrecios() {
   }, [cargar]);
 
   const nombreProducto = useMemo(() => new Map(productos.map((p) => [p.id, p.nombre])), [productos]);
-  const generales = escalasDe(listas.escalas, null);
+  // Productos con rangos de mayoreo o precio mínimo.
   const productosConEscala = useMemo(() => {
-    const ids = [...new Set(listas.escalas.filter((e) => e.productoId).map((e) => e.productoId!))];
+    const ids = [...new Set([...listas.escalas.map((e) => e.productoId), ...listas.minimos.keys()])];
     return ids
-      .map((id) => ({ id, nombre: nombreProducto.get(id) ?? "Producto", escalas: escalasDe(listas.escalas, id) }))
+      .map((id) => ({
+        id,
+        nombre: nombreProducto.get(id) ?? "Producto",
+        escalas: escalasDe(listas.escalas, id),
+        minimo: minimoDe(listas, id),
+      }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  }, [listas.escalas, nombreProducto]);
+  }, [listas, nombreProducto]);
 
   const confirmarBorrado = async () => {
     if (!borrando) return;
@@ -149,87 +154,92 @@ export default function ListasPrecios() {
               Si el cliente tiene <b className="text-foreground">precio fijo</b> para el producto, se usa ese.
             </li>
             <li>
-              Si no, se aplica el <b className="text-foreground">mayor</b> descuento entre el del cliente y el de mayoreo (no se suman).
+              Si no, se toma el <b className="text-foreground">precio por pieza del rango</b> que alcance la cantidad (o el
+              descuento del cliente, si deja un precio más bajo).
             </li>
             <li>El mayoreo cuenta todas las piezas del mismo producto en la orden, aunque sean de tallas distintas.</li>
+            <li>
+              Ese precio es una sugerencia: el vendedor puede escribir el que <b className="text-foreground">negoció</b> con el
+              cliente. Debajo del <b className="text-foreground">precio mínimo</b> del producto, la orden necesita autorización.
+            </li>
           </ol>
-          <p className="text-xs">Los descuentos se aplican sobre el precio de cada talla.</p>
+          <p className="text-xs">El precio del rango aplica a todas las tallas; sin rango se usa el precio de lista de cada talla.</p>
         </CardContent>
       </Card>
 
       <Simulador listas={listas} productos={productos} clientes={clientes} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Mayoreo general */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-3">
-            <CardTitle className="flex items-center gap-2">
-              <Layers className="w-5 h-5 text-primary" /> Mayoreo general
-            </CardTitle>
-            {puedeEditar && (
-              <Button size="sm" variant="outline" onClick={() => setEditandoEscalas(null)} className="gap-2">
-                <Pencil className="w-4 h-4" /> Editar
-              </Button>
-            )}
-          </CardHeader>
-          <CardContent>
-            {cargando ? (
-              <p className="text-sm text-muted-foreground">Cargando…</p>
-            ) : generales.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Sin escala general: no hay descuento por volumen.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {generales.map((e) => (
-                  <span key={e.id} className="rounded-full bg-primary/10 text-primary px-3 py-1 text-sm font-medium">
-                    {e.cantidadMin}+ pzs · −{e.descuentoPct} %
-                  </span>
-                ))}
-              </div>
-            )}
-            <p className="mt-3 text-xs text-muted-foreground">Aplica a todo producto que no tenga escala propia.</p>
-          </CardContent>
-        </Card>
-
-        {/* Mayoreo por producto */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-3">
-            <CardTitle className="flex items-center gap-2">
-              <Tag className="w-5 h-5 text-primary" /> Mayoreo por producto
-            </CardTitle>
-            {puedeEditar && (
-              <Button size="sm" variant="outline" onClick={() => setEligiendoProducto(true)} className="gap-2">
-                <Plus className="w-4 h-4" /> Producto
-              </Button>
-            )}
-          </CardHeader>
-          <CardContent>
-            {productosConEscala.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Ningún producto tiene escala propia.</p>
-            ) : (
-              <div className="space-y-2">
-                {productosConEscala.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-3 rounded-lg bg-secondary p-3">
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">{p.nombre}</p>
-                      <p className="text-xs text-muted-foreground">{textoEscalas(p.escalas)}</p>
-                    </div>
-                    {puedeEditar && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Editar mayoreo de ${p.nombre}`}
-                        onClick={() => setEditandoEscalas(p.id)}
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      {/* Mayoreo por rangos de cantidad y precio mínimo de cada producto */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-3">
+          <CardTitle className="flex items-center gap-2">
+            <Tag className="w-5 h-5 text-primary" /> Mayoreo y precio mínimo por producto
+          </CardTitle>
+          {puedeEditar && (
+            <Button size="sm" variant="outline" onClick={() => setEligiendoProducto(true)} className="gap-2">
+              <Plus className="w-4 h-4" /> Producto
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent>
+          {cargando ? (
+            <p className="text-sm text-muted-foreground">Cargando…</p>
+          ) : productosConEscala.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Ningún producto tiene precios por cantidad: se usa el precio de lista de cada talla.
+              {puedeEditar && " Agrega un producto para capturar sus rangos y su precio mínimo."}
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Producto</TableHead>
+                    <TableHead>Precio por pieza según la cantidad</TableHead>
+                    <TableHead className="text-right">Precio mínimo</TableHead>
+                    {puedeEditar && <TableHead className="w-12" />}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {productosConEscala.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell className="font-medium">{p.nombre}</TableCell>
+                      <TableCell>
+                        {p.escalas.length === 0 ? (
+                          <span className="text-sm text-muted-foreground">Precio de lista</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {p.escalas.map((e) => (
+                              <span key={e.id} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-sm text-primary tabular-nums">
+                                {e.cantidadMin}+ pzs · <b>{formatMonto(e.precio)}</b>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {p.minimo != null ? formatMonto(p.minimo) : <span className="text-muted-foreground">Sin mínimo</span>}
+                      </TableCell>
+                      {puedeEditar && (
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Editar mayoreo de ${p.nombre}`}
+                            onClick={() => setEditandoEscalas(p.id)}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </Button>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Precios especiales por cliente */}
       <Card>
@@ -320,8 +330,10 @@ export default function ListasPrecios() {
 
       <EscalasDialog
         productoId={editandoEscalas}
-        nombre={editandoEscalas ? nombreProducto.get(editandoEscalas) ?? "Producto" : "Mayoreo general"}
-        actuales={editandoEscalas === undefined ? [] : listas.escalas.filter((e) => e.productoId === editandoEscalas)}
+        nombre={editandoEscalas ? nombreProducto.get(editandoEscalas) ?? "Producto" : ""}
+        precioLista={editandoEscalas ? productos.find((p) => p.id === editandoEscalas)?.precio : undefined}
+        actuales={editandoEscalas === undefined ? [] : escalasDe(listas.escalas, editandoEscalas)}
+        minimo={minimoDe(listas, editandoEscalas)}
         onClose={() => setEditandoEscalas(undefined)}
         onGuardado={() => {
           setEditandoEscalas(undefined);
@@ -333,7 +345,7 @@ export default function ListasPrecios() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Mayoreo de un producto</DialogTitle>
-            <DialogDescription>Elige el producto; sus escalas reemplazarán a la general.</DialogDescription>
+            <DialogDescription>Elige el producto para capturar sus precios por cantidad y su precio mínimo.</DialogDescription>
           </DialogHeader>
           <SelectorProducto
             productos={productos}
@@ -432,22 +444,27 @@ function SelectorProducto({
   );
 }
 
-/** Editor de escalas (generales o de un producto). */
+/** Editor del mayoreo de un producto: precio por pieza desde N piezas y precio mínimo. */
 function EscalasDialog({
   productoId,
   nombre,
+  precioLista,
   actuales,
+  minimo,
   onClose,
   onGuardado,
 }: {
-  productoId: string | null | undefined;
+  productoId: string | undefined;
   nombre: string;
-  actuales: { cantidadMin: number; descuentoPct: number }[];
+  precioLista?: number;
+  actuales: { cantidadMin: number; precio: number }[];
+  minimo?: number;
   onClose: () => void;
   onGuardado: () => void;
 }) {
   const abierto = productoId !== undefined;
-  const [filas, setFilas] = useState<{ cantidad: string; pct: string }[]>([]);
+  const [filas, setFilas] = useState<{ cantidad: string; precio: string }[]>([]);
+  const [textoMinimo, setTextoMinimo] = useState("");
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
@@ -455,32 +472,38 @@ function EscalasDialog({
     const base = [...actuales].sort((a, b) => a.cantidadMin - b.cantidadMin);
     setFilas(
       base.length
-        ? base.map((e) => ({ cantidad: String(e.cantidadMin), pct: String(e.descuentoPct) }))
-        : [{ cantidad: "50", pct: "5" }]
+        ? base.map((e) => ({ cantidad: String(e.cantidadMin), precio: String(e.precio) }))
+        : [{ cantidad: "1", precio: precioLista ? String(precioLista) : "" }]
     );
+    setTextoMinimo(minimo != null ? String(minimo) : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto, productoId]);
 
   const datos = filas
-    .filter((f) => f.cantidad.trim() !== "" || f.pct.trim() !== "")
-    .map((f) => ({ cantidadMin: Number(f.cantidad), descuentoPct: Number(f.pct) }));
+    .filter((f) => f.cantidad.trim() !== "" || f.precio.trim() !== "")
+    .map((f) => ({ cantidadMin: Number(f.cantidad), precio: Number(f.precio) }));
   const ordenadas = [...datos].sort((a, b) => a.cantidadMin - b.cantidadMin);
-  const error = datos.some((d) => !Number.isInteger(d.cantidadMin) || d.cantidadMin < 2)
-    ? "La cantidad mínima debe ser un entero de 2 o más."
-    : datos.some((d) => !(d.descuentoPct > 0 && d.descuentoPct < 100))
-    ? "El descuento debe ser mayor a 0 y menor a 100 %."
+  const min = textoMinimo.trim() === "" ? null : Number(textoMinimo);
+  const error = datos.some((d) => !Number.isInteger(d.cantidadMin) || d.cantidadMin < 1)
+    ? "La cantidad debe ser un número entero de 1 o más."
+    : datos.some((d) => !(d.precio > 0))
+    ? "Cada rango necesita un precio por pieza mayor a cero."
     : new Set(datos.map((d) => d.cantidadMin)).size !== datos.length
     ? "Hay cantidades repetidas."
-    : ordenadas.some((d, i) => i > 0 && d.descuentoPct < ordenadas[i - 1].descuentoPct)
-    ? "A más piezas, el descuento no puede ser menor."
+    : ordenadas.some((d, i) => i > 0 && d.precio > ordenadas[i - 1].precio)
+    ? "A más piezas, el precio por pieza no puede subir."
+    : min != null && !(min > 0)
+    ? "El precio mínimo debe ser mayor a cero (o déjalo vacío)."
+    : min != null && datos.some((d) => d.precio < min)
+    ? `Ningún rango puede quedar debajo del precio mínimo (${formatMonto(min)}).`
     : null;
 
   const guardar = async () => {
-    if (error || productoId === undefined) return;
+    if (error || !productoId) return;
     setGuardando(true);
     try {
-      await guardarEscalas(productoId, ordenadas);
-      toast.success(datos.length ? `Mayoreo guardado: ${nombre}` : `Mayoreo eliminado: ${nombre}`);
+      await guardarMayoreoProducto(productoId, ordenadas, min);
+      toast.success(`Precios guardados: ${nombre}`);
       onGuardado();
     } catch (err: any) {
       toast.error("No se pudo guardar", { description: err?.message });
@@ -495,39 +518,40 @@ function EscalasDialog({
         <DialogHeader>
           <DialogTitle>{nombre}</DialogTitle>
           <DialogDescription>
-            Descuento sobre el precio de lista a partir de cierta cantidad de piezas.
-            {productoId ? " Reemplaza a la escala general para este producto." : ""} Deja la lista vacía para quitarlo.
+            Precio por pieza (antes de IVA) según cuántas piezas pida el cliente; aplica a todas las tallas.
+            {precioLista ? ` Precio de lista: ${formatMonto(precioLista)}.` : ""} Deja los rangos vacíos para usar el precio
+            de lista de cada talla.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
           <div className="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-medium text-muted-foreground">
             <span>Desde (piezas)</span>
-            <span>Descuento %</span>
+            <span>Precio por pieza</span>
             <span className="w-9" />
           </div>
           {filas.map((f, i) => (
             <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2">
               <Input
                 type="number"
-                min="2"
+                min="1"
                 step="1"
                 value={f.cantidad}
-                aria-label={`Piezas mínimas, escala ${i + 1}`}
+                aria-label={`Desde cuántas piezas, rango ${i + 1}`}
                 onChange={(e) => setFilas(filas.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))}
               />
               <Input
                 type="number"
-                min="0.5"
-                max="99"
-                step="0.5"
-                value={f.pct}
-                aria-label={`Descuento, escala ${i + 1}`}
-                onChange={(e) => setFilas(filas.map((x, j) => (j === i ? { ...x, pct: e.target.value } : x)))}
+                min="0.01"
+                step="0.01"
+                inputMode="decimal"
+                value={f.precio}
+                aria-label={`Precio por pieza, rango ${i + 1}`}
+                onChange={(e) => setFilas(filas.map((x, j) => (j === i ? { ...x, precio: e.target.value } : x)))}
               />
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`Quitar escala ${i + 1}`}
+                aria-label={`Quitar rango ${i + 1}`}
                 onClick={() => setFilas(filas.filter((_, j) => j !== i))}
               >
                 <X className="w-4 h-4" />
@@ -542,12 +566,32 @@ function EscalasDialog({
               const ultima = ordenadas[ordenadas.length - 1];
               setFilas([
                 ...filas,
-                { cantidad: String(ultima ? ultima.cantidadMin * 2 : 50), pct: String(ultima ? ultima.descuentoPct + 3 : 5) },
+                {
+                  cantidad: String(ultima ? Math.max(ultima.cantidadMin * 2, 12) : 12),
+                  precio: ultima ? String(ultima.precio) : precioLista ? String(precioLista) : "",
+                },
               ]);
             }}
           >
-            <Plus className="w-4 h-4" /> Agregar escala
+            <Plus className="w-4 h-4" /> Agregar rango
           </Button>
+
+          <div className="space-y-1.5 border-t border-border pt-3">
+            <Label htmlFor="precio-minimo">Precio mínimo por pieza (para negociar)</Label>
+            <Input
+              id="precio-minimo"
+              type="number"
+              min="0.01"
+              step="0.01"
+              inputMode="decimal"
+              placeholder="Sin mínimo"
+              value={textoMinimo}
+              onChange={(e) => setTextoMinimo(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              El vendedor puede bajar el precio al negociar; debajo de este mínimo la orden necesita tu autorización.
+            </p>
+          </div>
           {error && <p className="text-sm text-status-pending">{error}</p>}
         </div>
         <DialogFooter>
@@ -790,15 +834,21 @@ function Simulador({ listas, productos, clientes }: { listas: Listas; productos:
               <>
                 <p className="text-sm text-muted-foreground">Precio de lista: {formatMonto(producto.precio)}</p>
                 <p className="text-3xl font-semibold">{formatMonto(calc.precio)}</p>
-                <p className="text-sm">{calc.regla ?? "Sin descuento aplicable"}</p>
+                <p className="text-sm">{calc.regla ?? "Precio de lista"}</p>
                 <p className="text-sm text-muted-foreground">
                   {piezas} pzs = {formatMonto(calc.precio * piezas)} + IVA
                 </p>
                 {calc.siguiente && (
                   <p className="text-xs text-muted-foreground">
-                    Con {calc.siguiente.cantidadMin} pzs o más: −{calc.siguiente.descuentoPct} %
+                    Con {calc.siguiente.cantidadMin} pzs o más: {formatMonto(calc.siguiente.precio)} por pieza
                   </p>
                 )}
+                {/* Hasta dónde puede bajar al negociar sin pedir autorización */}
+                <p className="border-t border-border pt-2 text-xs text-muted-foreground">
+                  {minimoDe(listas, producto.id) != null
+                    ? `Precio mínimo para negociar: ${formatMonto(minimoDe(listas, producto.id)!)} por pieza`
+                    : "Sin precio mínimo: se puede negociar libremente"}
+                </p>
               </>
             )}
           </div>

@@ -1,8 +1,8 @@
 /**
  * Autorizaciones.tsx — Excepciones a las políticas de venta (ruta /autorizaciones).
  *
- * Cuando el tope de descuento o el crédito del cliente bloquean una orden, el vendedor la
- * manda desde el formulario ("Solicitar autorización"). Aquí:
+ * Cuando el tope de descuento, el crédito del cliente o un precio debajo del mínimo del
+ * producto bloquean una orden, el vendedor la manda desde el formulario ("Solicitar autorización"). Aquí:
  *  - Administrador primario: ve las pendientes y las aprueba (puede ajustar el descuento,
  *    el saldo y la vigencia) o las rechaza con un motivo. Las demás, de consulta.
  *  - Vendedor / admin secundario: ve las suyas; con una aprobada y vigente, "Crear orden"
@@ -117,8 +117,8 @@ export default function Autorizaciones() {
         <h1>Autorizaciones de venta</h1>
         <p className="text-muted-foreground mt-1">
           {esPrimario
-            ? "Órdenes que el descuento máximo o el crédito del cliente bloquearon y esperan tu visto bueno"
-            : "Tus solicitudes al administrador para órdenes con descuento o crédito fuera de política"}
+            ? "Órdenes que el descuento máximo, el crédito del cliente o un precio debajo del mínimo bloquearon y esperan tu visto bueno"
+            : "Tus solicitudes al administrador para órdenes con descuento, crédito o precio fuera de política"}
         </p>
       </div>
 
@@ -245,7 +245,7 @@ function TarjetaAutorizacion({
           <span className={`px-2.5 py-1 rounded-full text-xs font-medium flex-shrink-0 ${info.clase}`}>{info.texto}</span>
         </div>
 
-        <dl className="grid grid-cols-3 gap-2 text-sm">
+        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
           <div>
             <dt className="text-xs text-muted-foreground">Total</dt>
             <dd className="font-medium">{a.total != null ? formatMonto(a.total) : "—"}</dd>
@@ -263,6 +263,12 @@ function TarjetaAutorizacion({
             <div>
               <dt className="text-xs text-muted-foreground">Saldo a crédito</dt>
               <dd className="font-medium">{formatMonto(a.saldo)}</dd>
+            </div>
+          )}
+          {a.bajoMinimo != null && (
+            <div>
+              <dt className="text-xs text-muted-foreground">Debajo del precio mínimo</dt>
+              <dd className="font-medium">{formatMonto(a.bajoMinimo)}</dd>
             </div>
           )}
         </dl>

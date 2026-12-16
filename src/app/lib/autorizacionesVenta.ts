@@ -2,10 +2,12 @@
  * autorizacionesVenta.ts — Pedir autorización en vez de quedar bloqueado
  * (sql/autorizaciones_venta.sql).
  *
- * Cuando el tope de descuento o el crédito del cliente impiden guardar una orden, el
- * vendedor manda la captura al administrador primario. Al aprobarla, el vendedor crea
- * la orden (desde Autorizaciones o volviendo a capturarla): la BD la deja pasar si el
- * descuento y el saldo no rebasan lo autorizado, y la liga a la autorización.
+ * Cuando el tope de descuento, el crédito del cliente o un precio debajo del mínimo
+ * (sql/mayoreo_precio_por_rango.sql) impiden guardar una orden, el vendedor manda la
+ * captura al administrador primario. Al aprobarla, el vendedor crea la orden (desde
+ * Autorizaciones o volviendo a capturarla): la BD la deja pasar si el descuento, el
+ * saldo y lo que queda debajo de los mínimos no rebasan lo autorizado, y la liga a la
+ * autorización.
  */
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
@@ -35,6 +37,8 @@ export interface AutorizacionVenta {
   descuento?: number;
   /** Saldo a crédito autorizado / pedido. */
   saldo?: number;
+  /** Pesos (antes de IVA) debajo de los precios mínimos (sql/mayoreo_precio_por_rango.sql). */
+  bajoMinimo?: number;
   subtotal?: number;
   total?: number;
   motivoBloqueo?: string;
@@ -66,6 +70,7 @@ const mapAutorizacion = (r: any): AutorizacionVenta => ({
   clienteNombre: r.cliente_nombre,
   descuento: num(r.descuento),
   saldo: num(r.saldo),
+  bajoMinimo: num(r.bajo_minimo),
   subtotal: num(r.subtotal),
   total: num(r.total),
   motivoBloqueo: r.motivo_bloqueo ?? undefined,
@@ -82,7 +87,7 @@ const mapAutorizacion = (r: any): AutorizacionVenta => ({
 });
 
 const COLUMNAS =
-  "id,solicitante_id,cliente_nombre,descuento,saldo,subtotal,total,motivo_bloqueo,justificacion,captura,estado," +
+  "id,solicitante_id,cliente_nombre,descuento,saldo,bajo_minimo,subtotal,total,motivo_bloqueo,justificacion,captura,estado," +
   "resuelta_at,comentario,vence,orden_id,created_at," +
   "solicitante:usuarios!autorizaciones_venta_solicitante_id_fkey(nombre)," +
   "resolutor:usuarios!autorizaciones_venta_resuelta_por_fkey(nombre)," +
@@ -103,6 +108,8 @@ export async function solicitarAutorizacion(p: {
   cliente: string;
   descuento: number | null;
   saldo: number | null;
+  /** Pesos debajo de los precios mínimos, o null si no aplica. */
+  bajoMinimo?: number | null;
   subtotal: number;
   total: number;
   motivo: string;
@@ -113,6 +120,7 @@ export async function solicitarAutorizacion(p: {
     p_cliente: p.cliente,
     p_descuento: p.descuento,
     p_saldo: p.saldo,
+    p_bajo_minimo: p.bajoMinimo ?? null,
     p_subtotal: p.subtotal,
     p_total: p.total,
     p_motivo: p.motivo,
@@ -179,17 +187,20 @@ export function useAutorizacionesAprobadas(usuarioId: string | undefined, client
 }
 
 /**
- * La primera autorización que cubre lo que bloquea: el descuento (si lo bloquea el tope)
- * y el saldo (si lo bloquea el crédito). Misma regla que private.autorizacion_cubre.
+ * La primera autorización que cubre lo que bloquea: el descuento (si lo bloquea el tope),
+ * el saldo (si lo bloquea el crédito) y lo que queda debajo de los precios mínimos.
+ * Misma regla que private.autorizacion_cubre.
  */
 export function autorizacionQueCubre(
   aprobadas: AutorizacionVenta[],
-  necesita: { descuento: number | null; saldo: number | null }
+  necesita: { descuento: number | null; saldo: number | null; bajoMinimo?: number | null }
 ): AutorizacionVenta | undefined {
-  if (necesita.descuento == null && necesita.saldo == null) return undefined;
+  const bajoMinimo = necesita.bajoMinimo ?? null;
+  if (necesita.descuento == null && necesita.saldo == null && bajoMinimo == null) return undefined;
   return aprobadas.find(
     (a) =>
       (necesita.descuento == null || (a.descuento != null && a.descuento >= necesita.descuento - 0.005)) &&
-      (necesita.saldo == null || (a.saldo != null && a.saldo >= necesita.saldo - 0.005))
+      (necesita.saldo == null || (a.saldo != null && a.saldo >= necesita.saldo - 0.005)) &&
+      (bajoMinimo == null || (a.bajoMinimo != null && a.bajoMinimo >= bajoMinimo - 0.005))
   );
 }

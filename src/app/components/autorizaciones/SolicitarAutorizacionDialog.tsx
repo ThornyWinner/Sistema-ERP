@@ -1,7 +1,7 @@
 /**
  * SolicitarAutorizacionDialog.tsx — El vendedor pide al administrador primario que
- * autorice una orden que las políticas de venta bloquean (descuento mayor al tope o
- * crédito del cliente). Muestra qué se pide y la justificación es obligatoria.
+ * autorice una orden que las políticas de venta bloquean (descuento mayor al tope,
+ * crédito del cliente o precio debajo del mínimo). Muestra qué se pide y la justificación es obligatoria.
  */
 import { useEffect, useState } from "react";
 import { ShieldQuestion } from "lucide-react";
@@ -17,12 +17,24 @@ interface Props {
   descuento: number | null;
   /** Saldo a crédito que se pide (null = el crédito no está bloqueado). */
   saldo: number | null;
+  /** Pesos debajo de los precios mínimos (null = ningún precio queda debajo). */
+  bajoMinimo?: number | null;
   motivos: string[];
   /** Envía la solicitud; true = enviada (cierra el diálogo). */
   onEnviar: (justificacion: string) => Promise<boolean>;
 }
 
-export default function SolicitarAutorizacionDialog({ open, onClose, cliente, total, descuento, saldo, motivos, onEnviar }: Props) {
+export default function SolicitarAutorizacionDialog({
+  open,
+  onClose,
+  cliente,
+  total,
+  descuento,
+  saldo,
+  bajoMinimo = null,
+  motivos,
+  onEnviar,
+}: Props) {
   const [justificacion, setJustificacion] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -74,6 +86,12 @@ export default function SolicitarAutorizacionDialog({ open, onClose, cliente, to
               <div className="flex justify-between gap-2">
                 <dt className="text-muted-foreground">Saldo a crédito</dt>
                 <dd className="font-medium">{formatMonto(saldo)}</dd>
+              </div>
+            )}
+            {bajoMinimo != null && (
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted-foreground">Debajo del precio mínimo</dt>
+                <dd className="font-medium">{formatMonto(bajoMinimo)}</dd>
               </div>
             )}
           </dl>
