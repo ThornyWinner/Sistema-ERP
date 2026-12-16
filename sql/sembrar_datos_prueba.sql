@@ -10,6 +10,8 @@
 -- orden). Cada sección simula la sesión de un usuario (request.jwt.claims) para que los
 -- triggers y funciones del sistema se comporten igual que desde la app.
 -- Se detiene si ya hay órdenes (no es para correrse dos veces).
+-- La sección 10 reparte el avance de producción por turno FIFO: antes de correrla hay
+-- que crear la función con sql/demo_turnos_fifo.sql.
 --
 -- Lo que necesita archivos reales en Storage (bocetos, logos con archivo, plantillas,
 -- recursos, muestras de bordado, referencias) lo agregan después:
@@ -1527,6 +1529,92 @@ drop function if exists private.sem_cli(text);
 drop function if exists private.sem_emp(text);
 drop function if exists private.sem_uid(text);
 drop function if exists private.sem_jwt(text);
+
+-- -----------------------------------------------------------------------------
+-- 10. Turnos FIFO: el avance de las órdenes abiertas sigue el orden de creación.
+--     Requiere haber corrido antes sql/demo_turnos_fifo.sql (crea la función).
+--     Después ajusta lo que depende del avance (errores, comentarios y avisos).
+-- -----------------------------------------------------------------------------
+do $$
+begin
+  if to_regprocedure('private.demo_turnos_fifo(boolean, jsonb, jsonb, integer)') is null then
+    raise exception 'Primero corre sql/demo_turnos_fifo.sql y luego esta sección';
+  end if;
+end $$;
+
+select count(*) as pasos_reprogramados from private.demo_turnos_fifo(true);
+
+do $$
+declare
+  c_bordado constant uuid := 'ba179d4f-9a10-4573-ae4c-9528c9dc44a7';
+  c_diseno constant uuid := '1308dee1-5dc4-4eda-a95f-c6de75cf7d16';
+  v_pt record;
+  v_atrasada text;
+begin
+  -- El error abierto va en un bordado en curso (un paso terminado no puede tener errores abiertos).
+  select pt.id, pt.orden_detalle_id, d.orden_id, pt.fecha_inicio into v_pt
+    from public.produccion_taller pt join public.orden_detalles d on d.id = pt.orden_detalle_id
+    join public.ordenes o on o.id = d.orden_id
+   where pt.taller_id = c_bordado and pt.estado = 'in-progress'
+   order by o.created_at limit 1;
+  if v_pt.id is not null then
+    update public.errores_diseno e set orden_id = v_pt.orden_id, orden_detalle_id = v_pt.orden_detalle_id,
+           produccion_taller_id = v_pt.id, reportado_at = v_pt.fecha_inicio + interval '6 hours 50 minutes'
+     where e.estado = 'abierto'
+       and exists (select 1 from public.produccion_taller x where x.id = e.produccion_taller_id and x.estado = 'completed');
+  end if;
+  -- Errores resueltos o descartados: dentro de los días de su paso.
+  update public.errores_diseno e set reportado_at = pt.fecha_inicio + interval '1 hour 45 minutes',
+         resuelto_at = pt.fecha_inicio + interval '4 hours 10 minutes'
+    from public.produccion_taller pt
+   where pt.id = e.produccion_taller_id and e.estado <> 'abierto' and pt.fecha_inicio is not null
+     and (e.reportado_at < pt.fecha_inicio or e.reportado_at > coalesce(pt.fecha_fin, now()));
+
+  -- Comentarios del bordado urgente: dentro de los días en que se bordó esa orden.
+  select pt.fecha_inicio into v_pt
+    from public.comentarios_orden c
+    join public.orden_detalles d on d.orden_id = c.orden_id
+    join public.produccion_taller pt on pt.orden_detalle_id = d.id and pt.taller_id = c_bordado
+   where c.comentario like 'Prioridad 1 en bordado%' limit 1;
+  if v_pt.fecha_inicio is not null then
+    update public.comentarios_orden set created_at = v_pt.fecha_inicio - interval '16 hours 20 minutes'
+     where comentario like 'El cliente llamó: necesita al menos 20 piezas%';
+    update public.comentarios_orden set created_at = v_pt.fecha_inicio + interval '35 minutes'
+     where comentario like 'Prioridad 1 en bordado%';
+    update public.comentarios_orden set created_at = v_pt.fecha_inicio + interval '1 day 5 hours',
+           comentario = 'Se rompió aguja en la máquina 2; vamos a 2 cabezas mientras llega la refacción.'
+     where comentario like 'Se rompió aguja en la máquina 2%';
+  end if;
+
+  -- Diseños ya terminados no siguen esperando al cliente; el comentario del logo va en Diseño.
+  update public.solicitudes_diseno s set faltantes = '{}', esperando_desde = null, updated_at = pt.fecha_fin
+    from public.produccion_taller pt
+   where pt.orden_detalle_id = s.orden_detalle_id and pt.taller_id = c_diseno and pt.estado = 'completed'
+     and (cardinality(s.faltantes) > 0 or s.esperando_desde is not null);
+  update public.comentarios_orden c set created_at = pt.fecha_inicio + interval '1 hour 10 minutes'
+    from public.orden_detalles d join public.produccion_taller pt on pt.orden_detalle_id = d.id and pt.taller_id = c_diseno
+   where d.orden_id = c.orden_id and c.comentario like 'El cliente mandó el logo en baja resolución%' and pt.fecha_inicio is not null;
+  update public.solicitudes_diseno s set esperando_desde = s.created_at + interval '2 hours'
+   where s.esperando_desde is not null and s.esperando_desde < s.created_at;
+
+  -- Aviso de prioridad: la orden abierta con entrega vencida que sigue en producción.
+  select o.folio into v_atrasada from public.ordenes o join public.estados_orden e on e.id = o.estado_id
+   where e.nombre like 'En %' and o.fecha_entrega < private.hoy_local() order by o.created_at limit 1;
+  if v_atrasada is not null then
+    update public.notificaciones
+       set titulo = 'Prioridad en bordado',
+           mensaje = format('La orden %s va atrasada: en cuanto salga de costura, dale prioridad.', v_atrasada)
+     where titulo like 'Prioridad en %' and mensaje like '%va atrasada%';
+  end if;
+  update public.notificaciones n set created_at = pt.fecha_fin - interval '30 minutes'
+    from public.ordenes o join public.orden_detalles d on d.orden_id = o.id
+    join public.produccion_taller pt on pt.orden_detalle_id = d.id and pt.taller_id = c_diseno
+   where n.titulo = 'Diseño listo para enviar' and n.mensaje like '%' || o.folio || '%' and pt.fecha_fin is not null;
+  update public.notificaciones set mensaje = replace(mensaje, 'su pedido va con 2 días de atraso', 'su pedido ya está listo para recoger')
+   where mensaje like '%su pedido va con 2 días de atraso%';
+  update public.contactos_cliente set notas = replace(notas, 'su pedido va con 2 días de atraso', 'su pedido ya está listo para recoger')
+   where notas like '%su pedido va con 2 días de atraso%';
+end $$;
 
 -- Resumen de lo sembrado.
 select 'ordenes' tabla, count(*) from public.ordenes
