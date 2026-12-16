@@ -290,6 +290,22 @@ Exclusivo del administrador primario. Reglas de la LFT en `lib/vacaciones.ts` y 
 - Solo se escribe con `guardar_prenomina` y `reabrir_prenomina`. Una semana cerrada no cambia hasta que se reabre.
 - Si después del cierre cambian las checadas, la pantalla avisa que el total de hoy ya no coincide.
 
+**Reforma de la jornada (DOF 3 de marzo y 1 de mayo de 2026).** Los límites que cambian por año están solo en `lib/jornadaLegal.ts`:
+
+| Año | Jornada máxima semanal | Horas extra al doble (el resto al triple) | Salario mínimo general |
+|---|---|---|---|
+| 2026 | 48 h | 9 | 315.04 |
+| 2027 | 46 h | 9 | 348.12 |
+| 2028 | 44 h | 10 | por publicar |
+| 2029 | 42 h | 11 | por publicar |
+| 2030 en adelante | 40 h | 12 | por publicar |
+
+- La prenómina toma las reglas del año del día central de la semana. El valor de la hora es el salario diario ÷ las horas efectivas por día del horario (sin la comida). Si el horario pasa de la jornada máxima, las horas de más de los días trabajados se pagan siempre como extra.
+- Avisa si el salario queda bajo el mínimo, si hubo más de 4 h extra en un día o extras en más de 4 días.
+- En Asistencia → Horarios se ve cuántas horas efectivas suma cada horario contra el máximo de este año y del siguiente.
+- "Registro de jornada" (Asistencia → Día) exporta el inicio y fin de la jornada de cada persona para cumplir el Art. 132 fr. XXXIV (obligatorio desde 2027).
+- Cada enero hay que capturar el salario mínimo nuevo en `lib/jornadaLegal.ts` y los días de descanso obligatorio en `dias_inhabiles`.
+
 El control de asistencia de cada persona empieza en `empleados.asistencia_desde`. Mientras esté vacío, los días sin checada se pagan y el proceso nocturno `procesar_faltas` no registra faltas.
 
 ---
