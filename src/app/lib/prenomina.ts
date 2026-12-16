@@ -12,14 +12,32 @@
  *  - Domingo trabajado: prima dominical de 25 % (Art. 71).
  *  - Descanso semanal trabajado: salario doble además del día (Art. 73).
  *  - Descanso obligatorio trabajado: salario doble además del día (Art. 75).
- *  - Horas extra: las primeras 9 de la semana al doble, las demás al triple (Arts. 67 y 68).
- *    Se detectan con las checadas y solo se pagan si el administrador las incluye.
+ *  - Jornada máxima semanal según el año (reforma de 2026: 46 h en 2027 … 40 h en 2030;
+ *    ver lib/jornadaLegal.ts). Si el horario de la persona la rebasa, las horas de más
+ *    de los días trabajados son extra y se pagan siempre.
+ *  - Horas extra: hasta el tope del año (9 h en 2026-2027, 10 en 2028, 11 en 2029, 12
+ *    desde 2030) al doble y el excedente al triple (Arts. 66 y 68). Las que se detectan
+ *    con las checadas solo se pagan si el administrador las incluye.
+ *  - Valor de la hora: salario diario ÷ horas efectivas de la jornada diaria del horario
+ *    (sin la comida), sin pasar del máximo legal.
+ *  - Se avisa si el salario queda bajo el mínimo del año o si las extras pasan de 4 h al
+ *    día o de 4 días a la semana.
  *  - Los retardos no se descuentan (Art. 107: no se permiten multas); se informan.
  *
  * Importes brutos: no se calcula ISR ni cuotas obreras del IMSS.
  */
 import { fechaISO, parseFecha } from "./fechas";
 import type { TipoIncidencia } from "./laboral";
+import {
+  EXTRA_MAX_DIAS_SEMANA,
+  EXTRA_MAX_HORAS_DIA,
+  horasSemanaHorario,
+  jornadaMaximaSemanal,
+  minutosEfectivosDia,
+  repartirHorasExtra,
+  salarioMinimoVigente,
+  type DiaHorarioLegal,
+} from "./jornadaLegal";
 
 // ---------------------------------------------------------------------------
 // Datos de entrada
@@ -41,7 +59,7 @@ export interface EmpleadoNomina {
 export interface HorarioNomina {
   id: string;
   nombre: string;
-  horario_dias: { dia_semana: number; hora_entrada: string; hora_salida: string }[];
+  horario_dias: DiaHorarioLegal[];
 }
 
 export interface ChecadaNomina {
@@ -121,9 +139,14 @@ export interface FilaNomina {
   vacaciones: number;
   retardos: number;
   minutosRetardo: number;
+  /** Horas extra detectadas con las checadas (se pagan solo si se incluyen). */
   horasExtra: number;
+  /** Horas del horario trabajadas por encima de la jornada legal (se pagan siempre). */
+  horasExcesoJornada: number;
   sinRegistro: number;
   conceptos: ConceptoNomina[];
+  /** Avisos legales de la semana (salario bajo el mínimo, extras de más, horario largo). */
+  avisos: string[];
   /** Sin horas extra ni ajuste. */
   subtotal: number;
   importeHorasExtra: number;
@@ -155,6 +178,11 @@ const minutosDe = (hhmm: string) => {
 export function calcularPrenomina(datos: DatosNomina, inicio: string, hoy: string, opciones: { pagarHorasExtra: boolean }): FilaNomina[] {
   const fechas = diasDelPeriodo(inicio);
   const fin = fechas[fechas.length - 1];
+  // La semana se rige por el año de su día central (una semana que cruza el 1 de enero
+  // toma las reglas del año en que cae la mayor parte).
+  const fechaRegla = fechas[3];
+  const jornadaMax = jornadaMaximaSemanal(fechaRegla);
+  const minimo = salarioMinimoVigente(fechaRegla);
 
   return datos.empleados
     // Sin salario (p. ej. el dueño, que tiene acceso pero no cobra nómina) no entra.
@@ -235,11 +263,49 @@ export function calcularPrenomina(datos: DatosNomina, inicio: string, hoy: strin
       agregar("descanso_laborado", "Descanso trabajado (doble, Art. 73)", descTrab * sd * 2, descTrab);
       agregar("festivo_laborado", "Descanso obligatorio trabajado (doble, Art. 75)", inhTrab * sd * 2, inhTrab);
 
-      const salarioHora = sd / 8;
-      const importeHorasExtra = r2(Math.min(horasExtra, 9) * salarioHora * 2 + Math.max(horasExtra - 9, 0) * salarioHora * 3);
-      if (opciones.pagarHorasExtra && importeHorasExtra > 0) {
-        conceptos.push({ clave: "horas_extra", concepto: `Horas extra (${horasExtra} h${horasExtra > 9 ? ", de la 10.ª al triple" : ", al doble"})`, importe: importeHorasExtra });
+      // Valor de la hora: salario diario ÷ horas ordinarias por día del horario.
+      const diasHorario = horario?.horario_dias.length ?? 0;
+      const horasSemana = horario && diasHorario ? horasSemanaHorario(horario.horario_dias) : jornadaMax;
+      const horasDia = Math.min(horasSemana, jornadaMax) / (diasHorario || 6);
+      const salarioHora = horasDia > 0 ? sd / horasDia : sd / 8;
+
+      // Horas del horario por encima de la jornada legal, en los días que sí se trabajaron.
+      const minProgramados = dias.reduce((a, d) => {
+        if (d.estado !== "trabajado") return a;
+        const t = horario?.horario_dias.find((x) => x.dia_semana === isoDow(d.fecha));
+        return a + (t ? minutosEfectivosDia(t) : 0);
+      }, 0);
+      const horasExcesoJornada = Math.floor(Math.max(0, minProgramados / 60 - jornadaMax) * 2) / 2;
+
+      const importeExtras = (horas: number) => {
+        const r = repartirHorasExtra(horas, fechaRegla);
+        return r2(r.dobles * salarioHora * 2 + r.triples * salarioHora * 3);
+      };
+      const tope = repartirHorasExtra(0, fechaRegla).tope;
+      const importeExceso = importeExtras(horasExcesoJornada);
+      if (importeExceso > 0) {
+        conceptos.push({ clave: "exceso_jornada", concepto: `Horas sobre la jornada legal de ${jornadaMax} h (${horasExcesoJornada} h, Arts. 61 y 66)`, importe: importeExceso });
       }
+      // Las detectadas se apilan sobre el exceso: el tope de dobles es uno solo por semana.
+      const importeHorasExtra = r2(importeExtras(horasExcesoJornada + horasExtra) - importeExceso);
+      const totalExtra = horasExcesoJornada + horasExtra;
+      if (opciones.pagarHorasExtra && importeHorasExtra > 0) {
+        conceptos.push({
+          clave: "horas_extra",
+          concepto: `Horas extra (${horasExtra} h${totalExtra > tope ? `; pasando de ${tope} h a la semana, al triple` : ", al doble"})`,
+          importe: importeHorasExtra,
+        });
+      }
+
+      const avisos: string[] = [];
+      if (sd < minimo) avisos.push(`Salario diario por debajo del mínimo vigente (${minimo.toFixed(2)}).`);
+      if (horario && horasSemana > jornadaMax) {
+        avisos.push(`Su horario suma ${horasSemana} h efectivas y la jornada máxima es de ${jornadaMax} h: ajústalo o paga la diferencia como extra.`);
+      }
+      const diasConExtra = dias.filter((d) => d.minutosExtra > 0);
+      if (diasConExtra.some((d) => d.minutosExtra > EXTRA_MAX_HORAS_DIA * 60)) avisos.push(`Algún día pasó de ${EXTRA_MAX_HORAS_DIA} h extra.`);
+      if (diasConExtra.length > EXTRA_MAX_DIAS_SEMANA) avisos.push(`Hubo horas extra en ${diasConExtra.length} días (máximo ${EXTRA_MAX_DIAS_SEMANA} a la semana).`);
+      if (totalExtra > tope) avisos.push(`${totalExtra} h extra en la semana: pasan del tope de ${tope} h y el excedente se paga al triple.`);
 
       return {
         empleado: e,
@@ -254,6 +320,8 @@ export function calcularPrenomina(datos: DatosNomina, inicio: string, hoy: strin
         retardos: dias.filter((d) => d.retardoMin > 0).length,
         minutosRetardo: dias.reduce((a, d) => a + d.retardoMin, 0),
         horasExtra,
+        horasExcesoJornada,
+        avisos,
         sinRegistro: dias.filter((d) => d.estado === "sin_registro").length,
         conceptos,
         subtotal: r2(conceptos.filter((c) => c.clave !== "horas_extra").reduce((a, c) => a + c.importe, 0)),

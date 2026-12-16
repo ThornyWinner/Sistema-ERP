@@ -42,6 +42,7 @@ import {
 } from "../lib/prenominaGuardada";
 import { confirmar } from "../components/Confirmar";
 import BonoBordadoCard from "../components/nomina/BonoBordadoCard";
+import { jornadaMaximaSemanal } from "../lib/jornadaLegal";
 import StatCard from "../components/StatCard";
 import { Card, CardContent } from "../components/Card";
 import { Button } from "../components/ui/button";
@@ -104,7 +105,7 @@ export default function Prenomina() {
       supabase.from("empleados")
         .select("id,nombre,puesto,salario_diario,porcentaje_prima,fecha_ingreso,fecha_baja,activo,horario_id,asistencia_desde")
         .order("nombre"),
-      supabase.from("horarios").select("id,nombre,horario_dias(dia_semana,hora_entrada,hora_salida)"),
+      supabase.from("horarios").select("id,nombre,horario_dias(dia_semana,hora_entrada,hora_salida,comida_inicio,comida_fin)"),
       supabase.from("checadas").select("empleado_id,tipo,fecha,fecha_hora").gte("fecha", inicio).lte("fecha", fin).order("fecha_hora"),
       supabase.from("incidencias").select("empleado_id,tipo,fecha_inicio,fecha_fin,minutos_retardo").lte("fecha_inicio", fin).gte("fecha_fin", inicio),
       supabase.from("vacaciones").select("empleado_id,fecha_inicio,fecha_fin").lte("fecha_inicio", fin).gte("fecha_fin", inicio),
@@ -213,6 +214,7 @@ export default function Prenomina() {
   const horasExtra = filas.reduce((a, f) => a + f.horasExtra, 0);
   const faltas = filas.reduce((a, f) => a + f.faltas, 0);
   const semanaEnCurso = fin >= hoy;
+  const conAvisos = filas.filter((f) => f.avisos.length > 0);
   // Si después del cierre cambiaron checadas o incidencias, el total de hoy no coincide.
   const difiereDelCierre = cerrada && !!guardada && Math.abs(guardada.total - total) >= 0.5;
 
@@ -301,6 +303,7 @@ export default function Prenomina() {
           f.empleado.nombre, f.empleado.puesto ?? "", f.empleado.salario_diario, f.laborables, f.pagados, f.faltas,
           f.noPagados - f.faltas, f.vacaciones, f.retardos, f.minutosRetardo, f.horasExtra,
           c("sueldo"), c("septimo"), c("prima_vacacional"), c("prima_dominical"), c("descanso_laborado") + c("festivo_laborado"),
+          f.horasExcesoJornada, c("exceso_jornada"),
           pagarExtra ? f.importeHorasExtra : 0, ajusteDe(f.empleado.id), totalFila(f, pagarExtra, ajusteDe(f.empleado.id)),
         ] as (string | number)[],
       };
@@ -310,6 +313,7 @@ export default function Prenomina() {
     "Empleado", "Puesto", "Salario diario", "Días laborables", "Días pagados", "Faltas injustificadas",
     "Otros días sin pago", "Vacaciones", "Retardos", "Minutos de retardo", "Horas extra detectadas",
     "Sueldo", "Descanso semanal", "Prima vacacional", "Prima dominical", "Descansos trabajados",
+    "Horas sobre la jornada legal", "Pago por horas sobre la jornada legal",
     "Horas extra pagadas", "Ajuste", "Total bruto",
   ];
 
@@ -442,6 +446,25 @@ export default function Prenomina() {
         </p>
       )}
 
+      {conAvisos.length > 0 && (
+        <div className="flex items-start gap-2 rounded-lg bg-status-pending-bg px-4 py-3 text-sm text-status-pending-text">
+          <AlertTriangle className="mt-0.5 w-4 h-4 shrink-0" />
+          <div>
+            <p className="font-medium">
+              Revisa {conAvisos.length} persona(s) contra la LFT (jornada máxima de {jornadaMaximaSemanal(fechas[3])} h a la semana
+              en {fechas[3].slice(0, 4)}):
+            </p>
+            <ul className="mt-1 list-disc pl-5">
+              {conAvisos.map((f) => (
+                <li key={f.empleado.id}>
+                  <strong>{f.empleado.nombre}:</strong> {f.avisos.join(" ")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       {sinRegistro > 0 && !cerrada && (
         <p className="flex items-start gap-2 rounded-lg bg-status-in-progress-bg px-4 py-3 text-sm text-status-in-progress-text">
           <AlertTriangle className="mt-0.5 w-4 h-4 shrink-0" />
@@ -571,6 +594,11 @@ function FilaEmpleado({ f, fechas, pagarExtra, ajuste, bloqueado, onAjuste, abie
       </TableCell>
       <TableCell className="text-right tabular-nums">
         {f.pagados}/{f.laborables}
+        {f.avisos.length > 0 && (
+          <AlertTriangle className="ml-1 inline w-3.5 h-3.5 text-status-pending" aria-label={f.avisos.join(" ")}>
+            <title>{f.avisos.join(" ")}</title>
+          </AlertTriangle>
+        )}
         {(f.faltas > 0 || f.retardos > 0) && (
           <span className="block text-xs text-muted-foreground">
             {[f.faltas ? `${f.faltas} falta(s)` : "", f.retardos ? `${f.retardos} retardo(s)` : ""].filter(Boolean).join(" · ")}

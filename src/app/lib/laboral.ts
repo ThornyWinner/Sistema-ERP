@@ -16,6 +16,7 @@
  * Esta herramienta orienta; los casos reales deben revisarse con un abogado laboral.
  */
 import { fechaISO, formatFecha, parseFecha } from "./fechas";
+import { salarioMinimoVigente } from "./jornadaLegal";
 import {
   aniosCumplidos,
   aniversario,
@@ -26,8 +27,9 @@ import {
   type Vacacion,
 } from "./vacaciones";
 
-/** Salario mínimo general diario 2026 (zona general; Saltillo). Actualizar cada enero. */
-export const SALARIO_MINIMO_GENERAL = 315.04;
+/** Salario mínimo general diario vigente hoy (zona general; Saltillo). La tabla por año
+ *  está en lib/jornadaLegal.ts: se actualiza ahí cada enero. */
+export const SALARIO_MINIMO_GENERAL = salarioMinimoVigente(new Date().getFullYear());
 /** Días de aguinaldo por año (Art. 87). */
 export const DIAS_AGUINALDO = 15;
 
@@ -280,7 +282,8 @@ export function calcularFiniquito(empleado: Empleado, vacaciones: Vacacion[], p:
   const separacionVoluntaria = p.causa === "renuncia" || p.causa === "mutuo_acuerdo";
   const aplicaPrimaAntiguedad = !separacionVoluntaria || anios >= 15;
   if (aplicaPrimaAntiguedad) {
-    const base = Math.min(sd, redondear(2 * SALARIO_MINIMO_GENERAL));
+    // Tope con el mínimo vigente a la fecha de terminación (Arts. 162 y 486).
+    const base = Math.min(sd, redondear(2 * salarioMinimoVigente(p.fechaTerminacion)));
     agregar("prima_antiguedad", "Prima de antigüedad (12 días por año)", "Arts. 162 y 486", 12 * antiguedad, base);
   }
 
