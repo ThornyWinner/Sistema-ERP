@@ -6,7 +6,8 @@
  *               retardo, falta, descanso, vacaciones…), con la foto y la distancia de cada
  *               checada; checada manual y procesamiento de faltas.
  *  - Sedes y QR: ubicación y radio permitido de cada sede, y su código QR para imprimir.
- *  - Horarios y personal: horarios de cada sede, tolerancia, horas efectivas a la semana
+ *  - Horarios y personal: alta, edición y baja de horarios (días, entrada, salida, comida
+ *               y sede de cada día), tolerancia, horas a la semana
  *               contra la jornada máxima del año (reforma de 2026: 46 h en 2027 … 40 h en
  *               2030), y asignación de horario y fecha de inicio del control a cada empleado.
  *
@@ -26,6 +27,8 @@ import {
   Clock,
   Crosshair,
   Download,
+  Pencil,
+  Trash2,
   MapPin,
   Plus,
   Printer,
@@ -55,6 +58,8 @@ import {
 import { enlacePublico } from "../lib/urlPublica";
 import { COMIDA_ES_TIEMPO_EFECTIVO, horasSemanaHorario, jornadaMaximaSemanal } from "../lib/jornadaLegal";
 import RegistroJornadaDialog from "../components/asistencia/RegistroJornadaDialog";
+import HorarioDialog, { type HorarioEditable } from "../components/asistencia/HorarioDialog";
+import { confirmar } from "../components/Confirmar";
 
 {/* Tipos */}
 interface Sede {
@@ -842,11 +847,35 @@ function HorariosPersonal({
   onCambio: () => void;
 }) {
   const activos = empleados.filter((e) => e.activo && !e.fecha_baja);
+  const [editando, setEditando] = useState<HorarioEditable | "nuevo" | null>(null);
+
+  const eliminar = async (h: Horario) => {
+    const conEste = activos.filter((e) => e.horario_id === h.id);
+    const ok = await confirmar({
+      titulo: `Eliminar el horario "${h.nombre}"`,
+      mensaje: conEste.length
+        ? `Lo usan ${conEste.length} persona(s): ${conEste.map((e) => e.nombre).join(", ")}. Se quedarán sin horario y sin control de retardos y faltas hasta que les asignes otro. Las checadas ya registradas no se borran.`
+        : "Nadie lo usa. Las checadas ya registradas no se borran.",
+      confirmar: "Eliminar",
+      peligro: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from("horarios").delete().eq("id", h.id);
+    if (error) return toast.error("No se pudo eliminar el horario", { description: error.message });
+    toast.success(`Horario "${h.nombre}" eliminado`);
+    onCambio();
+  };
+
   return (
     <div className="space-y-6">
+      <HorarioDialog horario={editando} sedes={sedes} onCerrar={() => setEditando(null)} onGuardado={onCambio} />
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-3">
           <CardTitle>Horarios</CardTitle>
+          <Button onClick={() => setEditando("nuevo")}>
+            <Plus className="w-4 h-4" />
+            Nuevo horario
+          </Button>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
@@ -858,9 +887,19 @@ function HorariosPersonal({
                 ))}
                 <TableHead>Horas / semana</TableHead>
                 <TableHead>Tolerancia</TableHead>
+                <TableHead>
+                  <span className="sr-only">Acciones</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
+              {!horarios.length && (
+                <TableRow>
+                  <TableCell colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
+                    Aún no hay horarios. Crea el primero con "Nuevo horario".
+                  </TableCell>
+                </TableRow>
+              )}
               {horarios.map((h) => (
                 <TableRow key={h.id}>
                   <TableCell>
@@ -896,6 +935,17 @@ function HorariosPersonal({
                   </TableCell>
                   <TableCell>
                     <ToleranciaInput horario={h} onCambio={onCambio} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => setEditando(h)} aria-label={`Editar ${h.nombre}`} title="Editar">
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => eliminar(h)} aria-label={`Eliminar ${h.nombre}`} title="Eliminar"
+                        className="text-status-pending hover:text-status-pending">
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
