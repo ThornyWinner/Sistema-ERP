@@ -115,8 +115,8 @@ begin
   select count(*) into v_n from public.fila_talleres_orden(v_orden);
   perform pg_temp.registrar('F4a. El vendedor de la orden ve la fila', v_n > 0, format('%s renglones', v_n));
 
-  perform pg_temp.como(null, (select u.id from public.usuarios u join public.roles r on r.id = u.rol_id
-                               where r.nombre = 'vendedor' and u.estado = 'activo' and u.auth_user_id is not null
+  perform pg_temp.como(null, (select u.id from public.usuarios u join public.roles ro on ro.id = u.rol_id
+                               where ro.nombre = 'vendedor' and u.estado = 'activo' and u.auth_user_id is not null
                                  and u.id is distinct from v_vendedor limit 1));
   select count(*) into v_n from public.fila_talleres_orden(v_orden);
   perform pg_temp.registrar('F4b. Otro vendedor NO ve la fila de esa orden', v_n = 0, format('%s renglones', v_n));
