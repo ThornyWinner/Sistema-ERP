@@ -26,7 +26,16 @@ interface EstadoHoy {
   sede: { nombre: string; configurada: boolean; radio_m: number } | null;
   hoy: string;
   inhabil: string | null;
-  horario: { nombre: string; tolerancia_min: number; entrada: string | null; salida: string | null } | null;
+  horario: {
+    nombre: string;
+    tolerancia_min: number;
+    entrada: string | null;
+    salida: string | null;
+    /** Hora de comida y sede de hoy (sql/horarios_por_dia.sql; antes no llegaban). */
+    comida_inicio?: string | null;
+    comida_fin?: string | null;
+    sede?: string | null;
+  } | null;
   checadas: { tipo: "entrada" | "salida"; hora: string; sede: string | null }[];
 }
 
@@ -265,12 +274,21 @@ export default function Checar() {
                   {estado.inhabil
                     ? `Hoy es día inhábil (${estado.inhabil})`
                     : estado.horario?.entrada
-                    ? `Hoy ${estado.horario.entrada} – ${estado.horario.salida}`
+                    ? `Hoy ${estado.horario.entrada} – ${estado.horario.salida}${
+                        estado.horario.comida_inicio ? ` · comida ${estado.horario.comida_inicio}–${estado.horario.comida_fin}` : ""
+                      }`
                     : estado.horario
                     ? "Hoy no es día laboral"
                     : "Sin horario asignado"}
                 </span>
               </div>
+              {/* Horario mixto: escaneó el QR de una sede distinta a la que le toca hoy */}
+              {estado.sede && estado.horario?.sede && estado.horario.entrada && estado.sede.nombre !== estado.horario.sede && (
+                <p className="rounded-lg bg-status-in-progress-bg px-3 py-2 text-sm text-status-in-progress-text">
+                  Hoy tu horario es en <strong>{estado.horario.sede}</strong> y este QR es de {estado.sede.nombre}. Si te
+                  mandaron aquí, puedes checar; si no, revisa que estés en la sede correcta.
+                </p>
+              )}
               {/* Qué le toca: la primera checada del día es la entrada, las demás la salida */}
               <p className="pt-2 border-t border-border text-sm">
                 {estado.checadas.length === 0 ? (

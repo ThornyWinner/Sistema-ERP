@@ -63,6 +63,11 @@ interface HorarioDia {
   dia_semana: number;
   hora_entrada: string;
   hora_salida: string;
+  /** Sede de ese día; null = la del horario (sql/horarios_por_dia.sql). */
+  sede_id?: string | null;
+  /** Hora de comida: no se checa y no cuenta como tiempo trabajado. */
+  comida_inicio?: string | null;
+  comida_fin?: string | null;
 }
 interface Horario {
   id: string;
@@ -117,6 +122,34 @@ const isoDow = (fecha: string) => {
 };
 const urlChecar = (token: string) => enlacePublico(`/checar?sede=${token}`);
 
+/** Horarios con sede y comida por día; sin sql/horarios_por_dia.sql, sin esas columnas. */
+async function cargarHorarios() {
+  const base = "id,nombre,sede_id,tolerancia_min,horario_dias(dia_semana,hora_entrada,hora_salida";
+  const r = await supabase.from("horarios").select(`${base},sede_id,comida_inicio,comida_fin)`).order("nombre");
+  return r.error?.code === "42703" ? supabase.from("horarios").select(`${base})`).order("nombre") : r;
+}
+
+/** Sede de un día del horario: la propia del día o, si no tiene, la del horario. */
+const sedeDelDia = (h: Horario, d: HorarioDia) => d.sede_id ?? h.sede_id;
+
+/** Instante (ms) de una hora local "HH:MM" del día `fecha`. */
+const instanteLocal = (fecha: string, hhmmss: string) => new Date(`${fecha}T${hhmm(hhmmss)}:00${OFFSET_LOCAL}`).getTime();
+
+/**
+ * Horas trabajadas entre la entrada y la salida, sin la parte de la hora de comida que
+ * quede dentro (la comida no se checa).
+ */
+function horasTrabajadas(fecha: string, entradaIso: string, salidaIso: string, dia?: HorarioDia): number {
+  const ini = new Date(entradaIso).getTime();
+  const fin = new Date(salidaIso).getTime();
+  let ms = fin - ini;
+  if (dia?.comida_inicio && dia.comida_fin) {
+    const traslape = Math.min(fin, instanteLocal(fecha, dia.comida_fin)) - Math.max(ini, instanteLocal(fecha, dia.comida_inicio));
+    if (traslape > 0) ms -= traslape;
+  }
+  return Math.max(ms, 0) / 3600000;
+}
+
 type Pestana = "dia" | "sedes" | "horarios";
 
 export default function Asistencia() {
@@ -132,7 +165,7 @@ export default function Asistencia() {
   const cargarConfig = useCallback(async () => {
     const [s, h, e] = await Promise.all([
       supabase.from("sedes").select("*").order("nombre"),
-      supabase.from("horarios").select("id,nombre,sede_id,tolerancia_min,horario_dias(dia_semana,hora_entrada,hora_salida)").order("nombre"),
+      cargarHorarios(),
       supabase
         .from("empleados")
         .select("id,nombre,puesto,activo,fecha_ingreso,fecha_baja,horario_id,asistencia_desde")
@@ -302,8 +335,8 @@ function ResumenDia({ empleados, horarios, sedes }: { empleados: EmpleadoAsisten
           estado = Date.now() <= limite ? { clave: "pendiente", texto: "Aún en tolerancia" } : { clave: "sin_entrada", texto: "Sin entrada" };
         } else estado = { clave: "sin_entrada", texto: "Sin entrada (falta por procesar)" };
 
-        const horas =
-          entrada && salida ? (new Date(salida.fecha_hora).getTime() - new Date(entrada.fecha_hora).getTime()) / 3600000 : null;
+        // Sin la hora de comida que caiga entre la entrada y la salida.
+        const horas = entrada && salida ? horasTrabajadas(fecha, entrada.fecha_hora, salida.fecha_hora, dia) : null;
         return { empleado: e, horario, dia, entrada, salida, estado, horas, propias };
       }),
     [activos, horarios, checadas, incidencias, enVacaciones, inhabil, fecha, hoy]
@@ -386,7 +419,24 @@ function ResumenDia({ empleados, horarios, sedes }: { empleados: EmpleadoAsisten
                     <p className="text-xs text-muted-foreground">{f.horario?.nombre ?? "Sin horario"}</p>
                   </TableCell>
                   <TableCell className="text-sm tabular-nums">
-                    {f.dia ? `${hhmm(f.dia.hora_entrada)} – ${hhmm(f.dia.hora_salida)}` : "—"}
+                    {f.dia && f.horario ? (
+                      <>
+                        <p className="whitespace-nowrap">{`${hhmm(f.dia.hora_entrada)} – ${hhmm(f.dia.hora_salida)}`}</p>
+                        {/* Sede del día y comida: horario mixto (sql/horarios_por_dia.sql) */}
+                        <p className="text-xs text-muted-foreground whitespace-nowrap">
+                          {[
+                            sedeNombre(sedeDelDia(f.horario, f.dia)),
+                            f.dia.comida_inicio && f.dia.comida_fin
+                              ? `comida ${hhmm(f.dia.comida_inicio)}–${hhmm(f.dia.comida_fin)}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </>
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                   <TableCell>
                     <ChecadaCelda c={f.entrada} sede={sedeNombre} onFoto={(c) => verFoto(c, f.empleado.nombre)} />
@@ -804,13 +854,21 @@ function HorariosPersonal({
                   </TableCell>
                   {[1, 2, 3, 4, 5, 6, 7].map((d) => {
                     const dia = h.horario_dias.find((x) => x.dia_semana === d);
+                    // Día en otra sede que la del horario (horario mixto).
+                    const otraSede = dia && sedeDelDia(h, dia) !== h.sede_id ? sedes.find((s) => s.id === sedeDelDia(h, dia))?.nombre : null;
                     return (
-                      <TableCell key={d} className="text-xs tabular-nums whitespace-nowrap">
+                      <TableCell key={d} className="text-xs tabular-nums whitespace-nowrap align-top">
                         {dia ? (
                           <>
                             {hhmm(dia.hora_entrada)}
                             <br />
                             {hhmm(dia.hora_salida)}
+                            {dia.comida_inicio && dia.comida_fin && (
+                              <span className="block text-muted-foreground">
+                                Comida {hhmm(dia.comida_inicio)}–{hhmm(dia.comida_fin)}
+                              </span>
+                            )}
+                            {otraSede && <span className="block font-medium text-primary">{otraSede}</span>}
                           </>
                         ) : (
                           <span className="text-muted-foreground">Descanso</span>
