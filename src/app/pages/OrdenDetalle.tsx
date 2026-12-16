@@ -4,8 +4,9 @@
  * Secciones:
  *  - Encabezado: folio, estado y tipo de venta.
  *  - Productos y flujo de producción: por cada producto, sus datos, el WorkflowStepper
- *    con el avance por taller y la personalización (bordado, hilos, logo, notas);
- *    al final, el progreso total de la orden.
+ *    con el avance por taller, su lugar en la fila de cada taller (FIFO, con los pedidos
+ *    más nuevos que se le adelantaron) y la personalización (bordado, hilos, logo,
+ *    notas); al final, el progreso total de la orden.
  *  - Información general (vendedor, cliente con teléfono y correo, productos, fecha de entrega).
  *  - Información de pago (total, método, estado de pago, pagado y saldo). Si queda saldo,
  *    el botón "Registrar abono" permite pagar a plazos hasta liquidar la orden.
@@ -51,6 +52,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/Card";
 import StatusBadge from "../components/StatusBadge";
 import OrdenCerradaBadge, { esOrdenCerrada } from "../components/OrdenCerradaBadge";
 import WorkflowStepper from "../components/WorkflowStepper";
+import { FilaTalleresProducto, ResumenFifo, useFilaTalleres } from "../components/FilaTalleres";
 import {
   claseDiasRestantes,
   diasRestantes as calcularDiasRestantes,
@@ -114,6 +116,9 @@ export default function OrdenDetalle() {
       vigente = false;
     };
   }, [id]);
+  // Lugar en la fila de cada taller y si se respetó el orden de llegada (FIFO);
+  // se vuelve a pedir cuando cambian las órdenes (avance de talleres).
+  const filaTalleres = useFilaTalleres(id, mockOrdenes);
 
   // Id inexistente (o datos aún cargando): mensaje y botón para volver al listado.
   if (!orden) {
@@ -388,6 +393,8 @@ export default function OrdenDetalle() {
           {/* Contenido de la tarjeta: por cada producto, sus datos, el WorkflowStepper con el avance por taller 
           y la personalización (bordado, hilos, logo, notas); al final, el progreso total de la orden. */}
           <CardContent className="space-y-6">
+            {/* ¿Algún taller trabajó un pedido más nuevo antes que este? (FIFO) */}
+            {orden.estadoNombre !== "Cancelada" && <ResumenFifo filas={filaTalleres} />}
             {orden.productos.map((producto, index) => (
               // Cada producto se muestra en un contenedor con espacio entre ellos. 
               <div key={producto.id} className="space-y-4">
@@ -448,6 +455,10 @@ export default function OrdenDetalle() {
                       showLabels={true}
                     />
                   </div>
+                )}
+                {/* Lugar en la fila de cada taller y pedidos más nuevos que se adelantaron */}
+                {orden.estadoNombre !== "Cancelada" && (
+                  <FilaTalleresProducto filas={filaTalleres.filter((f) => f.ordenDetalleId === producto.id)} />
                 )}
                 {/* Datos de personalización; cada campo se muestra solo si existe */}
                 {producto.personalizacion && (
