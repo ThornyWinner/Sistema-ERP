@@ -179,17 +179,17 @@ begin
     delete from public.horario_dias where horario_id = v_h;
     if r.nombre = 'Ventas – Fernanda Vanegas' then
       insert into public.horario_dias (horario_id, dia_semana, hora_entrada, hora_salida, sede_id, comida_inicio, comida_fin)
-      select v_h, d, '08:00', '17:00', null, '13:00', '14:00' from generate_series(1, 5) d
+      select v_h, d, '08:00'::time, '17:00'::time, null, '13:00'::time, '14:00'::time from generate_series(1, 5) d
       union all
-      select v_h, 6, '10:00', '14:00', v_est, null, null;
+      select v_h, 6, '10:00'::time, '14:00'::time, v_est, null, null;
     elsif r.nombre = 'Ventas – Karla Flores' then
       insert into public.horario_dias (horario_id, dia_semana, hora_entrada, hora_salida, sede_id, comida_inicio, comida_fin)
-      select v_h, d, '09:00', '18:30', null, '14:00', '15:00' from generate_series(1, 5) d;
+      select v_h, d, '09:00'::time, '18:30'::time, null, '14:00'::time, '15:00'::time from generate_series(1, 5) d;
     else
       insert into public.horario_dias (horario_id, dia_semana, hora_entrada, hora_salida, sede_id, comida_inicio, comida_fin)
-      select v_h, d, '09:00', '17:00', null, '13:00', '14:00' from generate_series(1, 5) d
+      select v_h, d, '09:00'::time, '17:00'::time, null, '13:00'::time, '14:00'::time from generate_series(1, 5) d
       union all
-      select v_h, 6, '10:00', '14:00', null, null, null;
+      select v_h, 6, '10:00'::time, '14:00'::time, null, null, null;
     end if;
 
     update public.empleados set horario_id = v_h
