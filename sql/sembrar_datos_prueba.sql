@@ -12,6 +12,8 @@
 -- Se detiene si ya hay órdenes (no es para correrse dos veces).
 -- La sección 10 reparte el avance de producción por turno FIFO: antes de correrla hay
 -- que crear la función con sql/demo_turnos_fifo.sql.
+-- Las secciones 10 a 12 usan lo de sql/fila_talleres_orden.sql,
+-- sql/mayoreo_precio_por_rango.sql y sql/horarios_por_dia.sql (correrlos antes).
 --
 -- Lo que necesita archivos reales en Storage (bocetos, logos con archivo, plantillas,
 -- recursos, muestras de bordado, referencias) lo agregan después:
@@ -1389,9 +1391,8 @@ begin
   -- (según su horario; sin días inhábiles, vacaciones, faltas, incapacidades ni permisos).
   create temp table sem_dias on commit drop as
   select e.id as empleado_id, e.nombre, f::date as fecha, hd.hora_entrada, hd.hora_salida,
-         case h.nombre when 'Establecimiento' then (select id from public.sedes where nombre = 'Establecimiento')
-                       when 'Taller de Costura' then (select id from public.sedes where nombre = 'Taller de Costura')
-                       else (select id from public.sedes where nombre = 'Taller de Bordado') end as sede_id,
+         -- Sede del día (horario mixto, sql/horarios_por_dia.sql) o la del horario.
+         coalesce(hd.sede_id, h.sede_id) as sede_id,
          abs(hashtext(e.id::text || f::date::text)) as h
   from public.empleados e
   join public.horarios h on h.id = e.horario_id
@@ -1537,12 +1538,27 @@ drop function if exists private.sem_jwt(text);
 -- -----------------------------------------------------------------------------
 do $$
 begin
-  if to_regprocedure('private.demo_turnos_fifo(boolean, jsonb, jsonb, integer)') is null then
+  if to_regprocedure('private.demo_turnos_fifo(boolean, jsonb, jsonb, integer, text[])') is null then
     raise exception 'Primero corre sql/demo_turnos_fifo.sql y luego esta sección';
   end if;
 end $$;
 
-select count(*) as pasos_reprogramados from private.demo_turnos_fifo(true);
+-- Una sola excepción autorizada, para ver en el detalle de la orden el aviso de
+-- "pedidos que se adelantaron" (sql/fila_talleres_orden.sql): las toallas del Hotel
+-- Real pasan antes en Bordado que el bordado de polos de Agroindustrias (más antiguo).
+-- (El folio se busca antes: la función desactiva triggers de ordenes y no puede haber
+-- una consulta abierta sobre esa tabla en la misma sentencia.)
+do $$
+declare
+  v_urgentes text[];
+begin
+  select array_agg(x.folio) into v_urgentes from (
+    select o.folio from public.ordenes o join public.clientes c on c.id = o.cliente_id
+      join public.estados_orden e on e.id = o.estado_id
+     where c.razon_social like 'HOTEL REAL DE SALTILLO%' and e.nombre not in ('Entregada', 'Cancelada')
+     order by o.created_at limit 1) x;
+  perform private.demo_turnos_fifo(true, p_urgentes => coalesce(v_urgentes, '{}'));
+end $$;
 
 do $$
 declare
@@ -1616,6 +1632,379 @@ begin
    where notas like '%su pedido va con 2 días de atraso%';
 end $$;
 
+-- La excepción queda explicada: quién la autorizó, el aviso a Bordado y el costo para
+-- la orden que se recorrió.
+do $$
+declare
+  c_bordado constant uuid := 'ba179d4f-9a10-4573-ae4c-9528c9dc44a7';
+  v_urg record;
+  v_rec record;
+  v_dany uuid := (select id from public.usuarios where username = 'Dany');
+begin
+  select o.id, o.folio, o.vendedor_id, pt.fecha_inicio into v_urg
+    from public.ordenes o join public.clientes c on c.id = o.cliente_id
+    join public.orden_detalles d on d.orden_id = o.id
+    join public.produccion_taller pt on pt.orden_detalle_id = d.id and pt.taller_id = c_bordado
+   where c.razon_social like 'HOTEL REAL DE SALTILLO%' and pt.fecha_inicio is not null
+   order by o.created_at desc limit 1;
+  if v_urg.id is null then
+    return;
+  end if;
+  -- La orden más antigua (ya lista para Bordado) a la que se le adelantó.
+  select o.id, o.folio, o.vendedor_id into v_rec
+    from public.ordenes o join public.orden_detalles d on d.orden_id = o.id
+    join public.produccion_taller pt on pt.orden_detalle_id = d.id and pt.taller_id = c_bordado
+   where o.created_at < (select created_at from public.ordenes where id = v_urg.id)
+     and o.id <> v_urg.id
+     and (pt.fecha_inicio is null or pt.fecha_inicio > v_urg.fecha_inicio)
+     and not exists (select 1 from public.produccion_taller a where a.orden_detalle_id = d.id
+                       and a.taller_id <> c_bordado and (a.fecha_fin is null or a.fecha_fin > v_urg.fecha_inicio))
+   order by o.created_at desc limit 1;
+
+  delete from public.comentarios_orden where comentario like 'Autorizado: estas toallas pasan antes en Bordado%'
+     or comentario like 'Se recorrió el bordado por las toallas del Hotel Real%';
+  insert into public.comentarios_orden (orden_id, usuario_id, comentario, created_at, visibilidad)
+  values (v_urg.id, v_dany,
+          'Autorizado: estas toallas pasan antes en Bordado. El hotel adelantó la apertura de su ala nueva y las necesita para la inauguración.',
+          v_urg.fecha_inicio - interval '15 hours', 'interno');
+  if v_rec.id is not null then
+    insert into public.comentarios_orden (orden_id, usuario_id, comentario, created_at, visibilidad)
+    values (v_rec.id, v_rec.vendedor_id,
+            format('Se recorrió el bordado por las toallas del Hotel Real (%s), autorizadas por Dany. Ya avisé al cliente que la entrega se mueve.', v_urg.folio),
+            v_urg.fecha_inicio + interval '2 hours', 'interno');
+  end if;
+
+  delete from public.notificaciones where titulo = 'Cambio de prioridad en bordado';
+  insert into public.notificaciones (envio_id, destinatario_id, destinatario_nombre, remitente_id, remitente_nombre, titulo, mensaje, enlace, created_at, leida_at)
+  select gen_random_uuid(), u.id, u.nombre, v_dany, (select nombre from public.usuarios where id = v_dany),
+         'Cambio de prioridad en bordado',
+         format('La orden %s (toallas del Hotel Real) entra antes%s. Lo autorizó la dirección.', v_urg.folio,
+                case when v_rec.id is not null then ' que la ' || v_rec.folio else '' end),
+         '/talleres/bordado', v_urg.fecha_inicio - interval '14 hours 30 minutes', v_urg.fecha_inicio - interval '30 minutes'
+  from public.usuarios u where u.username in ('Lily', 'Jesús');
+end $$;
+
+-- -----------------------------------------------------------------------------
+-- 11. Mayoreo por rangos y precio mínimo (sql/mayoreo_precio_por_rango.sql)
+--     Rangos de precio por pieza y mínimo de varios productos (unos con ambos, otros
+--     solo rangos o solo mínimo, el resto sin nada) y autorizaciones "debajo del
+--     mínimo": usadas en órdenes ya hechas, una pendiente, una aprobada sin usar y una
+--     rechazada.
+-- -----------------------------------------------------------------------------
+do $s11$
+declare
+  v_hoy date := private.hoy_local();
+  v_dany uuid := (select id from public.usuarios where username = 'Dany');
+  r record;
+  v_id uuid;
+  v_esc jsonb;
+  v_min numeric;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select auth_user_id from public.usuarios where username = 'Dany'), 'role', 'authenticated')::text, true);
+
+  -- Precio de lista (L) = el menor de sus variantes. Rangos al 95/90/85 % y mínimo al
+  -- 80 %, redondeados a $5. El Chaleco Reflectivo tiene rangos más cerrados.
+  for r in
+    select p.id, p.nombre, x.modo, (select min(v.precio) from public.variantes_producto v where v.producto_id = p.id) as lista
+    from (values
+      ('Chaleco Reflectivo', 'chaleco'),
+      ('Camisa Industrial Manga Larga', 'completo'),
+      ('Pantalón Cargo Reforzado', 'completo'),
+      ('Camisa Ejecutiva', 'completo'),
+      ('Overol Completo', 'dos_rangos'),
+      ('Playera Cuello Redondo · Gildan', 'volumen'),
+      ('Playera Tipo Polo · Gildan', 'completo'),
+      ('Playera Tipo Polo · Dry UIS', 'completo'),
+      ('Playera Tipo Polo · Eurocotton', 'completo'),
+      ('Playera Tipo Polo · Máxima (opción 1)', 'solo_rangos'),
+      ('Playera Tipo Polo · Ultra Dry', 'solo_rangos'),
+      ('Blusa de mezclilla 14 oz', 'solo_rangos'),
+      ('Camisa de mezclilla 7.5 oz', 'completo'),
+      ('Chaleco Brigadista Básico', 'volumen'),
+      ('Chamarra de Neopreno · Uniformes Industriales de Saltillo', 'solo_minimo'),
+      ('Camisa / Blusa Corporativa Bilbao · Bibo', 'completo'),
+      ('Camisa / Blusa Corporativa Capri · Bibo', 'solo_minimo')
+    ) x (nombre, modo)
+    join public.productos p on p.nombre = x.nombre
+  loop
+    continue when r.lista is null;
+    v_esc := case r.modo
+      when 'chaleco' then '[{"cantidad_min": 12, "precio": 370}, {"cantidad_min": 50, "precio": 360}, {"cantidad_min": 100, "precio": 355}]'::jsonb
+      when 'completo' then jsonb_build_array(
+        jsonb_build_object('cantidad_min', 12, 'precio', round(r.lista * 0.95 / 5) * 5),
+        jsonb_build_object('cantidad_min', 50, 'precio', round(r.lista * 0.90 / 5) * 5),
+        jsonb_build_object('cantidad_min', 100, 'precio', round(r.lista * 0.85 / 5) * 5))
+      when 'dos_rangos' then jsonb_build_array(
+        jsonb_build_object('cantidad_min', 12, 'precio', round(r.lista * 0.95 / 5) * 5),
+        jsonb_build_object('cantidad_min', 50, 'precio', round(r.lista * 0.90 / 5) * 5))
+      when 'volumen' then jsonb_build_array(
+        jsonb_build_object('cantidad_min', 25, 'precio', round(r.lista * 0.92 / 5) * 5),
+        jsonb_build_object('cantidad_min', 100, 'precio', round(r.lista * 0.85 / 5) * 5),
+        jsonb_build_object('cantidad_min', 500, 'precio', round(r.lista * 0.78 / 5) * 5))
+      when 'solo_rangos' then jsonb_build_array(
+        jsonb_build_object('cantidad_min', 24, 'precio', round(r.lista * 0.93 / 5) * 5),
+        jsonb_build_object('cantidad_min', 72, 'precio', round(r.lista * 0.88 / 5) * 5))
+      else '[]'::jsonb end;
+    v_min := case r.modo
+      when 'chaleco' then 355
+      when 'solo_rangos' then null
+      when 'volumen' then round(r.lista * 0.75 / 5) * 5
+      else round(r.lista * 0.80 / 5) * 5 end;
+    perform public.guardar_mayoreo_producto(r.id, v_esc, v_min);
+  end loop;
+
+  -- Órdenes ya hechas con precio debajo del mínimo: quedan cubiertas por una
+  -- autorización aprobada y usada (si ya tenían una, se le suma lo de debajo del mínimo).
+  for r in
+    select o.id, o.folio, o.vendedor_id, o.cliente_id, c.razon_social, c.email, c.telefono, o.created_at, o.subtotal, o.total, o.fecha_entrega,
+           sum(round((d.cantidad - coalesce(d.cantidad_devuelta, 0)) * (p.precio_minimo - d.precio_unitario), 2)) as falta,
+           string_agg(format('%s a $%s (mínimo $%s)', p.nombre, d.precio_unitario, p.precio_minimo), '; ') as detalle,
+           jsonb_agg(jsonb_build_object('nombre', p.nombre, 'cantidad', d.cantidad, 'precioUnitario', d.precio_unitario,
+                     'precioLista', (select min(v.precio) from public.variantes_producto v where v.producto_id = p.id),
+                     'productoId', p.id, 'varianteId', d.variante_id, 'talla', coalesce(d.talla, ''), 'color', coalesce(d.color, ''),
+                     'marca', '', 'tipoPrenda', coalesce(d.tipo_prenda, 'otro'), 'tipoProduccion', d.tipo_produccion, 'talleres', '[]'::jsonb,
+                     'requiereBordado', false, 'bordadoUbicacion', 'pecho_izquierdo', 'bordadoColores', '', 'bordadoNotas', '')) as productos
+    from public.orden_detalles d
+    join public.productos p on p.id = d.producto_id and p.precio_minimo is not null
+    join public.ordenes o on o.id = d.orden_id
+    join public.clientes c on c.id = o.cliente_id
+    where d.precio_unitario < p.precio_minimo
+    group by o.id, c.razon_social, c.email, c.telefono
+  loop
+    select a.id into v_id from public.autorizaciones_venta a where a.orden_id = r.id and a.estado = 'aprobada' limit 1;
+    if v_id is not null then
+      update public.autorizaciones_venta
+         set bajo_minimo = r.falta,
+             motivo_bloqueo = concat_ws(' ', motivo_bloqueo, format('Precio debajo del mínimo: %s.', r.detalle))
+       where id = v_id and bajo_minimo is null;
+    else
+      insert into public.autorizaciones_venta
+        (solicitante_id, cliente_id, cliente_nombre, bajo_minimo, subtotal, total, motivo_bloqueo, justificacion, captura,
+         estado, resuelta_por, resuelta_at, comentario, vence, orden_id, usada_at, created_at)
+      values
+        (r.vendedor_id, r.cliente_id, r.razon_social, r.falta, r.subtotal, r.total,
+         format('Precio debajo del mínimo: %s. Pide autorización al administrador.', r.detalle),
+         'Compra de volumen para toda la plantilla; el cliente tenía cotización de la competencia más baja.',
+         jsonb_build_object('cliente', r.razon_social, 'clienteEmail', coalesce(r.email, ''), 'clienteTelefono', coalesce(r.telefono, ''),
+                            'fechaEntrega', r.fecha_entrega, 'metodoPago', 'Transferencia', 'anticipo', 0, 'descuento', 0, 'notas', '',
+                            'productos', r.productos),
+         'aprobada', v_dany, r.created_at - interval '40 minutes', 'Solo por este pedido; para la siguiente compra va el precio de rango.',
+         (r.created_at at time zone 'America/Monterrey')::date + 7, r.id, r.created_at, r.created_at - interval '1 hour 30 minutes');
+    end if;
+  end loop;
+
+  -- Solicitudes nuevas (por las funciones del sistema, con sus avisos).
+  delete from public.notificaciones where mensaje like '%Debajo del precio mínimo%';
+  delete from public.autorizaciones_venta where orden_id is null and bajo_minimo is not null;
+
+  -- Pendiente: Fernanda, 40 camisas ejecutivas a $340 (mínimo $360).
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select auth_user_id from public.usuarios where username = 'Fer'), 'role', 'authenticated')::text, true);
+  select public.solicitar_autorizacion_venta(
+    c.razon_social, null, null, 13600, 15776,
+    'Precio debajo del mínimo: Camisa Ejecutiva a $340.00 (mínimo $360.00). Pide autorización al administrador.',
+    'Es para toda la plantilla de meseros (40) y quieren repetir cada 6 meses; con $340 cerramos hoy.',
+    jsonb_build_object('cliente', c.razon_social, 'clienteEmail', coalesce(c.email, ''), 'clienteTelefono', coalesce(c.telefono, ''),
+      'fechaEntrega', v_hoy + 10, 'metodoPago', 'Transferencia', 'anticipo', 7888, 'descuento', 0, 'notas', '',
+      'productos', jsonb_build_array(jsonb_build_object('nombre', p.nombre, 'cantidad', 40, 'precioUnitario', 340,
+        'precioLista', (select min(v.precio) from public.variantes_producto v where v.producto_id = p.id),
+        'productoId', p.id, 'varianteId', (select v.id from public.variantes_producto v where v.producto_id = p.id order by v.talla limit 1),
+        'talla', 'M', 'color', 'Blanco', 'marca', '', 'tipoPrenda', 'camisa', 'tipoProduccion', 'directa', 'talleres', '[]'::jsonb,
+        'requiereBordado', false, 'bordadoUbicacion', 'pecho_izquierdo', 'bordadoColores', '', 'bordadoNotas', ''))),
+    800)
+  into v_id
+  from public.clientes c, public.productos p
+  where c.razon_social like 'RESTAURANTE EL FOGÓN%' and p.nombre = 'Camisa Ejecutiva';
+  update public.autorizaciones_venta set created_at = ((v_hoy + time '09:50') at time zone 'America/Monterrey') where id = v_id;
+  update public.notificaciones set created_at = ((v_hoy + time '09:50') at time zone 'America/Monterrey')
+   where mensaje like '%Debajo del precio mínimo: $800.00%';
+
+  -- Aprobada y vigente (sin usar): Ángel, 25 overoles a $650 (mínimo $680).
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select auth_user_id from public.usuarios where username = 'Ángel'), 'role', 'authenticated')::text, true);
+  select public.solicitar_autorizacion_venta(
+    c.razon_social, null, null, 16250, 18850,
+    'Precio debajo del mínimo: Overol Completo a $650.00 (mínimo $680.00). Pide autorización al administrador.',
+    'Cliente de recompra; la mina pide 25 overoles extra para personal de nuevo ingreso.',
+    jsonb_build_object('cliente', c.razon_social, 'clienteEmail', coalesce(c.email, ''), 'clienteTelefono', coalesce(c.telefono, ''),
+      'fechaEntrega', v_hoy + 12, 'metodoPago', 'Transferencia', 'anticipo', 9425, 'descuento', 0, 'notas', '',
+      'productos', jsonb_build_array(jsonb_build_object('nombre', p.nombre, 'cantidad', 25, 'precioUnitario', 650,
+        'precioLista', (select min(v.precio) from public.variantes_producto v where v.producto_id = p.id),
+        'productoId', p.id, 'varianteId', (select v.id from public.variantes_producto v where v.producto_id = p.id order by v.talla limit 1),
+        'talla', 'L', 'color', 'Azul marino', 'marca', '', 'tipoPrenda', 'overol', 'tipoProduccion', 'directa', 'talleres', '[]'::jsonb,
+        'requiereBordado', false, 'bordadoUbicacion', 'pecho_izquierdo', 'bordadoColores', '', 'bordadoNotas', ''))),
+    750)
+  into v_id
+  from public.clientes c, public.productos p
+  where c.razon_social like 'MINERA SIERRA MADRE%' and p.nombre = 'Overol Completo';
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select auth_user_id from public.usuarios where username = 'Dany'), 'role', 'authenticated')::text, true);
+  perform public.resolver_autorizacion_venta(v_id, true, 'Va por ser recompra; en la próxima ofrécele $765 desde 50 piezas.', null, null, 7);
+  update public.autorizaciones_venta
+     set created_at = (((v_hoy - 1) + time '16:20') at time zone 'America/Monterrey'),
+         resuelta_at = (((v_hoy - 1) + time '17:05') at time zone 'America/Monterrey')
+   where id = v_id;
+  update public.notificaciones set created_at = (((v_hoy - 1) + time '16:20') at time zone 'America/Monterrey')
+   where mensaje like '%Debajo del precio mínimo: $750.00%' and titulo like 'Autorización solicitada%';
+  update public.notificaciones set leida_at = created_at + interval '40 minutes'
+   where mensaje like '%Debajo del precio mínimo: $750.00%' and titulo like 'Autorización solicitada%';
+  update public.notificaciones set created_at = (((v_hoy - 1) + time '17:05') at time zone 'America/Monterrey')
+   where mensaje like '%Debajo del precio mínimo: $750.00%' and titulo like 'Autorización aprobada%';
+
+  -- Rechazada: Karla, 30 chalecos reflectivos a $320 (mínimo $355).
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select auth_user_id from public.usuarios where username = 'Karla'), 'role', 'authenticated')::text, true);
+  select public.solicitar_autorizacion_venta(
+    c.razon_social, null, null, 9600, 11136,
+    'Precio debajo del mínimo: Chaleco Reflectivo a $320.00 (mínimo $355.00). Pide autorización al administrador.',
+    'El hotel dice que en otro lado se los dejan en $320.',
+    jsonb_build_object('cliente', c.razon_social, 'clienteEmail', coalesce(c.email, ''), 'clienteTelefono', coalesce(c.telefono, ''),
+      'fechaEntrega', v_hoy + 8, 'metodoPago', 'Efectivo', 'anticipo', 0, 'descuento', 0, 'notas', '',
+      'productos', jsonb_build_array(jsonb_build_object('nombre', p.nombre, 'cantidad', 30, 'precioUnitario', 320,
+        'precioLista', (select min(v.precio) from public.variantes_producto v where v.producto_id = p.id),
+        'productoId', p.id, 'varianteId', (select v.id from public.variantes_producto v where v.producto_id = p.id order by v.talla limit 1),
+        'talla', 'G', 'color', 'Verde', 'marca', '', 'tipoPrenda', 'chaleco', 'tipoProduccion', 'directa', 'talleres', '[]'::jsonb,
+        'requiereBordado', false, 'bordadoUbicacion', 'pecho_izquierdo', 'bordadoColores', '', 'bordadoNotas', ''))),
+    1050)
+  into v_id
+  from public.clientes c, public.productos p
+  where c.razon_social like 'HOTEL REAL DE SALTILLO%' and p.nombre = 'Chaleco Reflectivo';
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', (select auth_user_id from public.usuarios where username = 'Dany'), 'role', 'authenticated')::text, true);
+  perform public.resolver_autorizacion_venta(v_id, false,
+    'El mínimo ya considera el volumen. Ofrécele $370 desde 12 piezas o $360 si sube a 50.');
+  update public.autorizaciones_venta
+     set created_at = (((v_hoy - 3) + time '11:40') at time zone 'America/Monterrey'),
+         resuelta_at = (((v_hoy - 3) + time '12:15') at time zone 'America/Monterrey')
+   where id = v_id;
+  update public.notificaciones set created_at = (((v_hoy - 3) + time '11:40') at time zone 'America/Monterrey'),
+         leida_at = (((v_hoy - 3) + time '11:52') at time zone 'America/Monterrey')
+   where mensaje like '%Debajo del precio mínimo: $1,050.00%';
+  update public.notificaciones set created_at = (((v_hoy - 3) + time '12:15') at time zone 'America/Monterrey'),
+         leida_at = (((v_hoy - 3) + time '12:30') at time zone 'America/Monterrey')
+   where titulo like 'Autorización rechazada%' and mensaje like '%El mínimo ya considera el volumen%';
+
+  perform set_config('request.jwt.claims', '', true);
+end $s11$;
+
+-- -----------------------------------------------------------------------------
+-- 12. Horarios por día (sql/horarios_por_dia.sql): hora de comida en los horarios del
+--     personal y checadas del personal de ventas según su horario mixto (sede de cada
+--     día), con sus retardos y su prenómina. Requiere haber corrido ese script.
+-- -----------------------------------------------------------------------------
+do $s12$
+declare
+  v_hoy date := private.hoy_local();
+  v_ahora time := (now() at time zone 'America/Monterrey')::time;
+  v_admin uuid := (select id from public.usuarios where username = 'Dany');
+  v_emps uuid[];
+  r record;
+begin
+  -- Hora de comida de lunes a viernes (los sábados son medio día, sin comida).
+  update public.horario_dias hd set comida_inicio = x.ci::time, comida_fin = x.cf::time
+    from public.horarios h,
+         (values ('Establecimiento', '14:00', '15:00'),
+                 ('Taller de Costura', '13:00', '14:00'),
+                 ('Bordado - turno diurno', '12:00', '12:30'),
+                 ('Bordado - turno vespertino', '16:30', '17:00')) x (nombre, ci, cf)
+   where h.id = hd.horario_id and h.nombre = x.nombre and hd.dia_semana between 1 and 5 and hd.comida_inicio is null;
+
+  -- Personal de ventas: sus checadas se rehacen con el horario de ventas.
+  v_emps := array(select e.id from public.empleados e join public.horarios h on h.id = e.horario_id
+                   where h.nombre like 'Ventas –%' and e.activo and e.asistencia_desde is not null);
+  if cardinality(v_emps) = 0 then
+    raise notice 'No hay personal con horario de ventas: corre primero sql/horarios_por_dia.sql';
+    return;
+  end if;
+  delete from public.incidencias where empleado_id = any (v_emps) and tipo = 'retardo' and origen = 'checador';
+  delete from public.checadas where empleado_id = any (v_emps);
+
+  create temp table s12_dias on commit drop as
+  select e.id as empleado_id, f::date as fecha, hd.hora_entrada, hd.hora_salida,
+         coalesce(hd.sede_id, h.sede_id) as sede_id,
+         abs(hashtext(e.id::text || f::date::text || 'ventas')) as h
+  from public.empleados e
+  join public.horarios h on h.id = e.horario_id
+  cross join generate_series(e.asistencia_desde, v_hoy, interval '1 day') f
+  join public.horario_dias hd on hd.horario_id = e.horario_id and hd.dia_semana = extract(isodow from f)
+  where e.id = any (v_emps)
+    and not exists (select 1 from public.dias_inhabiles di where di.fecha = f::date)
+    and not exists (select 1 from public.vacaciones v where v.empleado_id = e.id and f::date between v.fecha_inicio and v.fecha_fin)
+    and not exists (select 1 from public.incidencias i where i.empleado_id = e.id and f::date between i.fecha_inicio and i.fecha_fin);
+
+  -- Entrada: unos minutos antes; de vez en cuando tarde (10 a 30 min).
+  insert into public.checadas (empleado_id, sede_id, tipo, fecha, fecha_hora, latitud, longitud, precision_m, distancia_m, origen, registrado_por, notas, created_at)
+  select d.empleado_id, d.sede_id, 'entrada', d.fecha,
+         ((d.fecha + d.hora_entrada) at time zone 'America/Monterrey') + make_interval(mins => case when d.h % 9 = 0 then 10 + d.h % 21 else -(d.h % 12) end),
+         case when d.h % 19 = 0 then null else 25.4232 end, case when d.h % 19 = 0 then null else -101.0053 end,
+         case when d.h % 19 = 0 then null else 8 + d.h % 7 end, case when d.h % 19 = 0 then null else 4 + d.h % 25 end,
+         case when d.h % 19 = 0 then 'manual' else 'qr' end, case when d.h % 19 = 0 then v_admin end,
+         case when d.h % 19 = 0 then 'Llegó a visitar un cliente antes; lo registró la administración.' end,
+         ((d.fecha + d.hora_entrada) at time zone 'America/Monterrey')
+  from s12_dias d
+  where d.fecha < v_hoy or v_ahora >= d.hora_entrada;
+  -- Salida: unos minutos después (hoy solo si ya pasó la hora).
+  insert into public.checadas (empleado_id, sede_id, tipo, fecha, fecha_hora, latitud, longitud, precision_m, distancia_m, origen, created_at)
+  select d.empleado_id, d.sede_id, 'salida', d.fecha,
+         ((d.fecha + d.hora_salida) at time zone 'America/Monterrey') + make_interval(mins => (d.h / 7) % 12),
+         25.4232, -101.0053, 10, 9, 'qr', ((d.fecha + d.hora_salida) at time zone 'America/Monterrey')
+  from s12_dias d
+  where (d.fecha < v_hoy or v_ahora >= d.hora_salida) and d.h % 37 <> 0;
+
+  -- Un sábado Fernanda escaneó el QR del Taller de Costura en vez del Establecimiento.
+  update public.checadas c set sede_id = (select id from public.sedes where nombre = 'Taller de Costura'), distancia_m = 6
+   where c.id = (select c2.id from public.checadas c2 join public.empleados e on e.id = c2.empleado_id
+                  where e.nombre like 'Fernanda Yosselin Vanegas%' and c2.tipo = 'entrada' and c2.origen = 'qr'
+                    and extract(isodow from c2.fecha) = 6 and c2.fecha < v_hoy
+                  order by c2.fecha desc limit 1);
+
+  -- Retardos: los evalúa el sistema igual que al checar (horario del día y tolerancia).
+  for r in select c.id, c.fecha_hora from public.checadas c where c.empleado_id = any (v_emps) and c.tipo = 'entrada' order by c.fecha_hora loop
+    perform private.evaluar_entrada(r.id);
+  end loop;
+  update public.incidencias i set created_at = c.fecha_hora
+    from public.checadas c where c.id = i.checada_id and i.empleado_id = any (v_emps) and i.tipo = 'retardo';
+
+  -- Prenóminas: días laborables, retardos y conceptos de ventas con su horario
+  -- (Karla ya no trabaja sábado: 5 días + 2 de descanso, mismo sueldo semanal).
+  update public.prenominas p set filas = (
+    select jsonb_agg(case when (f->>'empleado_id')::uuid = any (v_emps) then
+             f || jsonb_build_object(
+               'laborables', s.lab, 'pagados', s.lab - s.nopag, 'faltas', s.faltas, 'no_pagados', s.nopag,
+               'retardos', s.ret, 'minutos_retardo', s.min,
+               'conceptos', jsonb_build_array(
+                 jsonb_build_object('clave', 'sueldo', 'concepto', 'Sueldo (días pagados)', 'dias', s.lab - s.nopag,
+                                    'importe', round((s.lab - s.nopag) * s.sd, 2)),
+                 jsonb_build_object('clave', 'septimo',
+                                    'concepto', case when s.nopag > 0 then format('Descanso semanal proporcional (%s/%s)', s.lab - s.nopag, s.lab) else 'Descanso semanal' end,
+                                    'dias', round((7 - s.lab) * (s.lab - s.nopag)::numeric / s.lab, 2),
+                                    'importe', round((7 - s.lab) * s.sd * (s.lab - s.nopag) / s.lab, 2))),
+               'total', round((s.lab - s.nopag) * s.sd + (7 - s.lab) * s.sd * (s.lab - s.nopag) / s.lab, 2) + coalesce((f->>'ajuste')::numeric, 0))
+           else f end order by f->>'nombre')
+    from jsonb_array_elements(p.filas) f
+    left join lateral (
+      select e.salario_diario as sd,
+             (select count(*) from generate_series(p.inicio, p.inicio + 6, interval '1 day') g
+               join public.horario_dias hd on hd.horario_id = e.horario_id and hd.dia_semana = extract(isodow from g))::int as lab,
+             (select count(*) from generate_series(p.inicio, p.inicio + 6, interval '1 day') g
+               join public.horario_dias hd on hd.horario_id = e.horario_id and hd.dia_semana = extract(isodow from g)
+              where exists (select 1 from public.incidencias i where i.empleado_id = e.id
+                              and i.tipo in ('falta_injustificada', 'permiso_sin_goce', 'suspension')
+                              and g::date between i.fecha_inicio and i.fecha_fin))::int as nopag,
+             (select count(*) from generate_series(p.inicio, p.inicio + 6, interval '1 day') g
+              where exists (select 1 from public.incidencias i where i.empleado_id = e.id and i.tipo = 'falta_injustificada'
+                              and g::date between i.fecha_inicio and i.fecha_fin))::int as faltas,
+             (select count(*) from public.incidencias i where i.empleado_id = e.id and i.tipo = 'retardo'
+               and i.fecha_inicio between p.inicio and p.inicio + 6)::int as ret,
+             (select coalesce(sum(i.minutos_retardo), 0) from public.incidencias i where i.empleado_id = e.id and i.tipo = 'retardo'
+               and i.fecha_inicio between p.inicio and p.inicio + 6)::int as min
+      from public.empleados e where e.id = (f->>'empleado_id')::uuid
+    ) s on true)
+  where p.filas @? '$[*].empleado_id';
+  update public.prenominas p set total = (select sum((f->>'total')::numeric) from jsonb_array_elements(p.filas) f);
+end $s12$;
+
 -- Resumen de lo sembrado.
 select 'ordenes' tabla, count(*) from public.ordenes
 union all select 'cotizaciones', count(*) from public.cotizaciones
@@ -1624,4 +2013,6 @@ union all select 'devoluciones', count(*) from public.devoluciones
 union all select 'cfdis', count(*) from public.cfdis
 union all select 'reportes_produccion', count(*) from public.reportes_produccion
 union all select 'checadas', count(*) from public.checadas
-union all select 'prenominas', count(*) from public.prenominas;
+union all select 'prenominas', count(*) from public.prenominas
+union all select 'escalas_mayoreo', count(*) from public.escalas_mayoreo
+union all select 'autorizaciones bajo mínimo', count(*) from public.autorizaciones_venta where bajo_minimo is not null;

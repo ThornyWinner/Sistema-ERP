@@ -24,12 +24,15 @@
 -- =============================================================================
 
 drop function if exists private.demo_turnos_fifo(boolean);
+drop function if exists private.demo_turnos_fifo(boolean, jsonb, jsonb, integer);
 create or replace function private.demo_turnos_fifo(
   p_aplicar boolean default false,
   -- Lugares simultáneos por taller (personas/máquinas) y piezas por día de cada lugar.
   c_lugares jsonb default '{"diseno": 1, "sublimacion": 1, "corte": 1, "costura": 3, "bordado": 2}',
   c_ritmo jsonb default '{"sublimacion": 40, "corte": 25, "costura": 12, "bordado": 15}',
-  c_dias_diseno integer default 2)
+  c_dias_diseno integer default 2,
+  -- Folios con prioridad autorizada: entran antes que las más antiguas (excepción al FIFO).
+  p_urgentes text[] default '{}')
 returns table (turno integer, folio text, taller text, piezas integer, inicio date, fin date, estado text, entrega date)
 language plpgsql
 set search_path = public, private
@@ -85,7 +88,7 @@ begin
         for r in select p.* from fifo_pasos p
                   where p.taller = t and p.ini is null and p.o_dia <= d
                     and not exists (select 1 from fifo_pasos q where q.det_id = p.det_id and q.seq < p.seq and (q.fin is null or q.fin >= d))
-                  order by p.o_dia, p.folio, p.det_created
+                  order by (p.folio = any(p_urgentes)) desc, p.o_dia, p.folio, p.det_created
                   limit greatest(v_libres, 0) loop
           f := d; v_k := 1;
           while v_k < r.dur loop
@@ -239,4 +242,4 @@ begin
   order by p.o_dia, p.folio, p.det_created, p.seq;
 end $$;
 
-revoke all on function private.demo_turnos_fifo(boolean, jsonb, jsonb, integer) from public, anon, authenticated;
+revoke all on function private.demo_turnos_fifo(boolean, jsonb, jsonb, integer, text[]) from public, anon, authenticated;
