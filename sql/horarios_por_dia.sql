@@ -15,8 +15,8 @@
 --   · public.registrar_checada_manual: la checada queda en la sede de ese día.
 --
 -- Y se crean los horarios de ventas (diciembre 2026):
---   · Fernanda Vanegas: L-V 8:00-17:00 en Taller de Costura (comida 13-14) y
---                       sábado 10:00-14:00 en Establecimiento.
+--   · Fernanda Vanegas: L-J 8:00-17:00 y viernes 8:00-16:00 en Taller de Costura
+--                       (comida 13-14) y sábado 8:00-12:00 en Establecimiento.
 --   · Karla Flores:     L-V 9:00-18:30 en Establecimiento (comida 14-15).
 --   · Ángel Salas:      L-V 9:00-17:00 (comida 13-14) y sábado 10:00-14:00, en Establecimiento.
 --
@@ -179,9 +179,11 @@ begin
     delete from public.horario_dias where horario_id = v_h;
     if r.nombre = 'Ventas – Fernanda Vanegas' then
       insert into public.horario_dias (horario_id, dia_semana, hora_entrada, hora_salida, sede_id, comida_inicio, comida_fin)
-      select v_h, d, '08:00'::time, '17:00'::time, null::uuid, '13:00'::time, '14:00'::time from generate_series(1, 5) d
+      select v_h, d, '08:00'::time, '17:00'::time, null::uuid, '13:00'::time, '14:00'::time from generate_series(1, 4) d
       union all
-      select v_h, 6, '10:00'::time, '14:00'::time, v_est, null, null;
+      select v_h, 5, '08:00'::time, '16:00'::time, null::uuid, '13:00'::time, '14:00'::time
+      union all
+      select v_h, 6, '08:00'::time, '12:00'::time, v_est, null, null;
     elsif r.nombre = 'Ventas – Karla Flores' then
       insert into public.horario_dias (horario_id, dia_semana, hora_entrada, hora_salida, sede_id, comida_inicio, comida_fin)
       select v_h, d, '09:00'::time, '18:30'::time, null::uuid, '14:00'::time, '15:00'::time from generate_series(1, 5) d;
