@@ -42,3 +42,8 @@ desktop.ini
 # Archivos de muestra que genera scripts/datos_prueba_disenos.mjs
 muestras_revision/
 muestras_disenos/
+
+# Diseños reales de la computadora de Diseño (pesan ~30 GB y son trabajos de clientes:
+# el repositorio es público). Ahí viven también su manifiesto y los archivos preparados
+# que usa scripts/datos_prueba_disenos_reales.mjs.
+Disenos_Extraidos/
