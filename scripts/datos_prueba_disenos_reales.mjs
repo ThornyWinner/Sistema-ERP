@@ -391,6 +391,13 @@ async function crear() {
       // Lista de tallas con nombre y número a estampar
       if (p.lista_tallas) {
         const lt = p.lista_tallas;
+        // La base no deja repetir nombre (sin importar mayúsculas) dentro de una lista.
+        const vistos = new Set();
+        for (const [nombre] of lt.jugadores) {
+          const k = nombre.trim().toLowerCase();
+          if (vistos.has(k)) throw new Error(`Lista "${lt.titulo}": el nombre "${nombre}" está repetido (cada persona va una vez).`);
+          vistos.add(k);
+        }
         const conNombre = lt.jugadores.some((j) => j[2]);
         const conNumero = lt.jugadores.some((j) => j[3]);
         const lista = ok(
