@@ -116,7 +116,7 @@ export function ChecklistBocetoDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !guardando && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Checklist del boceto v{datos.version}</DialogTitle>
           <DialogDescription>{datos.titulo}</DialogDescription>

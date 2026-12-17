@@ -22,7 +22,7 @@ export default function PlantillasProductoDialog({ datos, onClose }: { datos: Da
 
   return (
     <Dialog open={!!datos} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileStack className="w-5 h-5 text-primary" /> Plantillas · {datos ? etiquetaTipoPrenda(datos.tipoPrenda) : ""}

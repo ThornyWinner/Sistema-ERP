@@ -136,7 +136,7 @@ function ClienteGaleriaDialog({
 
   return (
     <Dialog open={!!trabajo} onOpenChange={(o) => !o && !guardando && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{trabajo?.cliente}</DialogTitle>
           <DialogDescription>Aplica a todos los diseños de este cliente en la galería.</DialogDescription>

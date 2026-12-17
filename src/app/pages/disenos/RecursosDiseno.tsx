@@ -443,7 +443,7 @@ function RecursoDialog({
 
   return (
     <Dialog open={!!edicion} onOpenChange={(o) => !o && !guardando && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {nuevo ? (categoria === "fuente" ? "Subir fuente" : "Subir elemento") : `Editar «${edicion?.modo === "editar" ? edicion.r.nombre : ""}»`}

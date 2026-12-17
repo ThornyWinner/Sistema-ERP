@@ -790,7 +790,7 @@ function RespuestaDialog({
 
   return (
     <Dialog open={!!datos} onOpenChange={(o) => !o && !guardando && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Respuesta del cliente · versión {datos?.propuesta.version}</DialogTitle>
           <DialogDescription>

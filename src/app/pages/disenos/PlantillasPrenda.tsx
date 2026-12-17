@@ -314,7 +314,7 @@ function PlantillaDialog({ edicion, onClose, onGuardado }: { edicion: Edicion | 
 
   return (
     <Dialog open={!!edicion} onOpenChange={(o) => !o && !guardando && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {modo === "nueva" ? "Subir plantilla" : modo === "editar" ? "Editar plantilla" : `Nueva versión de «${edicion?.modo === "version" ? edicion.p.nombre : ""}»`}
