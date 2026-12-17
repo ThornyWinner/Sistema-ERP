@@ -347,9 +347,11 @@ async function crear() {
             respuesta_comentarios: v.comentarios ?? null, respuesta_motivos: v.motivos ?? null, respuesta_marcas: v.marcas ?? null,
             respuesta_registrada_at: hace(v.respuesta), respuesta_registrada_por: v.canal === "enlace" ? null : vendedor.id,
           });
-        if (v.checklist) {
-          const marcadas = v.checklist === "completo" ? clavesChecklist : v.checklist;
-          fila.checklist = Object.fromEntries(clavesChecklist.map((k) => [k, { ok: marcadas.includes(k), auto: false }]));
+        // "pendiente": versión subida que Diseño aún no palomea (el vendedor no la puede enviar).
+        // La app solo guarda el checklist completo, así que no hay checklist a medias.
+        if (v.checklist && v.checklist !== "pendiente") {
+          if (v.checklist !== "completo") throw new Error(`Versión ${i + 1} de ${p.descripcion}: checklist va "completo" o "pendiente".`);
+          fila.checklist = Object.fromEntries(clavesChecklist.map((k) => [k, { ok: true, auto: false }]));
           fila.checklist_por = disenador?.id ?? null;
           fila.checklist_at = hace((v.enviada ?? 0.1) + 0.05);
         }
