@@ -32,6 +32,7 @@ import {
   UserRound,
   XCircle,
   ClipboardCheck,
+  Shirt,
 } from "lucide-react";
 import { contextoChecklist } from "../../lib/checklistBoceto";
 import type { Orden, ProductoOrden } from "../../data/modelo";
@@ -97,6 +98,8 @@ import {
   type PropuestaDiseno,
 } from "../../lib/disenos";
 import MotivosRechazo from "./MotivosRechazo";
+import EstampadoDialog from "./EstampadoDialog";
+import { useOrdenesConEstampado, useOrdenesEstampadoSinConfirmar } from "../../lib/estampado";
 
 interface Envio {
   propuesta: PropuestaDiseno;
@@ -173,6 +176,12 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
   const [comparar, setComparar] = useState<DatosComparacion | null>(null);
   /** Enlace para que el cliente suba sus archivos (mensaje abierto). */
   const [pedido, setPedido] = useState<string | null>(null);
+  // Nombres y números de las listas de tallas: aquí el vendedor los revisa y registra que el
+  // cliente los confirmó por otro medio (el tablero de Diseño no es para vendedores).
+  const [verNombres, setVerNombres] = useState(false);
+  const [recargaNombres, setRecargaNombres] = useState(0);
+  const conEstampado = useOrdenesConEstampado(productos.length > 0).has(orden.id);
+  const nombresSinConfirmar = useOrdenesEstampadoSinConfirmar(conEstampado, recargaNombres).has(orden.id);
   const [preparandoArchivos, setPreparandoArchivos] = useState(false);
   // Rondas de cambios: las que pasan de las incluidas se pueden cobrar o bonificar.
   const { parametros } = useParametrosDiseno();
@@ -312,6 +321,18 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Palette className="w-5 h-5 text-primary" /> Aprobación del diseño
+          {conEstampado && productos[0] && (
+            <Button
+              size="sm"
+              variant="outline"
+              className={`ml-auto gap-2 ${nombresSinConfirmar ? "border-status-pending-text/50 text-status-pending-text" : ""}`}
+              title={nombresSinConfirmar ? "El cliente aún no confirma la ortografía" : undefined}
+              onClick={() => setVerNombres(true)}
+            >
+              <Shirt className="w-4 h-4" /> Nombres y números
+              {nombresSinConfirmar && <span className="font-semibold">· sin confirmar</span>}
+            </Button>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -593,6 +614,14 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
           );
         })}
       </CardContent>
+
+      <EstampadoDialog
+        datos={verNombres && productos[0] ? { orden, producto: productos[0] } : null}
+        onClose={() => {
+          setVerNombres(false);
+          setRecargaNombres((n) => n + 1);
+        }}
+      />
 
       <SubirBocetoDialog
         destino={
