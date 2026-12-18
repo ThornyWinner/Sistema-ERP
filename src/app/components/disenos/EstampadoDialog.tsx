@@ -199,13 +199,15 @@ function PrendaEstampado({
   const repetidos = numerosRepetidos(filas);
   const config = lista.config[prenda.clave];
   const [registrando, setRegistrando] = useState(false);
+  /** Nota de cómo confirmó el cliente; null = el formulario está cerrado. */
+  const [nota, setNota] = useState<string | null>(null);
 
   const registrar = async () => {
-    const nota = window.prompt("¿Cómo lo confirmó el cliente? (opcional, p. ej. «por WhatsApp con Laura»)", "");
     if (nota === null) return;
     setRegistrando(true);
     try {
       onConfig(await confirmarEstampadoInterno(lista.listaId, prenda.clave, nota.trim() || undefined));
+      setNota(null);
       toast.success("Confirmación registrada");
     } catch (e: any) {
       toast.error("No se pudo registrar", { description: e?.message });
@@ -266,12 +268,45 @@ function PrendaEstampado({
           Alguien cambió nombres, números o tallas después de que el cliente confirmó; hay que pedir la revisión otra vez.
         </p>
       )}
-      {registraConfirmacion && config && config.estado !== "confirmado" && config.estado !== "sin_personas" && (
-        <button type="button" className={`${boton} text-xs`} disabled={registrando} onClick={registrar}>
-          {registrando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} El cliente ya lo
-          confirmó por otro medio
-        </button>
-      )}
+      {registraConfirmacion && config && config.estado !== "confirmado" && config.estado !== "sin_personas" &&
+        (nota === null ? (
+          <button type="button" className={`${boton} text-xs`} onClick={() => setNota("")}>
+            <CheckCircle2 className="w-3.5 h-3.5" /> El cliente ya lo confirmó por otro medio
+          </button>
+        ) : (
+          <form
+            className="space-y-2 rounded-lg border border-border bg-secondary/40 p-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void registrar();
+            }}
+          >
+            <label htmlFor={`nota-confirmacion-${lista.listaId}-${prenda.clave}`} className="block text-sm font-medium">
+              ¿Cómo lo confirmó el cliente? <span className="font-normal text-muted-foreground">(opcional)</span>
+            </label>
+            <input
+              id={`nota-confirmacion-${lista.listaId}-${prenda.clave}`}
+              autoFocus
+              maxLength={200}
+              value={nota}
+              onChange={(e) => setNota(e.target.value)}
+              placeholder="Por WhatsApp con Laura"
+              className="h-9 w-full rounded-md border border-border bg-card px-3 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" className={boton} disabled={registrando} onClick={() => setNota(null)}>
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={registrando}
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+              >
+                {registrando ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} Registrar confirmación
+              </button>
+            </div>
+          </form>
+        ))}
 
       {(faltan > 0 || repetidos.size > 0) && (
         <p className="flex items-start gap-1 text-xs font-medium text-status-pending-text">

@@ -120,6 +120,8 @@ import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, textoTallasGrupo
 import { contextoChecklist, type ContextoChecklist } from "../../lib/checklistBoceto";
 import { ChecklistBocetoDialog } from "../../components/disenos/ChecklistBoceto";
 import { faltaChecklist, textoMotivo } from "../../lib/disenos";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
+import { Button } from "../../components/ui/button";
 
 interface Destino {
   ordenId: string;
@@ -217,6 +219,8 @@ export default function TallerDiseno() {
   const [ajustes, setAjustes] = useState(false);
   const [verPlantillas, setVerPlantillas] = useState<DatosPlantillasProducto | null>(null);
   const [verMarcas, setVerMarcas] = useState<DatosMarcas | null>(null);
+  /** Completar Diseño cuando el cliente aún no confirma los nombres y números: se pregunta antes. */
+  const [completarSinNombres, setCompletarSinNombres] = useState<{ orden: Orden; producto: ProductoOrden; miembros: ProductoOrden[] } | null>(null);
   const [llenarChecklist, setLlenarChecklist] = useState<{ propuestaId: string; version: number; titulo: string; contexto: ContextoChecklist } | null>(null);
   const [maqueta, setMaqueta] = useState<(DatosMaqueta & { sinEmpezar: boolean }) | null>(null);
   const [verErrores, setVerErrores] = useState<{ titulo: string; ids: string[] } | null>(null);
@@ -369,16 +373,11 @@ export default function TallerDiseno() {
     }
   };
 
-  const completar = async (orden: Orden, producto: ProductoOrden, miembros: ProductoOrden[]) => {
-    if (
-      nombresSinConfirmar.has(orden.id) &&
-      !window.confirm(
-        `El cliente todavía no confirma cómo se escriben los nombres y números de ${orden.numero}.
-
-¿Completar Diseño de todos modos?`
-      )
-    )
+  const completar = async (orden: Orden, producto: ProductoOrden, miembros: ProductoOrden[], aunSinNombres = false) => {
+    if (nombresSinConfirmar.has(orden.id) && !aunSinNombres) {
+      setCompletarSinNombres({ orden, producto, miembros });
       return;
+    }
     setCompletando(producto.id);
     try {
       // La partida principal primero (si una regla falla, falla en la que tiene el trabajo).
@@ -1355,6 +1354,31 @@ export default function TallerDiseno() {
           void recargar();
         }}
       />
+      <Dialog open={!!completarSinNombres} onOpenChange={(o) => !o && setCompletarSinNombres(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nombres y números sin confirmar</DialogTitle>
+            <DialogDescription>
+              El cliente todavía no confirma cómo se escriben los nombres y números de {completarSinNombres?.orden.numero}. Si hay un
+              error de ortografía, se estampará así.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCompletarSinNombres(null)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => {
+                const c = completarSinNombres;
+                setCompletarSinNombres(null);
+                if (c) void completar(c.orden, c.producto, c.miembros, true);
+              }}
+            >
+              Completar de todos modos
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <EstampadoDialog
         datos={estampado}
         onClose={() => {
