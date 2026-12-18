@@ -98,6 +98,7 @@ import {
   type PropuestaDiseno,
 } from "../../lib/disenos";
 import MotivosRechazo from "./MotivosRechazo";
+import CalificacionDiseno from "./CalificacionDiseno";
 import EstampadoDialog from "./EstampadoDialog";
 import { useOrdenesConEstampado, useOrdenesEstampadoSinConfirmar } from "../../lib/estampado";
 
@@ -472,6 +473,7 @@ export default function AprobacionDisenoCard({ orden, puedeEditar }: { orden: Or
                           {ultima.enviadaAt && ultima.estado === "enviada" && ` · enviada ${tiempoRelativo(ultima.enviadaAt)}`}
                         </span>
                       </div>
+                      {ultima.estado === "aprobada" && <CalificacionDiseno propuesta={ultima} />}
                       {atrasado && (
                         <p className="flex items-center gap-1 text-sm font-medium text-status-pending-text">
                           <AlarmClock className="w-4 h-4" /> El cliente no ha respondido en {textoEspera(espera!)}: llámale o reenvíaselo.

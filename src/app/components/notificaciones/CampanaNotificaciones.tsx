@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { enlaceParaRol } from "../../utils/permissions";
 import { toast } from "sonner";
 import { Bell, CheckCheck, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -157,7 +158,8 @@ export default function CampanaNotificaciones() {
 
   const ir = (enlace: string) => {
     setAbierto(false);
-    navigate(enlace);
+    // Un aviso a «/ordenes/<id>» lleva a Diseño a la hoja de diseño de la orden.
+    navigate(user ? enlaceParaRol(user.rol, enlace) : enlace);
   };
 
   if (!user) return null;

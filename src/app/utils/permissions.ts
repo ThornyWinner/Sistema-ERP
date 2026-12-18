@@ -543,3 +543,13 @@ export const puedeAbrirRuta = (role: UserRole, pathname: string): boolean => {
  */
 export const rutaOrden = (role: UserRole, ordenId: string): string =>
   puedeAbrirRuta(role, `/ordenes/${ordenId}`) ? `/ordenes/${ordenId}` : `/talleres/diseno/orden/${ordenId}`;
+
+/**
+ * Enlace de un aviso para este rol: los avisos que apuntan al detalle de una orden
+ * (/ordenes/<id>…) llevan a Diseño a la hoja de diseño de esa orden, conservando lo que
+ * venga después (p. ej. ?conversacion=). Lo demás se deja igual.
+ */
+export const enlaceParaRol = (role: UserRole, enlace: string): string => {
+  const m = /^\/ordenes\/([0-9a-f-]{36})(.*)$/i.exec(enlace);
+  return m ? rutaOrden(role, m[1]) + m[2] : enlace;
+};

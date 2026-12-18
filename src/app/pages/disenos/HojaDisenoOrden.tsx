@@ -42,6 +42,7 @@ import { useErpData } from "../../context/ErpDataContext";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/Card";
 import { Button } from "../../components/ui/button";
 import BocetoMiniatura from "../../components/disenos/BocetoMiniatura";
+import CalificacionDiseno from "../../components/disenos/CalificacionDiseno";
 import LogoMiniatura from "../../components/disenos/LogoMiniatura";
 import { ESTADO_PROPUESTA, textoRespuesta, usePropuestasDiseno, type PropuestaDiseno } from "../../lib/disenos";
 import { TECNICAS, resumenMedidas, useLogosOrden, type LogoCliente } from "../../lib/logosCliente";
@@ -645,6 +646,7 @@ function FilaPrenda({
                   v{boceto.version}
                   {aprobada ? ` · ${textoRespuesta(aprobada) ?? "Aprobado"}` : ` · ${ESTADO_PROPUESTA[boceto.estado].texto}`}
                 </p>
+                <CalificacionDiseno propuesta={aprobada} />
               </div>
             ) : (
               <div className="flex h-40 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border text-sm text-muted-foreground">

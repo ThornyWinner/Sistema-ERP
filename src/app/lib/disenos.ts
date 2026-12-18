@@ -64,6 +64,10 @@ export interface PropuestaDiseno {
   requiereChecklist: boolean;
   /** Por qué pidió cambios el cliente (sql/diseno_motivos_rechazo.sql). */
   respuestaMotivos: MotivoRechazo[];
+  /** Estrellas (1–5) que dio el cliente al diseño aprobado (sql/diseno_calificacion_cliente.sql). */
+  calificacion: number | null;
+  calificacionComentario: string | null;
+  calificacionAt: string | null;
 }
 
 /** Motivos por los que el cliente pide cambios (sql/diseno_motivos_rechazo.sql). */
@@ -123,6 +127,9 @@ const desdeFila = (r: any): PropuestaDiseno => ({
   checklist: r.checklist ?? null,
   requiereChecklist: !!r.requiere_checklist,
   respuestaMotivos: Array.isArray(r.respuesta_motivos) ? r.respuesta_motivos : [],
+  calificacion: r.calificacion == null ? null : Number(r.calificacion),
+  calificacionComentario: r.calificacion_comentario ?? null,
+  calificacionAt: r.calificacion_at ?? null,
 });
 
 /** Propuestas visibles (de una orden, o todas las que el usuario puede ver), versión más nueva primero. */
@@ -136,7 +143,12 @@ export async function cargarPropuestas(ordenId?: string): Promise<PropuestaDisen
     if (ordenId) q = q.eq("orden_id", ordenId);
     return q;
   };
-  let r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas,checklist,requiere_checklist,respuesta_motivos");
+  let r = await consulta(
+    COLUMNAS_PROPUESTA +
+      ",primer_envio_at,veces_enviada,respuesta_marcas,checklist,requiere_checklist,respuesta_motivos,calificacion,calificacion_comentario,calificacion_at"
+  );
+  // Sin sql/diseno_calificacion_cliente.sql aún no existen las columnas de calificación.
+  if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas,checklist,requiere_checklist,respuesta_motivos");
   // Sin sql/diseno_motivos_rechazo.sql aún no existe respuesta_motivos.
   if (r.error?.code === "42703") r = await consulta(COLUMNAS_PROPUESTA + ",primer_envio_at,veces_enviada,respuesta_marcas,checklist,requiere_checklist");
   // Sin sql/diseno_checklist_boceto.sql aún no existen checklist / requiere_checklist.
