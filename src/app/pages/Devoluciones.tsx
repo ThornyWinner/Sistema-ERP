@@ -6,7 +6,8 @@
  * frecuentes (útil para detectar problemas de tallas o de calidad). Se registran desde
  * el detalle de la orden.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { useNavigate } from "react-router";
 import { ArrowLeftRight, Download, HandCoins, Search, Undo2 } from "lucide-react";
 import StatCard from "../components/StatCard";
@@ -26,17 +27,23 @@ export default function Devoluciones() {
   const [motivo, setMotivo] = useState<"todos" | MotivoDevolucion>("todos");
   const [tipo, setTipo] = useState<"todos" | "devolucion" | "cambio">("todos");
 
-  useEffect(() => {
-    (async () => {
-      try {
-        setLista(await cargarDevoluciones());
-      } catch (err: any) {
-        setError(err?.message ?? "Error desconocido");
-      } finally {
-        setCargando(false);
-      }
-    })();
+  const cargar = useCallback(async () => {
+    try {
+      setLista(await cargarDevoluciones());
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message ?? "Error desconocido");
+    } finally {
+      setCargando(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  // En vivo: devoluciones que otros registran se ven sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("devoluciones", [{ tabla: "devoluciones" }, { tabla: "devolucion_partidas" }], () => void cargar());
 
   const termino = busqueda.trim().toLowerCase();
   const visibles = lista.filter(

@@ -11,6 +11,7 @@
  * liga solo a la orden nueva (copiar_logos_orden).
  */
 import { useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Download, Gift, Library, Palette, Pencil, Plus, Search, Shapes, Waypoints as Spool } from "lucide-react";
@@ -47,6 +48,8 @@ export default function BibliotecaLogos() {
   const [params, setParams] = useSearchParams();
   const clienteFiltro = params.get("cliente") ?? "";
   const { logos, cargando, disponible, recargar } = useBibliotecaLogos();
+  // En vivo: logos que otros agregan, editan o archivan (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("biblioteca-logos", [{ tabla: "logos_cliente" }], () => void recargar(), disponible);
   const [busqueda, setBusqueda] = useBusquedaUrl();
   const [tecnica, setTecnica] = useState<"todas" | TecnicaLogo>("todas");
   const [archivados, setArchivados] = useState(false);

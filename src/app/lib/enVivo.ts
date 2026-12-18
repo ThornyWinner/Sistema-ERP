@@ -6,6 +6,10 @@
  * cambios seguidos (p. ej. subir un boceto toca varias filas) se juntan en una sola
  * recarga. Si la tabla no está en la publicación simplemente no llegan eventos y la
  * página funciona como antes (recargando a mano).
+ *
+ * Ponerse al día: si la pestaña estuvo oculta un rato (el navegador pausa las conexiones)
+ * o el canal se cayó y volvió a conectarse, se recarga una vez con todas las tablas, porque
+ * en ese tiempo pudieron perderse eventos.
  */
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
@@ -18,6 +22,8 @@ export interface Suscripcion {
 
 /** Espera tras el último cambio antes de recargar. */
 const ESPERA_MS = 1200;
+/** Tiempo oculta tras el cual, al volver a la pestaña, se recarga por si se perdió algo. */
+const OCULTA_MS = 20_000;
 
 /**
  * Llama a `alCambiar` (con las tablas que cambiaron) cuando cambia alguna de las tablas.
@@ -50,6 +56,20 @@ export function useCambiosEnVivo(
       }, ESPERA_MS);
     };
 
+    const ponerseAlDia = () => {
+      for (const s of lista) tablas.add(s.tabla);
+      programar({});
+    };
+    let ocultaDesde: number | null = null;
+    const alCambiarVisibilidad = () => {
+      if (document.visibilityState === "hidden") ocultaDesde = Date.now();
+      else if (ocultaDesde !== null) {
+        if (Date.now() - ocultaDesde >= OCULTA_MS) ponerseAlDia();
+        ocultaDesde = null;
+      }
+    };
+    document.addEventListener("visibilitychange", alCambiarVisibilidad);
+
     let canal = supabase.channel(`${nombre}-${Math.random().toString(36).slice(2, 8)}`);
     for (const s of lista) {
       canal = canal.on(
@@ -58,9 +78,19 @@ export function useCambiosEnVivo(
         programar
       );
     }
-    canal.subscribe((estado) => setConectado(estado === "SUBSCRIBED"));
+    let seCayo = false;
+    canal.subscribe((estado) => {
+      setConectado(estado === "SUBSCRIBED");
+      if (estado === "SUBSCRIBED") {
+        if (seCayo) ponerseAlDia(); // volvió la conexión: lo que pasó mientras no llegó
+        seCayo = false;
+      } else if (estado === "CHANNEL_ERROR" || estado === "TIMED_OUT" || estado === "CLOSED") {
+        seCayo = true;
+      }
+    });
 
     return () => {
+      document.removeEventListener("visibilitychange", alCambiarVisibilidad);
       clearTimeout(temporizador);
       setConectado(false);
       void supabase.removeChannel(canal);

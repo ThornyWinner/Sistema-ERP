@@ -38,6 +38,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { useNavigate, useSearchParams } from "react-router";
 import {
   AlertTriangle,
@@ -190,6 +191,8 @@ export default function Tableta() {
     }
   }, [esAdmin, tallerPedido]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("tableta", [{ tabla: "produccion_taller" }, { tabla: "reportes_produccion" }, { tabla: "mermas_produccion" }, { tabla: "errores_diseno" }, { tabla: "archivos_produccion" }], () => void cargar(), paso === "personas");
   useEffect(() => {
     void cargar();
   }, [cargar]);

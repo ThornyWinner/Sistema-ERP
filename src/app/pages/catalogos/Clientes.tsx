@@ -7,6 +7,7 @@
  * políticas de la tabla `clientes`).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { toast } from "sonner";
 import { CheckCircle2, CircleAlert, Download, History, Mail, Phone, Plus, Search, Users } from "lucide-react";
 import { Link } from "react-router";
@@ -54,6 +55,8 @@ export default function Clientes() {
     setClientes((data ?? []) as unknown as ClienteCatalogo[]);
   }, []);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("clientes", [{ tabla: "clientes" }], () => void cargar());
   useEffect(() => {
     cargar();
   }, [cargar]);

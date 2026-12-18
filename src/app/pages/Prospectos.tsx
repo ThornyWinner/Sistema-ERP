@@ -12,6 +12,7 @@
  * pasa a ganado (lo hace la BD). El vendedor ve los suyos; los admins, todos.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
@@ -110,6 +111,8 @@ export default function Prospectos() {
     }
   }, [user?.id, user?.nombre]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("prospectos", [{ tabla: "prospectos" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

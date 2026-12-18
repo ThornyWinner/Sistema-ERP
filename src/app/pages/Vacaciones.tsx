@@ -15,6 +15,7 @@
  * sql/expediente_laboral.sql.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AlertTriangle, CalendarDays, Gavel, Palmtree, Pencil, Plus, Scale, Shield, Users } from "lucide-react";
@@ -83,6 +84,8 @@ export default function Vacaciones() {
     setCargando(false);
   }, []);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("vacaciones", [{ tabla: "vacaciones" }, { tabla: "incidencias" }, { tabla: "finiquitos" }, { tabla: "documentos" }], () => void cargar(), esAdmin);
   useEffect(() => {
     if (!esAdmin) return;
     void cargar();

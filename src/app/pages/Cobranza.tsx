@@ -15,6 +15,7 @@
  * cualquier orden; admin secundario y vendedor a las suyas (lo exige la BD).
  */
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
@@ -108,6 +109,8 @@ export default function Cobranza() {
     }
   }, []);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("cobranza", [{ tabla: "pagos" }, { tabla: "ordenes" }, { tabla: "cobranza_avisos" }, { tabla: "comprobantes_pago" }], () => void cargar());
   useEffect(() => {
     cargar();
   }, [cargar]);

@@ -79,6 +79,7 @@ import { SEMAFORO, diasParaEntrega, semaforoEntrega, useDisenadores } from "../.
 import { formatFecha } from "../../lib/fechas";
 import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
 import { puedeAbrirRuta } from "../../utils/permissions";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import type { Orden, ProductoOrden, Taller } from "../../data/modelo";
 
 const TALLER_TEXTO: Record<Taller, string> = {
@@ -274,6 +275,23 @@ export default function HojaDisenoOrden() {
       vigente = false;
     };
   }, [id, recargaEstampado]);
+
+  // En vivo: propuestas, logos, solicitudes, archivos, errores, referencias y nombres que
+  // otros cambian se ven sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo(
+    "hoja-diseno",
+    [{ tabla: "propuestas_diseno" }, { tabla: "orden_detalle_logos" }, { tabla: "solicitudes_diseno" }, { tabla: "archivos_produccion" }, { tabla: "errores_diseno" }, { tabla: "referencias_diseno" }, { tabla: "listas_tallas_respuestas" }],
+    (tablas) => {
+      if (tablas.has("propuestas_diseno")) void propuestas.recargar();
+      if (tablas.has("orden_detalle_logos")) void logos.recargar();
+      if (tablas.has("solicitudes_diseno")) void solicitudes.recargar();
+      if (tablas.has("archivos_produccion")) void archivos.recargar();
+      if (tablas.has("errores_diseno")) void errores.recargar();
+      if (tablas.has("referencias_diseno")) setRecargaReferencias((n) => n + 1);
+      if (tablas.has("listas_tallas_respuestas")) setRecargaEstampado((n) => n + 1);
+    },
+    !!id
+  );
 
   if (!orden) {
     return (

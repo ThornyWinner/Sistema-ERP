@@ -16,6 +16,7 @@
  * admin primario cualquiera; admin secundario y vendedor las suyas (lo exige la BD).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import {
@@ -244,6 +245,8 @@ export default function Cotizaciones() {
     }
   }, [user?.id, user?.nombre]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("cotizaciones", [{ tabla: "cotizaciones" }, { tabla: "cotizacion_partidas" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

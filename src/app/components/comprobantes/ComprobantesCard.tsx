@@ -12,6 +12,7 @@
  * la orden y el administrador primario (la BD lo vuelve a validar).
  */
 import { useCallback, useEffect, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Check, Eye, FileText, Image as ImageIcon, Loader2, ReceiptText, X } from "lucide-react";
@@ -168,6 +169,8 @@ export default function ComprobantesOrdenCard({
       .then(setLista)
       .catch(() => setLista([]));
   }, [ordenId]);
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("comprobantes", [{ tabla: "comprobantes_pago" }], () => void cargar());
   useEffect(() => {
     cargar();
     cargarFacturaOrden(ordenId)
@@ -270,6 +273,8 @@ export function ComprobantesPorRevisar() {
       .then(setLista)
       .catch(() => setLista([]));
   }, []);
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("comprobantes", [{ tabla: "comprobantes_pago" }], () => void cargar());
   useEffect(() => {
     cargar();
   }, [cargar]);

@@ -15,6 +15,7 @@
  * Admin primario: todo. Admin secundario: solo consulta los reportes.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { toast } from "sonner";
 import {
   ExternalLink,
@@ -263,8 +264,8 @@ function PestanaReportes({
   );
   const nombreMaquina = useMemo(() => new Map(maquinas.map((m) => [m.id, m.nombre])), [maquinas]);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     let q = supabase
       .from("reportes_produccion")
       .select("id,empleado_id,taller_id,fecha,origen,notas,created_at,reporte_produccion_partidas(id,tipo,cantidad,cliente,descripcion,maquina_id,orden_id)")
@@ -279,6 +280,8 @@ function PestanaReportes({
     setCargando(false);
   }, [desde, hasta, taller]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("produccion-personal", [{ tabla: "reportes_produccion" }, { tabla: "reporte_produccion_partidas" }], () => void cargar(true));
   useEffect(() => {
     void cargar();
   }, [cargar]);

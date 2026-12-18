@@ -12,6 +12,7 @@
  * El vendedor ve sus clientes y sus propias órdenes; los admins, todo (sql/historial_clientes.sql).
  */
 import { useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { useNavigate } from "react-router";
 import { CalendarClock, Download, MessageCircle, NotebookPen, Search, UserRoundX, Users } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -74,6 +75,8 @@ export default function HistorialClientes() {
     }
   };
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("historial-clientes", [{ tabla: "clientes" }, { tabla: "ordenes" }, { tabla: "pagos" }, { tabla: "contactos_cliente" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, []);

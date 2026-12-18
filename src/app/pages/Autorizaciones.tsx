@@ -11,6 +11,7 @@
  * Las notificaciones van y vienen solas (sql/autorizaciones_venta.sql).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { CheckCircle2, ClipboardList, ShieldCheck, ShieldQuestion, Undo2, XCircle } from "lucide-react";
@@ -62,6 +63,8 @@ export default function Autorizaciones() {
     }
   }, []);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("autorizaciones", [{ tabla: "autorizaciones_venta" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

@@ -28,6 +28,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase } from '../lib/supabase';
 import { calcularImportes } from '../lib/impuestos';
 import { useAuth } from './AuthContext';
+import { useCambiosEnVivo } from '../lib/enVivo';
 import type {
   Material,
   Orden,
@@ -755,6 +756,27 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
   }, [userId, refresh]);
+
+  // En vivo: si alguien crea o edita una orden, registra un pago, avanza un taller o cambia
+  // el catálogo, todos ven el cambio sin recargar (sql/sistema_en_vivo.sql publica las
+  // tablas). Se recarga en silencio: sin «Cargando…» y sin perder lo que se ve en pantalla.
+  useCambiosEnVivo(
+    'erp-datos',
+    [
+      { tabla: 'ordenes' },
+      { tabla: 'orden_detalles' },
+      { tabla: 'produccion_taller' },
+      { tabla: 'personalizaciones' },
+      { tabla: 'pagos' },
+      { tabla: 'clientes' },
+      { tabla: 'productos' },
+      { tabla: 'variantes_producto' },
+      { tabla: 'materiales' },
+      { tabla: 'proveedores' },
+    ],
+    () => void refresh({ silencioso: true }),
+    !!userId
+  );
 
   // Memorizado: el proveedor se vuelve a dibujar cada vez que cambia la sesión (useAuth),
   // y sin esto cada página que usa useErpData se redibujaría aunque los datos sigan iguales.

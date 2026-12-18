@@ -7,6 +7,7 @@
  * concentrado y se crea la orden (ListaTallasDetalle). Vendedor: las suyas; admins: todas.
  */
 import { useCallback, useEffect, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ClipboardList, Copy, Plus, Ruler, Users } from "lucide-react";
@@ -39,6 +40,8 @@ export default function ListasTallas() {
     }
   }, []);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("listas-tallas", [{ tabla: "listas_tallas" }, { tabla: "listas_tallas_respuestas" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

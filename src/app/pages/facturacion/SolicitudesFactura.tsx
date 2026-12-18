@@ -11,6 +11,7 @@
  * El admin secundario solo consulta.
  */
 import { useEffect, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { CheckCircle2, ClipboardCopy, FileText, Upload, XCircle } from "lucide-react";
@@ -57,6 +58,8 @@ export default function SolicitudesFactura() {
     }
   };
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("solicitudes-factura", [{ tabla: "solicitudes_factura" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, []);

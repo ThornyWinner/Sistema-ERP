@@ -6,6 +6,7 @@
  * aparece si la orden ya tiene devoluciones o piezas terminadas que se puedan devolver.
  */
 import { useCallback, useEffect, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { ArrowLeftRight, Undo2 } from "lucide-react";
 import type { Orden } from "../../data/modelo";
 import { MOTIVO_DEVOLUCION, cargarDevoluciones, partidaDevolvible, type Devolucion } from "../../lib/devoluciones";
@@ -30,6 +31,8 @@ export default function DevolucionesCard({ orden, puedeRegistrar }: { orden: Ord
     }
   }, [orden.id]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("devoluciones-orden", [{ tabla: "devoluciones" }, { tabla: "devolucion_partidas" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

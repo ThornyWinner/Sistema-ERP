@@ -12,6 +12,7 @@
  * (sql/metas_comisiones.sql, public.desempeno_vendedores).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { toast } from "sonner";
 import {
   Bar,
@@ -119,6 +120,8 @@ export default function Comisiones() {
     }
   }, [periodo]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("comisiones", [{ tabla: "pagos" }, { tabla: "ordenes" }, { tabla: "metas_vendedor" }], () => void cargar());
   useEffect(() => {
     cargar();
   }, [cargar]);

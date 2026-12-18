@@ -7,6 +7,7 @@
  * deben regresar también aparecen en "Mis pendientes". El vendedor ve las suyas.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { AlertTriangle, MoreHorizontal, PackageX, Pencil, Plus, RotateCcw, Search, Shirt, Trash2, Undo2 } from "lucide-react";
@@ -79,6 +80,8 @@ export default function Muestras() {
     }
   }, []);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("muestras", [{ tabla: "muestras_prestadas" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

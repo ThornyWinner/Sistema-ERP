@@ -10,6 +10,7 @@
  *  - Quien ve la orden descarga el PDF y el XML para mandárselos al cliente.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { toast } from "sonner";
 import { ClipboardCopy, Download, Eye, FileCode2, FilePlus2, MoreHorizontal, ReceiptText, Unlink, Upload, X } from "lucide-react";
 import type { Orden } from "../../data/modelo";
@@ -91,6 +92,8 @@ export default function FacturaOrdenCard({ orden, puedeSolicitar }: { orden: Ord
     setDisponible(s.status === "fulfilled" || f.status === "fulfilled");
   }, [orden.id]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("factura-orden", [{ tabla: "solicitudes_factura" }, { tabla: "cfdis" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

@@ -10,6 +10,7 @@
  *    talla, se avisa si un número se repite y se descarga el CSV por prenda para Diseño.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import {
@@ -81,6 +82,8 @@ export default function ListaTallasDetalle() {
     }
   }, [id]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("lista-tallas", [{ tabla: "listas_tallas" }, { tabla: "listas_tallas_respuestas" }, { tabla: "estampado_prendas" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

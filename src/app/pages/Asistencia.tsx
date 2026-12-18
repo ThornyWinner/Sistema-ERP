@@ -18,6 +18,7 @@
  * el retardo al checar la entrada y la falta cada noche (pg_cron) para el día anterior.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { toast } from "sonner";
 import QRCode from "qrcode";
 import {
@@ -308,6 +309,8 @@ function ResumenDia({ empleados, horarios, sedes }: { empleados: EmpleadoAsisten
     setInhabil((d.data as any)?.descripcion ?? null);
   }, [fecha]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("asistencia", [{ tabla: "checadas" }, { tabla: "incidencias" }, { tabla: "vacaciones" }], () => void cargarDia());
   useEffect(() => {
     void cargarDia();
   }, [cargarDia]);

@@ -9,6 +9,7 @@
  * el lugar donde se atiende. Lo arma public.mis_pendientes() (sql/herramientas_vendedor.sql).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCambiosEnVivo } from "../lib/enVivo";
 import { toast } from "sonner";
 import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { Card, CardContent } from "../components/Card";
@@ -43,6 +44,8 @@ export default function Pendientes() {
     }
   }, []);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("pendientes", [{ tabla: "ordenes" }, { tabla: "pagos" }, { tabla: "produccion_taller" }, { tabla: "cotizaciones" }, { tabla: "muestras_prestadas" }, { tabla: "autorizaciones_venta" }, { tabla: "prospectos" }, { tabla: "solicitudes_factura" }, { tabla: "comprobantes_pago" }], () => void cargar());
   useEffect(() => {
     void cargar();
   }, [cargar]);

@@ -8,6 +8,7 @@
  * de cancelación o saldo); y descargar lo filtrado en CSV.
  */
 import { useCallback, useEffect, useState } from "react";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Download, FileUp, Paperclip, Search, Upload } from "lucide-react";
@@ -110,6 +111,8 @@ export default function ListaCfdis({ tipo, titulo }: { tipo: TipoComprobante; ti
     setTotal(count ?? 0);
   }, [consulta, pagina]);
 
+  // En vivo: lo que otros cambian se ve sin recargar (sql/sistema_en_vivo.sql).
+  useCambiosEnVivo("cfdis", [{ tabla: "cfdis" }], () => void cargar());
   useEffect(() => {
     cargar();
   }, [cargar]);
