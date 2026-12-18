@@ -230,7 +230,8 @@ async function crear() {
     if (l.estimar && vista.info.cobertura && l.ancho_cm && l.alto_cm) {
       fila.cobertura = vista.info.cobertura;
       fila.estimado_base = 310;
-      fila.puntadas_estimadas = Math.max(1, Math.round(l.ancho_cm * l.alto_cm * vista.info.cobertura * 310));
+      // Igual que la app (lib/estimadoPuntadas.ts): redondeado a centenas, mínimo 100.
+      fila.puntadas_estimadas = Math.max(100, Math.round((l.ancho_cm * l.alto_cm * vista.info.cobertura * 310) / 100) * 100);
       fila.estimado_at = hace(1);
     }
     ok(await sb.from("logos_cliente").insert(fila), `logo ${l.nombre}`);
