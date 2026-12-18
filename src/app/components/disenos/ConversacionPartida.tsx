@@ -338,6 +338,10 @@ export function BotonConversacion({
 /**
  * Abre el hilo pedido en la URL (?conversacion=<partida>) cuando se encuentra su título,
  * y quita el parámetro para que no se vuelva a abrir.
+ *
+ * Se abre UNA vez por enlace: `resolver` es una función nueva en cada render y el
+ * parámetro puede tardar en salir de la URL; sin el registro de `atendido`, al cerrar la
+ * ventana se volvía a abrir (bucle al llegar desde la campana).
  */
 export function useConversacionDeUrl(
   resolver: (detalleId: string) => DestinoConversacion | null,
@@ -345,14 +349,25 @@ export function useConversacionDeUrl(
 ) {
   const [params, setParams] = useSearchParams();
   const pedido = params.get("conversacion");
+  const atendido = useRef<string | null>(null);
   useEffect(() => {
-    if (!pedido) return;
+    if (!pedido) {
+      atendido.current = null; // un enlace nuevo al mismo hilo vuelve a abrirlo
+      return;
+    }
+    if (atendido.current === pedido) return;
     const d = resolver(pedido);
-    if (!d) return;
+    if (!d) return; // aún no cargan las órdenes: se reintenta en el siguiente render
+    atendido.current = pedido;
     abrir(d);
-    const p = new URLSearchParams(params);
-    p.delete("conversacion");
-    setParams(p, { replace: true });
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        p.delete("conversacion");
+        return p;
+      },
+      { replace: true }
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pedido, resolver]);
 }
