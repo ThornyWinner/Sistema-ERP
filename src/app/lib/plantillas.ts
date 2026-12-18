@@ -142,17 +142,23 @@ export async function reemplazarPlantilla(anterior: PlantillaPrenda, archivo: Fi
 }
 
 export async function editarPlantilla(p: PlantillaPrenda, c: { nombre: string; tipoPrenda: string; tallas: string; notas: string }) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("plantillas_prenda")
     .update({ nombre: c.nombre.trim(), tipo_prenda: c.tipoPrenda, tallas: c.tallas.trim() || null, notas: c.notas.trim() || null })
-    .eq("id", p.id);
+    .eq("id", p.id)
+    .select("id");
   if (error) throw error;
+  if (!data?.length) throw new Error(PLANTILLA_NO_EXISTE);
 }
+
+/** El update no tocó ninguna fila: la plantilla ya no existe. */
+export const PLANTILLA_NO_EXISTE = "Esta plantilla ya no existe: alguien la quitó mientras la tenías abierta.";
 
 /** Archivar (deja de salir como vigente) o volver a activar. */
 export async function archivarPlantilla(p: PlantillaPrenda, activa: boolean) {
-  const { error } = await supabase.from("plantillas_prenda").update({ activa }).eq("id", p.id);
+  const { data, error } = await supabase.from("plantillas_prenda").update({ activa }).eq("id", p.id).select("id");
   if (error) throw error;
+  if (!data?.length) throw new Error(PLANTILLA_NO_EXISTE);
 }
 
 export async function descargarPlantilla(p: PlantillaPrenda) {

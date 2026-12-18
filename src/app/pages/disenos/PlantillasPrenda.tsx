@@ -14,6 +14,7 @@ import { TIPOS_PRENDA, etiquetaTipoPrenda } from "../../data/modelo";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { confirmar } from "../../components/Confirmar";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import {
   EXTENSIONES_PLANTILLA,
   PROGRAMA_FORMATO,
@@ -45,6 +46,9 @@ export default function PlantillasPrenda() {
   const [verArchivadas, setVerArchivadas] = useState(false);
   const [historial, setHistorial] = useState<Set<string>>(new Set());
   const [edicion, setEdicion] = useState<Edicion | null>(null);
+  // Si otro usuario sube, edita o archiva una plantilla, la lista se actualiza sola
+  // (sql/diseno_recursos_en_vivo.sql agrega la tabla a la publicación de Realtime).
+  useCambiosEnVivo("plantillas-prenda", [{ tabla: "plantillas_prenda" }], () => void recargar(), disponible);
 
   // Versiones anteriores de cada vigente (cadena por anterior_id).
   const anterioresDe = useMemo(() => {
@@ -92,6 +96,7 @@ export default function PlantillasPrenda() {
       void recargar();
     } catch (err: any) {
       toast.error("No se pudo cambiar", { description: err?.message });
+      void recargar();
     }
   };
 
@@ -307,6 +312,7 @@ function PlantillaDialog({ edicion, onClose, onGuardado }: { edicion: Edicion | 
       onClose();
     } catch (err: any) {
       toast.error("No se pudo guardar", { description: err?.message });
+      onGuardado(); // recarga: lo que se veía pudo cambiar o ya no existir
     } finally {
       setGuardando(false);
     }

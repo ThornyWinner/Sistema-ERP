@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { confirmar } from "../../components/Confirmar";
 import { textoTamano } from "../../lib/archivosProduccion";
 import { cargarClientesLogos } from "../../lib/logosCliente";
+import { useCambiosEnVivo } from "../../lib/enVivo";
 import {
   EXT_ELEMENTOS,
   EXT_FUENTES,
@@ -24,6 +25,7 @@ import {
   SUBCATEGORIAS,
   archivarRecurso,
   borrarRecurso,
+  RECURSO_BORRADO,
   cargarFuente,
   crearRecurso,
   descargarRecurso,
@@ -58,6 +60,16 @@ export default function RecursosDiseno() {
   const [muestra, setMuestra] = useState("Uniformes del Norte 0123");
   const [edicion, setEdicion] = useState<Edicion | null>(null);
   const [clientes, setClientes] = useState<Map<string, string>>(new Map());
+  // Si otro usuario sube, edita, archiva o borra un recurso, la lista se actualiza sola
+  // (sql/diseno_recursos_en_vivo.sql agrega la tabla a la publicación de Realtime).
+  useCambiosEnVivo("recursos-diseno", [{ tabla: "recursos_diseno" }], () => void recargar(), disponible);
+  // Lo que se está editando se borró: se cierra la ventana en lugar de dejar guardar en el aire.
+  const editandoId = edicion?.modo === "editar" ? edicion.r.id : null;
+  useEffect(() => {
+    if (!editandoId || cargando || recursos.some((r) => r.id === editandoId)) return;
+    toast.warning("Ese recurso ya no existe", { description: "Alguien lo borró mientras lo editabas." });
+    setEdicion(null);
+  }, [editandoId, recursos, cargando]);
   const [enlaces, setEnlaces] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
@@ -112,6 +124,7 @@ export default function RecursosDiseno() {
       void recargar();
     } catch (err: any) {
       toast.error("No se pudo cambiar", { description: err?.message });
+      void recargar();
     }
   };
 
@@ -434,6 +447,7 @@ function RecursoDialog({
       onClose();
     } catch (err: any) {
       toast.error("No se pudo guardar", { description: err?.message });
+      if (err?.message === RECURSO_BORRADO) onGuardado(); // recarga la lista y la ventana se cierra
     } finally {
       setGuardando(false);
     }

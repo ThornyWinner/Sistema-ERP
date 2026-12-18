@@ -175,14 +175,19 @@ export async function crearRecurso(d: DatosRecurso, archivo: File) {
   }
 }
 
+/** Ya no existe (otro usuario lo borró): el update no tocó ninguna fila. */
+export const RECURSO_BORRADO = "Este recurso ya no existe: alguien lo borró mientras lo tenías abierto.";
+
 export async function editarRecurso(r: RecursoDiseno, d: DatosRecurso) {
-  const { error } = await supabase.from("recursos_diseno").update(fila(d)).eq("id", r.id);
+  const { data, error } = await supabase.from("recursos_diseno").update(fila(d)).eq("id", r.id).select("id");
   if (error) throw error;
+  if (!data?.length) throw new Error(RECURSO_BORRADO);
 }
 
 export async function archivarRecurso(r: RecursoDiseno, activo: boolean) {
-  const { error } = await supabase.from("recursos_diseno").update({ activo }).eq("id", r.id);
+  const { data, error } = await supabase.from("recursos_diseno").update({ activo }).eq("id", r.id).select("id");
   if (error) throw error;
+  if (!data?.length) throw new Error(RECURSO_BORRADO);
 }
 
 /** Solo el admin primario. */
