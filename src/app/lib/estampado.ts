@@ -178,8 +178,8 @@ export async function guardarDatosEstampado(listaId: string, clave: string, dato
 }
 
 /** El vendedor o el admin registran que el cliente confirmó por otro medio. */
-export async function confirmarEstampadoInterno(listaId: string, clave: string, nota?: string): Promise<ConfigEstampado> {
-  const { data, error } = await supabase.rpc("confirmar_estampado_interno", { p_lista: listaId, p_clave: clave, p_nota: nota ?? null });
+export async function confirmarEstampadoInterno(listaId: string, clave: string, nota: string): Promise<ConfigEstampado> {
+  const { data, error } = await supabase.rpc("confirmar_estampado_interno", { p_lista: listaId, p_clave: clave, p_nota: nota });
   if (error) throw error;
   return configDesdeBD(data);
 }

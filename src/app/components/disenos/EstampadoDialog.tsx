@@ -47,6 +47,9 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().to
 const fecha = (iso?: string) =>
   iso ? new Date(iso).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
+/** Largo mínimo de la nota de confirmación por otro medio (igual que la base). */
+const MIN_NOTA = 3;
+
 const boton =
   "inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-50";
 
@@ -202,11 +205,13 @@ function PrendaEstampado({
   /** Nota de cómo confirmó el cliente; null = el formulario está cerrado. */
   const [nota, setNota] = useState<string | null>(null);
 
+  // Queda como constancia: siempre se anota cómo y con quién confirmó el cliente.
+  const notaValida = (nota ?? "").trim().length >= MIN_NOTA;
   const registrar = async () => {
-    if (nota === null) return;
+    if (nota === null || !notaValida) return;
     setRegistrando(true);
     try {
-      onConfig(await confirmarEstampadoInterno(lista.listaId, prenda.clave, nota.trim() || undefined));
+      onConfig(await confirmarEstampadoInterno(lista.listaId, prenda.clave, nota.trim()));
       setNota(null);
       toast.success("Confirmación registrada");
     } catch (e: any) {
@@ -282,12 +287,14 @@ function PrendaEstampado({
             }}
           >
             <label htmlFor={`nota-confirmacion-${lista.listaId}-${prenda.clave}`} className="block text-sm font-medium">
-              ¿Cómo lo confirmó el cliente? <span className="font-normal text-muted-foreground">(opcional)</span>
+              ¿Cómo y con quién lo confirmó el cliente? *
             </label>
             <input
               id={`nota-confirmacion-${lista.listaId}-${prenda.clave}`}
               autoFocus
-              maxLength={200}
+              required
+              minLength={MIN_NOTA}
+              maxLength={150}
               value={nota}
               onChange={(e) => setNota(e.target.value)}
               placeholder="Por WhatsApp con Laura"
@@ -299,7 +306,8 @@ function PrendaEstampado({
               </button>
               <button
                 type="submit"
-                disabled={registrando}
+                disabled={registrando || !notaValida}
+                title={notaValida ? undefined : "Escribe cómo lo confirmó el cliente"}
                 className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
               >
                 {registrando ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} Registrar confirmación
