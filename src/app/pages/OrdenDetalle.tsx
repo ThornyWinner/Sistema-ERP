@@ -149,7 +149,10 @@ export default function OrdenDetalle() {
     user?.rol === "admin_primario" ||
     ((user?.rol === "admin_secundario" || user?.rol === "vendedor") && esPropia);
 
-  const puedeAbonar = saldo > 0 && orden.estadoPago !== "cancelado" && puedeModificar;
+  // A una orden cancelada no se le registran abonos (la BD también lo impide:
+  // sql/pagos_bloquear_orden_cancelada.sql); los reembolsos de devoluciones sí.
+  const puedeAbonar =
+    saldo > 0 && orden.estadoPago !== "cancelado" && orden.estadoNombre !== "Cancelada" && puedeModificar;
 
   // La edición, además, solo mientras la orden no esté entregada ni cancelada.
   const ordenAbierta = orden.estadoNombre !== "Entregada" && orden.estadoNombre !== "Cancelada";
