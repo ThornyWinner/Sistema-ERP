@@ -26,6 +26,7 @@
 import { useMemo, useState } from "react";
 import TallerKanban from "../../components/TallerKanban";
 import { useErpData } from "../../context/ErpDataContext";
+import { useOrdenesTaller } from "../../hooks/useOrdenesTaller";
 import { useAuth } from "../../context/AuthContext";
 import { AlertTriangle, Camera, ClipboardList, Download, Lock, ShieldAlert, Sparkles, Trash2, Type, Waypoints as Spool } from "lucide-react";
 import { toast } from "sonner";
@@ -50,7 +51,9 @@ import { formatFecha } from "../../lib/fechas";
 
 export default function TallerBordado() {
   const { user } = useAuth();
-  const { ordenes, actualizarProgresoTaller } = useErpData();
+  const { actualizarProgresoTaller } = useErpData();
+  // Solo órdenes activas: las canceladas no aparecen en el tablero.
+  const ordenes = useOrdenesTaller();
   const ficha = useFichaTaller();
   const hilos = useCatalogoHilos();
   const muestras = useMuestrasBordado();

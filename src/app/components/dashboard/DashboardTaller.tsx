@@ -21,7 +21,7 @@ import { Link } from "react-router";
 import { AlertTriangle, ArrowRight, FileCheck2, FileX2, Hourglass, Inbox, Layers, PlayCircle, Siren, Sparkles } from "lucide-react";
 import StatCard from "../StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
-import { useErpData } from "../../context/ErpDataContext";
+import { useOrdenesTaller } from "../../hooks/useOrdenesTaller";
 import { useArchivosProduccion } from "../../lib/archivosProduccion";
 import { idsGrupoDiseno, todosDelGrupo } from "../../lib/grupoDiseno";
 import { textoTipoError, useErroresDiseno } from "../../lib/erroresDiseno";
@@ -60,7 +60,8 @@ interface Trabajo {
 }
 
 export default function DashboardTaller({ taller }: { taller: TallerConDashboard }) {
-  const { ordenes } = useErpData();
+  // Solo órdenes activas: las canceladas no se trabajan.
+  const ordenes = useOrdenesTaller();
   const archivos = useArchivosProduccion();
   const errores = useErroresDiseno();
   const cfg = CONFIG[taller];

@@ -33,7 +33,7 @@ import StatCard from "../StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "../Card";
 import LogoMiniatura from "../disenos/LogoMiniatura";
 import { MuestraHilo } from "../disenos/SelectorHilos";
-import { useErpData } from "../../context/ErpDataContext";
+import { useOrdenesTaller } from "../../hooks/useOrdenesTaller";
 import { useLogosOrden, type LogoCliente } from "../../lib/logosCliente";
 import { idsGrupoDiseno, primeroConDatos } from "../../lib/grupoDiseno";
 import { buscarHilo, textoProblemasHilo, useCatalogoHilos } from "../../lib/hilos";
@@ -62,7 +62,8 @@ interface TrabajoBordado {
 const n0 = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 0 });
 
 export default function DashboardBordado() {
-  const { ordenes } = useErpData();
+  // Solo órdenes activas: las canceladas no se trabajan.
+  const ordenes = useOrdenesTaller();
   const logosOrden = useLogosOrden();
   const hilos = useCatalogoHilos();
   const muestras = useMuestrasBordado();

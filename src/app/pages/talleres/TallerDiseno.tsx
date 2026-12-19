@@ -100,6 +100,7 @@ import { plantillasDe, usePlantillas } from "../../lib/plantillas";
 import { UBICACIONES } from "../../lib/logosCliente";
 import { useRevisiones } from "../../lib/revisionDiseno";
 import { useErpData } from "../../context/ErpDataContext";
+import { useOrdenesTaller } from "../../hooks/useOrdenesTaller";
 import { useAuth } from "../../context/AuthContext";
 import { textoRespuesta, usePropuestasDiseno, type PropuestaDiseno } from "../../lib/disenos";
 import { cargoPendiente, useLogosOrden } from "../../lib/logosCliente";
@@ -183,7 +184,9 @@ const botonPrincipal =
 
 export default function TallerDiseno() {
   const { user } = useAuth();
-  const { ordenes, actualizarProgresoTaller, refresh } = useErpData();
+  const { actualizarProgresoTaller, refresh } = useErpData();
+  // Solo órdenes activas: las canceladas no aparecen en el tablero.
+  const ordenes = useOrdenesTaller();
   // Conversación interna de cada producto (mejora #6).
   const conversacion = useConversacionPartidas(ordenes);
   const { porDetalle, disponible, recargar } = usePropuestasDiseno();

@@ -8,12 +8,15 @@
  */
 import TallerKanban from "../../components/TallerKanban";
 import { useErpData } from "../../context/ErpDataContext";
+import { useOrdenesTaller } from "../../hooks/useOrdenesTaller";
 import { useFichaTaller } from "../../components/disenos/useFichaTaller";
 import { useSupervisionTaller } from "../../components/SupervisionTaller";
 import type { TallerEstado } from "../../data/modelo";
 
 export default function TallerCorte() {
-  const { ordenes, actualizarProgresoTaller } = useErpData();
+  const { actualizarProgresoTaller } = useErpData();
+  // Solo órdenes activas: las canceladas no aparecen en el tablero.
+  const ordenes = useOrdenesTaller();
   // Ficha técnica de Diseño (tela, tallas, indicaciones de corte).
   const ficha = useFichaTaller();
   const supervision = useSupervisionTaller("corte");
