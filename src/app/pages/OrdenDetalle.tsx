@@ -53,6 +53,7 @@ import StatusBadge from "../components/StatusBadge";
 import OrdenCerradaBadge, { esOrdenCerrada } from "../components/OrdenCerradaBadge";
 import WorkflowStepper from "../components/WorkflowStepper";
 import { FilaTalleresProducto, ResumenFifo, useFilaTalleres } from "../components/FilaTalleres";
+import AvisoOrdenCancelada from "../components/AvisoOrdenCancelada";
 import {
   claseDiasRestantes,
   diasRestantes as calcularDiasRestantes,
@@ -155,6 +156,8 @@ export default function OrdenDetalle() {
     saldo > 0 && orden.estadoPago !== "cancelado" && orden.estadoNombre !== "Cancelada" && puedeModificar;
 
   // La edición, además, solo mientras la orden no esté entregada ni cancelada.
+  // Cancelada: la tarjeta de producción lo avisa y muestra el avance como quedó.
+  const cancelada = orden.estadoNombre === "Cancelada";
   const ordenAbierta = orden.estadoNombre !== "Entregada" && orden.estadoNombre !== "Cancelada";
   const puedeEditar = ordenAbierta && puedeModificar;
 
@@ -397,7 +400,7 @@ export default function OrdenDetalle() {
           y la personalización (bordado, hilos, logo, notas); al final, el progreso total de la orden. */}
           <CardContent className="space-y-6">
             {/* ¿Algún taller trabajó un pedido más nuevo antes que este? (FIFO) */}
-            {orden.estadoNombre !== "Cancelada" && <ResumenFifo filas={filaTalleres} />}
+            {cancelada ? <AvisoOrdenCancelada ordenId={orden.id} /> : <ResumenFifo filas={filaTalleres} />}
             {orden.productos.map((producto, index) => (
               // Cada producto se muestra en un contenedor con espacio entre ellos. 
               <div key={producto.id} className="space-y-4">
@@ -450,7 +453,7 @@ export default function OrdenDetalle() {
                 {producto.talleres.length > 0 && (
                   // WorkflowStepper muestra el progreso del producto en cada taller. Se centra horizontalmente y tiene un padding vertical de 4. 
                   // Se pasa la lista de talleres, el progreso del producto, el tamaño "md" y se muestran las etiquetas de los pasos. */}
-                  <div className="flex justify-center py-4">
+                  <div className={`flex justify-center py-4 ${cancelada ? "opacity-50 grayscale" : ""}`}>
                     <WorkflowStepper
                       talleres={producto.talleres}
                       progreso={producto.progreso}
@@ -460,7 +463,7 @@ export default function OrdenDetalle() {
                   </div>
                 )}
                 {/* Lugar en la fila de cada taller y pedidos más nuevos que se adelantaron */}
-                {orden.estadoNombre !== "Cancelada" && (
+                {!cancelada && (
                   <FilaTalleresProducto filas={filaTalleres.filter((f) => f.ordenDetalleId === producto.id)} />
                 )}
                 {/* Datos de personalización; cada campo se muestra solo si existe */}
@@ -515,12 +518,12 @@ export default function OrdenDetalle() {
             {/* Barra de progreso total de la orden */}
             <div className="mt-6 flex items-center gap-4 p-4 bg-secondary rounded-lg">
               <div className="flex-1">
-                <p className="text-sm text-muted-foreground">Progreso Total</p>
+                <p className="text-sm text-muted-foreground">{cancelada ? "Progreso al cancelarse" : "Progreso Total"}</p>
                 <p className="text-2xl font-semibold mt-1">{getProgresoTotal()}%</p>
               </div>
               <div className="flex-1 h-2 bg-background rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-primary transition-all"
+                  className={`h-full transition-all ${cancelada ? "bg-muted-foreground" : "bg-primary"}`}
                   style={{ width: `${getProgresoTotal()}%` }}
                 ></div>
               </div>
@@ -534,7 +537,8 @@ export default function OrdenDetalle() {
             <CardTitle>Flujo de Producción</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex justify-center py-4">
+            {cancelada && <AvisoOrdenCancelada ordenId={orden.id} />}
+            <div className={`flex justify-center py-4 ${cancelada ? "opacity-50 grayscale" : ""}`}>
               <WorkflowStepper
                 talleres={(orden as any).talleres || []}
                 progreso={(orden as any).progreso || {}}
@@ -544,12 +548,12 @@ export default function OrdenDetalle() {
             </div>
             <div className="mt-6 flex items-center gap-4 p-4 bg-secondary rounded-lg">
               <div className="flex-1">
-                <p className="text-sm text-muted-foreground">Progreso Total</p>
+                <p className="text-sm text-muted-foreground">{cancelada ? "Progreso al cancelarse" : "Progreso Total"}</p>
                 <p className="text-2xl font-semibold mt-1">{getProgresoTotal()}%</p>
               </div>
               <div className="flex-1 h-2 bg-background rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-primary transition-all"
+                  className={`h-full transition-all ${cancelada ? "bg-muted-foreground" : "bg-primary"}`}
                   style={{ width: `${getProgresoTotal()}%` }}
                 ></div>
               </div>
