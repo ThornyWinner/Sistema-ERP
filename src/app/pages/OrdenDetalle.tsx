@@ -52,7 +52,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/Card";
 import StatusBadge from "../components/StatusBadge";
 import OrdenCerradaBadge, { esOrdenCerrada } from "../components/OrdenCerradaBadge";
 import WorkflowStepper from "../components/WorkflowStepper";
-import { FilaTalleresProducto, ResumenFifo, useFilaTalleres } from "../components/FilaTalleres";
+import { FilaTalleresProducto, ResumenFifo, useAvancePersonasOrden, useFilaTalleres } from "../components/FilaTalleres";
 import AvisoOrdenCancelada from "../components/AvisoOrdenCancelada";
 import {
   claseDiasRestantes,
@@ -120,6 +120,8 @@ export default function OrdenDetalle() {
   // Lugar en la fila de cada taller y si se respetó el orden de llegada (FIFO);
   // se vuelve a pedir cuando cambian las órdenes (avance de talleres).
   const filaTalleres = useFilaTalleres(id, mockOrdenes);
+  // Quién hizo cuántas piezas en cada taller (también para el vendedor).
+  const avancePersonas = useAvancePersonasOrden(id, mockOrdenes);
 
   // Id inexistente (o datos aún cargando): mensaje y botón para volver al listado.
   if (!orden) {
@@ -464,7 +466,12 @@ export default function OrdenDetalle() {
                 )}
                 {/* Lugar en la fila de cada taller y pedidos más nuevos que se adelantaron */}
                 {!cancelada && (
-                  <FilaTalleresProducto filas={filaTalleres.filter((f) => f.ordenDetalleId === producto.id)} />
+                  <FilaTalleresProducto
+                    filas={filaTalleres.filter((f) => f.ordenDetalleId === producto.id)}
+                    cantidad={producto.cantidad}
+                    piezasTaller={producto.piezasTaller}
+                    personas={avancePersonas}
+                  />
                 )}
                 {/* Datos de personalización; cada campo se muestra solo si existe */}
                 {producto.personalizacion && (

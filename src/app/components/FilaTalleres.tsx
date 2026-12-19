@@ -6,7 +6,10 @@
  *    desde cuándo está listo para entrar, su lugar en la fila y las órdenes más nuevas
  *    que se le adelantaron. `version` hace que se vuelva a pedir cuando cambian las órdenes.
  *  - <ResumenFifo>: aviso general arriba de los productos (se respetó / no se respetó).
- *  - <FilaTalleresProducto>: un renglón por taller bajo el avance de cada producto.
+ *  - <FilaTalleresProducto>: un renglón por taller bajo el avance de cada producto, con
+ *    las piezas hechas en los talleres de la tableta y quién las hizo.
+ *  - useAvancePersonasOrden(ordenId, version): piezas por persona de cada producto y taller
+ *    (sql/avance_personas_orden.sql), para que el vendedor vea el avance detallado.
  *
  * Si el script aún no está aplicado, no se muestra nada (el resto del detalle sigue igual).
  */
@@ -76,6 +79,43 @@ export function useFilaTalleres(ordenId: string | undefined, version: unknown): 
   return filas;
 }
 
+/** Piezas que hizo una persona en un taller. */
+export interface AportePersonaOrden {
+  nombre: string;
+  piezas: number;
+}
+
+/** Clave `${ordenDetalleId}|${taller}` → personas de más a menos piezas. */
+export type AvancePersonas = Map<string, AportePersonaOrden[]>;
+
+/** Quién hizo cuántas piezas en cada producto y taller; vacío si la función no existe. */
+export function useAvancePersonasOrden(ordenId: string | undefined, version: unknown): AvancePersonas {
+  const [avance, setAvance] = useState<AvancePersonas>(new Map());
+  useEffect(() => {
+    if (!ordenId) return;
+    let vigente = true;
+    supabase.rpc("avance_personas_orden", { p_orden: ordenId }).then(({ data, error }) => {
+      if (!vigente) return;
+      if (error) {
+        // Sin sql/avance_personas_orden.sql: sólo se ven las piezas, sin nombres.
+        console.warn("avance_personas_orden:", error.message);
+        setAvance(new Map());
+        return;
+      }
+      const mapa: AvancePersonas = new Map();
+      for (const r of (data as any[]) ?? []) {
+        const clave = `${r.orden_detalle_id}|${r.taller}`;
+        mapa.set(clave, [...(mapa.get(clave) ?? []), { nombre: r.empleado, piezas: Number(r.piezas) }]);
+      }
+      setAvance(mapa);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [ordenId, version]);
+  return avance;
+}
+
 /** Folios únicos que se adelantaron en un taller, en todos los productos de la orden. */
 function adelantadasPorTaller(filas: FilaTaller[]): Map<Taller, Adelantada[]> {
   const mapa = new Map<Taller, Map<string, Adelantada>>();
@@ -130,8 +170,20 @@ function textoEstado(f: FilaTaller): { texto: string; icono: typeof Clock; clase
   return { texto: "Espera a que terminen los talleres anteriores", icono: Hourglass, clase: "text-muted-foreground" };
 }
 
-/** Un renglón por taller del producto: estado, lugar en la fila y saltos de FIFO. */
-export function FilaTalleresProducto({ filas }: { filas: FilaTaller[] }) {
+/** Un renglón por taller del producto: estado, piezas hechas (y quién), lugar en la fila y saltos de FIFO. */
+export function FilaTalleresProducto({
+  filas,
+  cantidad,
+  piezasTaller,
+  personas,
+}: {
+  filas: FilaTaller[];
+  /** Piezas del producto. */
+  cantidad: number;
+  /** Piezas reportadas en la tableta por taller (Diseño no lleva piezas). */
+  piezasTaller?: Partial<Record<Taller, number>>;
+  personas: AvancePersonas;
+}) {
   if (filas.length === 0) return null;
   return (
     <div className="rounded-lg border border-border">
@@ -163,6 +215,12 @@ export function FilaTalleresProducto({ filas }: { filas: FilaTaller[] }) {
                   </span>
                 )}
               </div>
+              <AvancePiezas
+                hechas={f.taller === "diseno" ? undefined : piezasTaller?.[f.taller]}
+                total={cantidad}
+                completado={f.estado === "completed"}
+                personas={personas.get(`${f.ordenDetalleId}|${f.taller}`)}
+              />
               {f.adelantadas.length > 0 && (
                 <p className="mt-1 flex items-start gap-1.5 text-xs text-status-pending-text">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -178,6 +236,48 @@ export function FilaTalleresProducto({ filas }: { filas: FilaTaller[] }) {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** Barra «X / Y piezas» y quién las hizo; nada si el taller no lleva piezas. */
+function AvancePiezas({
+  hechas,
+  total,
+  completado,
+  personas,
+}: {
+  hechas: number | undefined;
+  total: number;
+  completado: boolean;
+  personas: AportePersonaOrden[] | undefined;
+}) {
+  if (hechas === undefined || total <= 0) return null;
+  // Si un admin lo marcó completado sin reportar piezas, la barra va llena.
+  const mostradas = completado ? Math.max(hechas, total) : hechas;
+  const pct = Math.min(100, Math.round((mostradas / total) * 100));
+  return (
+    <div className="mt-2 space-y-1">
+      <div className="flex items-center gap-3">
+        <div
+          className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary"
+          role="progressbar"
+          aria-label="Piezas hechas"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={Math.min(mostradas, total)}
+        >
+          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+        </div>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          <span className="font-medium text-foreground">{Math.min(mostradas, total)}</span> / {total} piezas
+        </span>
+      </div>
+      {personas && personas.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {personas.map((p) => `${p.nombre} ${p.piezas}`).join(" · ")}
+        </p>
+      )}
     </div>
   );
 }
