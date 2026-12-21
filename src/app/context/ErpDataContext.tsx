@@ -610,23 +610,31 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
           if (personalizacionError) throw personalizacionError;
           const hilos = producto.personalizacion.coloresHilo ?? [];
           if (hilos.length) {
-            await supabase
+            const { error: hilosError } = await supabase
               .from('personalizacion_hilos')
               .insert(hilos.map((color_hilo) => ({ personalizacion_id: personalizacionRow.id, color_hilo })));
+            if (hilosError) throw hilosError;
           }
         }
 
         // Crea el registro de producción "pendiente" en cada taller asignado; así el
         // producto aparece en el tablero Kanban de esos talleres.
         if (producto.talleres?.length) {
-          const { data: talleresRows } = await supabase.from('talleres').select('id, nombre').in('nombre', producto.talleres);
+          const { data: talleresRows, error: talleresError } = await supabase
+            .from('talleres')
+            .select('id, nombre')
+            .in('nombre', producto.talleres);
+          if (talleresError) throw talleresError;
           const rows = (talleresRows ?? []).map((t: any) => ({
             orden_detalle_id: detalleRow.id,
             taller_id: t.id,
             estado: 'pending',
             estado_id: estadoProduccionPendiente?.id ?? null,
           }));
-          if (rows.length) await supabase.from('produccion_taller').insert(rows);
+          if (rows.length) {
+            const { error: produccionError } = await supabase.from('produccion_taller').insert(rows);
+            if (produccionError) throw produccionError;
+          }
         }
       }
 
