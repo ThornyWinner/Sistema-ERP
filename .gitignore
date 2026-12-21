@@ -6,9 +6,14 @@ dist/
 !.env.example
 *.local
 Credenciales.txt
+demo/
+PC Bordado
 
 # Configuración local de Claude Code (permisos y rutas de cada equipo)
 .claude/settings.local.json
+.agents/
+.claude/skills/
+
 
 # Postman: los environments suelen guardar tokens y URLs con llaves
 postman/environments/
