@@ -171,6 +171,17 @@ Para una venta de mostrador con existencias usa **Venta Rápida**: se crea entre
 
 Las cuentas de prueba (una por rol) están en `Credenciales.txt`, que no se sube al repositorio.
 
+### Skills de Claude Code
+
+El proyecto usa tres skills de buenas prácticas (Supabase, Postgres y React). Las versiones están en
+`skills-lock.json`; los archivos se instalan en `.agents/skills/` con enlaces en `.claude/skills/`, y las
+dos carpetas están fuera del repositorio. Para instalarlos en otro equipo:
+
+```bash
+npx skills add supabase/agent-skills
+npx skills add vercel-labs/agent-skills
+```
+
 ### Al agregar una ruta
 
 Toda ruta nueva de `routes.tsx` debe registrarse en `getRoutePermissions` de [permissions.ts](src/app/utils/permissions.ts), o en `RUTAS_ESPECIALES` si no coincide por prefijo con un módulo. Si no, `ProtectedRoute` la bloquea para todos los roles.

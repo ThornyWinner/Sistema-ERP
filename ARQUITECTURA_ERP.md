@@ -392,28 +392,31 @@ Este orden es orientativo; cualquier dependencia existente en la base de datos t
 
 ---
 
-## 8. Matriz de estado (5 de noviembre de 2026)
+## 8. Matriz de estado (21 de diciembre de 2026)
 
 | Dominio | Estado | Qué hay | Qué falta |
 |---|---|---|---|
 | Autenticación | INTEGRADO | Supabase Auth, perfil en `usuarios`, sesión persistente | — |
 | Roles y permisos | INTEGRADO | Menú por rol, validación del rol en cada ruta (`puedeAbrirRuta`) y RLS por rol | — |
-| Usuarios | INTEGRADO | Alta, edición, desactivación y eliminación (perfil + cuenta de Auth con la RPC `eliminar_usuario`) | Cambiar la contraseña o el correo de Auth desde la app |
-| Clientes | PARCIAL | Se crean/actualizan al capturar una orden | Pantalla propia de clientes; datos fiscales |
+| Usuarios | INTEGRADO | Alta, edición, desactivación y eliminación (perfil + cuenta de Auth con la RPC `eliminar_usuario`); cambio de correo (`cambiar_email_usuario`) | Cambiar la contraseña de Auth desde la app |
+| Clientes | INTEGRADO | Catálogo con datos fiscales (`/catalogos/clientes`), historial por cliente, precios por cliente, tallas, prospectos | — |
 | Proveedores | PARCIAL | Directorio, alta, contacto, reabastecimiento e historial | Edición; "Órdenes de Compra" es un valor fijo |
-| Materiales | PARCIAL | Inventario, alta, alertas de stock bajo | Edición, entradas y ajustes de stock con movimiento |
+| Materiales | PARCIAL | Inventario, alta, alertas de stock bajo, ajustes de existencia con movimiento, prendas que entrega el cliente | Edición |
 | Productos | INTEGRADO | Catálogo, alta/edición, variantes talla × color, imagen | Ajustes de stock fuera de una venta |
-| Órdenes | PARCIAL | Cola FIFO, orden multiproducto, venta rápida, detalle | Editar orden, cambiar su estado, cancelar |
-| Pagos | PARCIAL | Anticipo o pago al crear; estado de pago por trigger | Registrar pagos posteriores |
+| Órdenes | INTEGRADO | Turno FIFO calculado en la BD, orden multiproducto, venta rápida, edición, cancelación (fuera de la cola y de los tableros), fila en cada taller, devoluciones | Crear la orden en una sola transacción (ver §13) |
+| Pagos | INTEGRADO | Anticipo o pago al crear, abonos posteriores, comprobantes del cliente por enlace, cobranza; la BD rechaza abonos a órdenes canceladas | — |
 | Producción | INTEGRADO | Kanban por taller, seguimiento global, avisos al siguiente taller | — |
-| Historial | IMPLEMENTADO_BASE_DATOS | Triggers en `historial_ordenes` | Mostrarlo en la interfaz |
+| Historial | PARCIAL | Triggers en `historial_ordenes`; se usa en Reportes y en el aviso de orden cancelada | Línea de tiempo completa en el detalle de la orden |
 | Archivos de orden | IMPLEMENTADO_BASE_DATOS | Tabla `archivos` con RLS | Interfaz y bucket |
 | Comentarios | IMPLEMENTADO_BASE_DATOS | Tabla `comentarios_orden` con RLS | Interfaz |
 | Notificaciones | INTEGRADO | Entre usuarios y roles, tiempo real, avisos de producción | Avisos por cambios de orden (cuando exista la edición) |
 | Personal / LFT | INTEGRADO | Empleados, vacaciones, incidencias, expediente, finiquitos | Revisión legal de los cálculos |
 | Dashboard | INTEGRADO | Panel general, de ventas y de taller con datos reales | — |
-| Reportes | PARCIAL | Resumen de inventario con datos reales | Gráficas e indicadores con datos reales; filtro por periodo |
-| Facturación CONTPAQi | PENDIENTE | — | Datos fiscales del cliente e integración |
+| Reportes | INTEGRADO | Indicadores y gráficas con datos reales del periodo elegido; comisiones y costeo | — |
+| Facturación | INTEGRADO | El timbrado se hace en CONTPAQi; el ERP registra el XML y el PDF (CFDI 3.3/4.0 y complementos de pago), solicitudes de factura y configuración | Integración directa con CONTPAQi |
+| Diseño | INTEGRADO | Tablero por diseñador, bocetos con aprobación por enlace, ficha técnica, biblioteca de logos, galería, recursos, plantillas, estadísticas, conversación por producto | — |
+| Bordado | INTEGRADO | Ponchados, estimado de puntadas, consumo de hilo, mermas, mantenimiento de máquinas, bono en prenómina | — |
+| Asistencia y prenómina | INTEGRADO | Reloj checador por QR, horarios por día con sede y comida, prenómina | — |
 
 Actualizar esta tabla cada vez que cambie el estado de un dominio.
 
@@ -506,3 +509,44 @@ El ERP debe proporcionar una fuente centralizada y trazable para:
 - facturación
 
 La interfaz debe ser consecuencia de este modelo operativo, no sustituirlo.
+
+---
+
+## 13. Revisión técnica (21 de diciembre de 2026)
+
+Revisión de todo el proyecto con los skills `supabase`, `supabase-postgres-best-practices` y
+`vercel-react-best-practices` (ver `skills-lock.json`), más los advisors de Supabase sobre la base en vivo.
+
+**Bien resuelto**
+- El navegador solo usa la llave publicable; la `service_role` solo vive en la terminal al correr `scripts/`.
+- Las 21 funciones `SECURITY DEFINER` que puede llamar `anon` son las de las páginas públicas: todas
+  validan el token del enlace y tienen `search_path` fijo. Las de usuarios con sesión revisan permisos
+  dentro; las únicas sin revisión son funciones de trigger, que no se pueden llamar por la API.
+- No hay `auth.role()` ni `user_metadata` en los SQL, y la base no tiene vistas (que se saltarían RLS).
+- El advisor de rendimiento no marca `auth_rls_initplan` (políticas que recalculan `auth.uid()` fila por fila).
+- Cada página se descarga sola (`lazy` de React Router); Recharts va en su propio paquete y solo se pide
+  en Reportes, Comisiones y las gráficas de dona. La carga inicial de datos va en paralelo (`Promise.all`).
+
+**Corregido en esta revisión**
+- Nueva orden: si fallaba guardar los hilos o asignar los talleres, el error se ignoraba y el producto
+  no llegaba al tablero del taller. Ahora se avisa como en los demás pasos.
+
+**Pendiente (en orden de prioridad)**
+1. **Crear la orden en una sola transacción.** `crearOrden` (`ErpDataContext.tsx`) hace hasta ~10
+   escrituras desde el navegador; si una falla, lo anterior queda guardado (orden incompleta). Moverlo a
+   una RPC que reciba la orden completa y la guarde en una transacción.
+2. **Protección de contraseñas filtradas** de Supabase Auth (HaveIBeenPwned): está apagada. Se enciende
+   en el panel: Authentication → Sign In / Providers → Password.
+3. **69 llaves foráneas sin índice** (advisor `unindexed_foreign_keys`). La mayoría son columnas de
+   auditoría (`creado_por`, `actualizado_por`…) y no urgen; conviene indexar las que se usan para filtrar
+   o unir: `ordenes.estado_pago_id`, `ordenes.metodo_pago_id`, `ordenes.tipo_venta_id`,
+   `pagos.metodo_pago_id`, `solicitudes_catalogo.catalogo_id`, `cotizaciones.orden_id`,
+   `prospectos.cliente_id` y `productos.categoria_id`.
+4. **6 tablas con dos políticas de lectura** para `authenticated` (`costos_compra`, `costos_partida`,
+   `escalas_mayoreo`, `maquinas`, `precios_cliente`, `servicios_maquina`): unir cada par en una sola
+   política, o limitar la de edición a `insert`/`update`/`delete`.
+5. **6 tablas con RLS y sin políticas** (`cobranza_avisos`, `disenos_base`, `empleado_pin`,
+   `estampado_prendas`, `mensajes_partida_lecturas`, `parametros_diseno`): nadie las lee directo y solo
+   se usan desde funciones. Es correcto si es intencional; dejarlo anotado en el SQL de cada una.
+6. **24 índices sin uso**: no borrarlos todavía; la base tiene datos de prueba y el uso real cambiará.
+
