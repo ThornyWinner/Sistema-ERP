@@ -331,6 +331,13 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Bitácora de auditoría y seguridad de las cuentas: exclusivo del admin primario.
+      route: '/bitacora',
+      label: 'Bitácora y seguridad',
+      icon: 'ShieldCheck',
+      permission: noPermission,
+    },
+    {
       route: '/usuarios',
       label: 'Gestión de Usuarios',
       icon: 'Users',
@@ -382,12 +389,12 @@ const permisosPorRol = (role: UserRole, routes: RoutePermission[]): RoutePermiss
     // Administrador secundario: ve todos los módulos en solo lectura, excepto:
     //  - Órdenes y Cotizaciones: crea las suyas y edita/abona solo las que registró él
     //    (en Cobranza ve toda la cartera y abona solo a sus órdenes).
-    //  - Permisos Vacacionales, Asistencia y Prenómina (datos del personal), Activo Fijo y
-    //    Costos y márgenes: sin acceso, exclusivos del primario.
+    //  - Permisos Vacacionales, Asistencia y Prenómina (datos del personal), Activo Fijo,
+    //    Costos y márgenes y la Bitácora: sin acceso, exclusivos del primario.
     case 'admin_secundario':
       return routes.map(r => {
         if (r.route === '/vacaciones' || r.route === '/asistencia' || r.route === '/activo-fijo' || r.route === '/tableta' ||
-            r.route === '/costos' || r.route === '/prenomina') return r;
+            r.route === '/costos' || r.route === '/prenomina' || r.route === '/bitacora') return r;
         if (r.route === '/ordenes' || r.route === '/cotizaciones') return { ...r, permission: ordenesPropiasPermission };
         if (r.route === '/pendientes') return { ...r, permission: fullPermission };
         if (r.route === '/catalogos/clientes' || r.route === '/clientes/historial') return { ...r, permission: clientesPermission };

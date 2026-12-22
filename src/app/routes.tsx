@@ -169,6 +169,8 @@ export const router = createBrowserRouter([
       { path: "catalogos/precios", lazy: pagina(() => import("./pages/catalogos/ListasPrecios")) },
       // Activo fijo y su depreciación (solo administrador primario).
       { path: "activo-fijo", lazy: pagina(() => import("./pages/ActivoFijo")) },
+      // Bitácora de auditoría y seguridad de las cuentas (solo administrador primario).
+      { path: "bitacora", lazy: pagina(() => import("./pages/Bitacora")) },
     ],
   },
 ]);

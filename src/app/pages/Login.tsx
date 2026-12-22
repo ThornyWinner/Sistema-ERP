@@ -7,6 +7,8 @@
  * - Éxito → redirige a la página que el usuario intentaba abrir o al Dashboard de su rol
  *   (los talleres abren la tableta desde ahí al terminar el turno).
  * Si ya hay sesión iniciada, redirige directamente sin mostrar el formulario.
+ * Si la cuenta usa verificación en dos pasos (obligatoria para el admin primario), tras
+ * la contraseña muestra PasoVerificacion para escribir el código o activarla.
  * Si la sesión se cerró por inactividad, muestra el aviso "Tu sesión expiró"; al
  * volver a entrar regresa a la página en la que estaba.
  */
@@ -20,6 +22,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Lock, User, AlertCircle, Clock } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
 import { puedeAbrirRuta, rutaInicio } from '../utils/permissions';
+import PasoVerificacion from '../components/seguridad/PasoVerificacion';
 
 export default function Login() {
   // Aunque se llama "username", contiene el correo electrónico (Supabase Auth usa email).
@@ -30,7 +33,7 @@ export default function Login() {
   // true mientras se espera la respuesta del login (deshabilita el botón).
   const [loading, setLoading] = useState(false);
   // authLoading: AuthContext todavía está restaurando una posible sesión previa.
-  const { login, isAuthenticated, loading: authLoading, motivoCierre, user } = useAuth();
+  const { login, logout, isAuthenticated, loading: authLoading, motivoCierre, user, pasoMfa, completarMfa } = useAuth();
   const location = useLocation();
   // Ruta de origen guardada por ProtectedRoute (con sus parámetros, p. ej. el ?sede= del
   // QR del checador); si no existe, se vuelve a "/".
@@ -94,6 +97,13 @@ export default function Login() {
           <h1 className="text-3xl mb-2">Sistema ERP</h1>
         </div>
 
+        {pasoMfa ? (
+          <PasoVerificacion
+            paso={pasoMfa}
+            onListo={completarMfa}
+            onSalir={() => { setPassword(''); void logout(); }}
+          />
+        ) : (
         <Card>
           <CardHeader>
             <CardTitle>Iniciar Sesión</CardTitle>
@@ -171,6 +181,7 @@ export default function Login() {
             </form>
           </CardContent>
         </Card>
+        )}
       </div>
     </div>
   );
