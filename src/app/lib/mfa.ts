@@ -14,6 +14,14 @@
 import type { AuthError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
+/**
+ * ¿Se obliga al administrador primario a activar la verificación al entrar?
+ * Apagado mientras el proyecto sigue en desarrollo y pruebas: solo se pide el código a
+ * quien ya la activó. Al terminar el proyecto: ponerlo en true, desplegar y luego aplicar
+ * sql/mfa_obligatorio_primario.sql (cuando todos los primarios ya la tengan activa).
+ */
+export const MFA_OBLIGATORIO_PRIMARIO = false;
+
 /** Qué falta para entrar: escribir el código, o activar la verificación por primera vez. */
 export type PasoMfa = 'verificar' | 'activar';
 
@@ -42,6 +50,7 @@ export async function pasoMfaPendiente(): Promise<PasoMfa | null> {
   if (data.currentLevel === 'aal2') return null;
   // Ya tiene una verificación activa: pedir el código.
   if (data.nextLevel === 'aal2') return 'verificar';
+  if (!MFA_OBLIGATORIO_PRIMARIO) return null;
   const { data: requiere, error: rpcError } = await supabase.rpc('requiere_mfa');
   if (rpcError) {
     if (rpcError.code === 'PGRST202') return null;
