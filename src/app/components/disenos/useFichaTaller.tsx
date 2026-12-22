@@ -12,14 +12,21 @@
  */
 import { useState } from "react";
 import { toast } from "sonner";
-import { Download, FileCheck2, FileText } from "lucide-react";
+import { Copy, Download, Eye, FileCheck2, FileText, HardDrive } from "lucide-react";
 import FichaTecnicaDialog from "./FichaTecnicaDialog";
 import { useConversacionPartidas } from "./ConversacionPartida";
 import { useErpData } from "../../context/ErpDataContext";
 import { usePropuestasDiseno } from "../../lib/disenos";
 import { idsGrupoDiseno, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
 import { useLogosOrden } from "../../lib/logosCliente";
-import { descargarArchivoProduccion, textoTamano, useArchivosProduccion, type TallerDestino } from "../../lib/archivosProduccion";
+import {
+  copiarUbicacion,
+  descargarArchivoProduccion,
+  textoTamano,
+  useArchivosProduccion,
+  verVistaArchivo,
+  type TallerDestino,
+} from "../../lib/archivosProduccion";
 import { useCambiosEnVivo } from "../../lib/enVivo";
 import type { Orden, ProductoOrden } from "../../data/modelo";
 
@@ -55,17 +62,57 @@ export function useFichaTaller() {
             ) : (
               finales.map((a) => (
                 <div key={a.id}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      descargarArchivoProduccion(a).catch((err) => toast.error("No se pudo descargar", { description: err?.message }))
-                    }
-                    className="inline-flex max-w-full items-center gap-1 text-left text-primary hover:underline"
-                  >
-                    <Download className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{a.nombre}</span>
-                    {a.tamano ? <span className="shrink-0 text-muted-foreground">({textoTamano(a.tamano)})</span> : null}
-                  </button>
+                  {a.ruta ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        descargarArchivoProduccion(a).catch((err) => toast.error("No se pudo descargar", { description: err?.message }))
+                      }
+                      className="inline-flex max-w-full items-center gap-1 text-left text-primary hover:underline"
+                    >
+                      <Download className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{a.nombre}</span>
+                      {a.tamano ? <span className="shrink-0 text-muted-foreground">({textoTamano(a.tamano)})</span> : null}
+                    </button>
+                  ) : (
+                    // Archivo pesado: se quedó en la PC de Diseño (sql/diseno_archivos_pesados.sql).
+                    <div className="space-y-0.5">
+                      <p className="flex max-w-full items-center gap-1">
+                        <HardDrive className="w-3 h-3 shrink-0 text-primary" aria-hidden />
+                        <span className="truncate font-medium">{a.nombre}</span>
+                        {a.tamano ? <span className="shrink-0 text-muted-foreground">({textoTamano(a.tamano)})</span> : null}
+                      </p>
+                      <p className="text-muted-foreground">En la PC de Diseño</p>
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                        {a.vista && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              verVistaArchivo(a).catch((err) => toast.error("No se pudo abrir la vista previa", { description: err?.message }))
+                            }
+                            className="inline-flex items-center gap-1 text-primary hover:underline"
+                          >
+                            <Eye className="w-3 h-3" /> Ver vista previa
+                          </button>
+                        )}
+                        {a.ubicacion && (
+                          <button
+                            type="button"
+                            title={a.ubicacion}
+                            onClick={() =>
+                              copiarUbicacion(a).then(
+                                () => toast.success("Ruta copiada", { description: a.ubicacion ?? undefined }),
+                                () => toast.error("No se pudo copiar la ruta")
+                              )
+                            }
+                            className="inline-flex items-center gap-1 text-primary hover:underline"
+                          >
+                            <Copy className="w-3 h-3" /> Copiar ruta
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   {a.notas && <p className="text-muted-foreground">{a.notas}</p>}
                 </div>
               ))
