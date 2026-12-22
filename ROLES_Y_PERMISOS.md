@@ -50,6 +50,9 @@ Todos los roles tienen además el **buscador global** (solo busca en los módulo
 - ⏱️ **Carga de talleres** (`/produccion/carga`): fija la capacidad diaria de cada taller y los días de colchón de la fecha de entrega
 - 🏦 **Cuentas para depósito** (Configuración fiscal, `sql/cuentas_deposito.sql`): una para pagos con factura (Inbursa) y otra para pagos sin factura (Bancoppel), cada una con banco, titular, CLABE (validada con su dígito verificador), número de cuenta, tarjeta y qué poner en el concepto; más el correo que va en copia de los avisos de depósito. El cliente ve en su enlace mientras tenga saldo la cuenta que corresponde a su orden (o las dos si la orden no dice si lleva factura) y el correo de su vendedor para avisar del depósito. Revisa los **comprobantes de pago** de cualquier orden (en la orden, en Cobranza y en Mis pendientes) y recibe el aviso de cada uno
 - 🧮 **Prenómina** (`/prenomina`, exclusivo): calcula la semana con checadas e incidencias, la guarda como borrador con ajustes, la cierra y la reabre
+- 🔐 **Verificación en dos pasos** (`src/app/lib/mfa.ts`): al entrar, además de la contraseña escribe el código de 6 dígitos de una app de autenticación del teléfono (Google o Microsoft Authenticator). La primera vez la app le pide activarla escaneando un QR. Con `sql/mfa_obligatorio_primario.sql` aplicado, la base le niega sus permisos de primario a cualquier sesión que no pasó el código, también si alguien usa la API directamente
+- 📜 **Bitácora y seguridad** (`/bitacora`, exclusivo, `sql/bitacora_auditoria.sql`): cada alta, cambio y baja en ventas, dinero, inventario, producción y personal, y cada inicio y cierre de sesión, con quién, cuándo, IP, equipo, vía (app o "directo en la base") y el valor de antes y después. Nadie puede editarla ni borrarla, tampoco el primario. Ve quién tiene la verificación en dos pasos, su último acceso y cuántos equipos usó en 30 días, y restablece la verificación de otro usuario que perdió su teléfono (con motivo; no la suya)
+- 🚨 Recibe los avisos de seguridad: un administrador entra desde un equipo que no había usado, a un usuario le cambian el rol (o un administrador se activa o desactiva), y alguien activa o quita su verificación en dos pasos
 - ⚠️ No puede eliminarse a sí mismo desde Gestión de Usuarios
 
 ### 2. Administrador Secundario (`admin_secundario`)
@@ -62,6 +65,7 @@ Todos los roles tienen además el **buscador global** (solo busca en los módulo
 - ❌ **Permisos Vacacionales**: no aparece en su menú; contiene salarios y datos personales del personal
 - ❌ **Activo Fijo**: no aparece en su menú (exclusivo del administrador primario)
 - ❌ **Costos** y **Prenómina**: no aparecen en su menú (márgenes y salarios)
+- ❌ **Bitácora y seguridad**: no aparece en su menú; lo que hace queda registrado en ella como lo de todos los usuarios
 - 👁️ **Carga de talleres**: la consulta sin cambiar capacidades
 - ✅ Puede enviar y recibir notificaciones
 - 🏦 Consulta (sin editar) las cuentas bancarias de los proveedores

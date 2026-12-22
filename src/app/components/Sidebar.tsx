@@ -183,6 +183,7 @@ const MENU: GrupoMenu[] = [
     icon: Users,
     items: [
       { route: "/usuarios", icon: Users, label: "Usuarios" },
+      { route: "/bitacora", icon: ShieldCheck, label: "Bitácora y seguridad" },
       { route: "/asistencia", icon: Clock },
       { route: "/prenomina", icon: Wallet },
       { route: "/vacaciones", icon: CalendarDays, label: "Vacaciones" },
