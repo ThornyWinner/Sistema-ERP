@@ -7,6 +7,9 @@
  *  - Cerrar la sesión automáticamente tras INACTIVIDAD_MS sin actividad (ver
  *    hooks/useSesionInactividad.ts); el motivo queda en `motivoCierre` para que
  *    Login muestre "Tu sesión expiró".
+ *  - Verificación en dos pasos (lib/mfa.ts): tras la contraseña, si la cuenta la
+ *    necesita, `pasoMfa` indica si falta escribir el código o activarla; el usuario no
+ *    queda dentro (user = null) hasta completarla con `completarMfa`.
  *  - CRUD de usuarios del sistema (tabla `usuarios` + cuentas de Supabase Auth).
  *
  * Modelo de datos:
@@ -28,6 +31,7 @@ import {
   sesionInactivaExpirada,
   useSesionInactividad,
 } from '../hooks/useSesionInactividad';
+import { pasoMfaPendiente, type PasoMfa } from '../lib/mfa';
 
 /** Motivo de un cierre de sesión automático (null = cierre manual o sin cierre). */
 export type MotivoCierre = 'inactividad' | null;
@@ -44,6 +48,10 @@ interface AuthContextType {
   logout: () => Promise<void>;
   /** Por qué se cerró la sesión automáticamente; Login lo muestra como aviso. */
   motivoCierre: MotivoCierre;
+  /** Falta la verificación en dos pasos (la contraseña ya es correcta). null = nada pendiente. */
+  pasoMfa: PasoMfa | null;
+  /** Tras escribir bien el código: carga el perfil y deja entrar. */
+  completarMfa: () => Promise<void>;
   /** Lista de usuarios (solo se llena al llamar a refreshUsers, p. ej. en Gestión de Usuarios). */
   users: User[];
   refreshUsers: () => Promise<void>;
@@ -68,6 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [motivoCierre, setMotivoCierre] = useState<MotivoCierre>(() => leerMotivoCierre() as MotivoCierre);
+  const [pasoMfa, setPasoMfa] = useState<PasoMfa | null>(null);
 
   /**
    * Cierra la sesión por inactividad. scope 'local' cierra solo este navegador (todas
@@ -79,6 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setMotivoCierre('inactividad');
     setUser(null);
     setUsers([]);
+    setPasoMfa(null);
     await supabase.auth.signOut({ scope: 'local' });
   }, []);
 
@@ -101,8 +111,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (error) throw error;
     // Sin perfil o inactivo: cerrar la sesión de Supabase para que el token deje de ser válido.
     if (!data) { await supabase.auth.signOut(); setUser(null); throw new Error('Tu cuenta no tiene un perfil de usuario asignado'); }
+    if (data.estado !== 'activo') { await supabase.auth.signOut(); setUser(null); throw new Error('Tu usuario está inactivo'); }
+    // Verificación en dos pasos pendiente: no entra todavía (Login pide el código).
+    // Se revisa antes de leer el rol: con la verificación obligatoria, el rol del primario
+    // no se puede leer hasta que la sesión pasa el código.
+    const paso = await pasoMfaPendiente();
+    setPasoMfa(paso);
+    if (paso) { setUser(null); return; }
     const profile = mapUser(data);
-    if (profile.estado !== 'activo') { await supabase.auth.signOut(); setUser(null); throw new Error('Tu usuario está inactivo'); }
     setUser(profile);
     // Función SQL (RPC) en Supabase que actualiza `ultimo_acceso` del usuario actual.
     await supabase.rpc('actualizar_mi_ultimo_acceso');
@@ -125,6 +141,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Sesión cerrada (manualmente, por expiración o desde otra pestaña): limpiar estado.
         setUser(null);
         setUsers([]);
+        setPasoMfa(null);
         // Si otra pestaña cerró la sesión por inactividad, mostrar el mismo motivo aquí.
         setMotivoCierre(leerMotivoCierre() as MotivoCierre);
       }
@@ -145,7 +162,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return true;
   };
   // Cierra la sesión en Supabase y limpia el estado local (cierre manual: sin aviso).
-  const logout = async () => { guardarMotivoCierre(null); setMotivoCierre(null); await supabase.auth.signOut(); setUser(null); setUsers([]); };
+  const logout = async () => { guardarMotivoCierre(null); setMotivoCierre(null); setPasoMfa(null); await supabase.auth.signOut(); setUser(null); setUsers([]); };
+
+  // El código ya se comprobó (la sesión es aal2): cargar el perfil y entrar.
+  const completarMfa = async () => {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) throw new Error('La sesión terminó; vuelve a iniciar sesión');
+    registrarActividadAhora();
+    await loadProfile(data.user.id);
+  };
 
   /**
    * Crea un usuario nuevo en dos pasos:
@@ -243,7 +268,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await refreshUsers();
   };
 
-  return <AuthContext.Provider value={{ user, isAuthenticated: !!user, loading, login, logout, motivoCierre, users, refreshUsers, addUser, updateUser, deleteUser }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, isAuthenticated: !!user, loading, login, logout, motivoCierre, pasoMfa, completarMfa, users, refreshUsers, addUser, updateUser, deleteUser }}>{children}</AuthContext.Provider>;
 };
 
 /** Hook para acceder al contexto de autenticación. Debe usarse dentro de <AuthProvider>. */
