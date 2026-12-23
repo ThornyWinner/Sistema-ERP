@@ -12,6 +12,8 @@
 
 /* Variante "dark:" de Tailwind: se activa cuando un ancestro tiene la clase .dark */
 @custom-variant dark (&:is(.dark *));
+/* Pantallas bajas: laptops de 1366x768 (unos 630 px utiles con el navegador maximizado). */
+@custom-variant bajo (@media (max-height: 720px));
 
 /* ===== Tema claro (por defecto) ===== */
 :root {
