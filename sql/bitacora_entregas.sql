@@ -49,7 +49,7 @@ create table if not exists public.orden_movimientos (
   firma_recibe text not null check (firma_recibe ~ '^data:image/png;base64,[A-Za-z0-9+/=]+$' and char_length(firma_recibe) < 300000),
   notas text check (char_length(notas) <= 1000),
   registrado_por uuid references public.usuarios (id) on delete set null,
-  created_at timestamptz not null default now(),
+  created_at timestamptz not null default clock_timestamp(),
   constraint orden_movimientos_receptor check (
     (tipo = 'traspaso' and recibe_empleado_id is not null and recibe_verificacion is not null
        and recibe_cliente_nombre is null and recibe_empleado_id <> entrega_empleado_id)
@@ -58,7 +58,13 @@ create table if not exists public.orden_movimientos (
 );
 comment on table public.orden_movimientos is
   'Bitácora de entregas: cada vez que las prendas de una orden cambian de manos (firmado por quien entrega y quien recibe). Solo se agrega; no se edita ni se borra.';
-create index if not exists orden_movimientos_orden_idx on public.orden_movimientos (orden_id, created_at);
+-- Orden de los movimientos: un consecutivo, no la hora (dentro de una misma transacción
+-- now() es igual para todos y el orden quedaba al azar). Para quien ya corrió la versión
+-- anterior del script, se agrega aquí.
+alter table public.orden_movimientos add column if not exists secuencia bigint generated always as identity;
+alter table public.orden_movimientos alter column created_at set default clock_timestamp();
+drop index if exists public.orden_movimientos_orden_idx;
+create index if not exists orden_movimientos_orden_sec_idx on public.orden_movimientos (orden_id, secuencia);
 create index if not exists orden_movimientos_recibe_idx on public.orden_movimientos (recibe_empleado_id);
 
 create table if not exists public.orden_movimiento_partidas (
@@ -150,7 +156,7 @@ as $$
     join public.empleados e on e.id = m.recibe_empleado_id
     join public.sedes s on s.id = m.sede_id
    where m.orden_id = p_orden and m.tipo = 'traspaso'
-   order by m.created_at desc
+   order by m.secuencia desc
    limit 1
 $$;
 revoke execute on function private.custodia_actual(uuid) from public, anon, authenticated;
@@ -178,7 +184,7 @@ as $$
                                     join public.orden_movimientos m on m.id = mp.movimiento_id
                                    where m.id = (select m2.id from public.orden_movimientos m2
                                                   where m2.orden_id = p_orden and m2.tipo = 'traspaso'
-                                                  order by m2.created_at desc limit 1)
+                                                  order by m2.secuencia desc limit 1)
                                      and mp.orden_detalle_id = d.id))
            order by d.created_at, d.id), '[]'::jsonb)
     from public.orden_detalles d
@@ -428,7 +434,7 @@ begin
    where o.id = p_orden;
 
   with movs as (
-    select m.*, row_number() over (order by m.created_at, m.id) as numero
+    select m.*, row_number() over (order by m.secuencia) as numero
       from public.orden_movimientos m
      where m.orden_id = p_orden
   ), previos as (
@@ -436,8 +442,8 @@ begin
     select mv.id,
            (select m2.id from public.orden_movimientos m2
              where m2.orden_id = p_orden and m2.tipo = 'traspaso'
-               and (m2.created_at, m2.id) < (mv.created_at, mv.id)
-             order by m2.created_at desc, m2.id desc limit 1) as anterior
+               and m2.secuencia < mv.secuencia
+             order by m2.secuencia desc limit 1) as anterior
       from movs mv
   )
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -519,7 +525,8 @@ begin
   if private.current_user_role() is null then
     raise exception 'Sin permiso' using errcode = '42501';
   end if;
-  if char_length(v_texto) < 3 then
+  -- Acepta desde un número corto («16») hasta el folio completo.
+  if v_texto = '' then
     return null;
   end if;
   -- Acepta el folio completo (ORD-2026-000061) o solo el número (61).
