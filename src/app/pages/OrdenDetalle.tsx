@@ -302,14 +302,17 @@ export default function OrdenDetalle() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center gap-4">
+      {/* El título se queda con al menos 28rem; si no caben los botones al lado
+          (p. ej. en laptops de 1366 px), bajan a su propio renglón. */}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <button
           onClick={() => navigate("/ordenes")}
           className="p-2 hover:bg-secondary rounded-lg transition-colors"
+          aria-label="Volver a órdenes"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div className="flex-1">
+        <div className="flex-1 min-w-[min(100%,28rem)]">
           <div className="flex items-center gap-3 flex-wrap">
             <h1>{orden.numero}</h1>
             <StatusBadge status={orden.estado} size="md" />
@@ -333,6 +336,7 @@ export default function OrdenDetalle() {
             Detalles de la orden de producción
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
         {/* Lo que ve Diseño de esta orden (sin precios ni pagos) */}
         {user && puedeAbrirRuta(user.rol, `/talleres/diseno/orden/${orden.id}`) && orden.productos?.some((p) => p.talleres.includes("diseno")) && (
           <Button variant="outline" asChild>
@@ -380,6 +384,7 @@ export default function OrdenDetalle() {
             Editar orden
           </Button>
         )}
+        </div>
       </div>
 
       {/* Calificación del cliente al recibir (encuesta del enlace de seguimiento) */}
