@@ -29,6 +29,7 @@ import {
   Droplet,
   Eye,
   Factory,
+  PackageCheck,
   FileText,
   Gauge,
   HandCoins,
@@ -130,6 +131,7 @@ const MENU: GrupoMenu[] = [
     icon: Wrench,
     items: [
       { route: "/avance", icon: Factory },
+      { route: "/entregas", icon: PackageCheck },
       { route: "/seguimiento", icon: TrendingUp, label: "Seguimiento global" },
       { route: "/talleres/sublimacion", icon: Droplet },
       { route: "/talleres/corte", icon: Scissors },

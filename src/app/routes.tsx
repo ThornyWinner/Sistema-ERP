@@ -103,6 +103,8 @@ export const router = createBrowserRouter([
       { path: "ordenes/:id", lazy: pagina(() => import("./pages/OrdenDetalle")) },
       // Avance de producción del lado del vendedor (en qué taller va cada orden).
       { path: "avance", lazy: pagina(() => import("./pages/AvancePedidos")) },
+      // Bitácora de entregas: dónde está cada pedido terminado y quién lo tiene.
+      { path: "entregas", lazy: pagina(() => import("./pages/Entregas")) },
       // Devoluciones y cambios de talla (se registran desde la orden).
       { path: "devoluciones", lazy: pagina(() => import("./pages/Devoluciones")) },
       // Historial de compras por cliente y seguimiento (CRM ligero).
