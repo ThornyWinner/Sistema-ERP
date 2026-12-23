@@ -188,7 +188,8 @@ export function ProspectoDialog({
             </label>
             <textarea id="pr-notas" rows={2} maxLength={1000} value={p.notas} onChange={(e) => setP({ ...p, notas: e.target.value })} className={claseCampo} />
           </div>
-          <DialogFooter>
+          {/* Fijo abajo: en pantallas bajas el formulario no cabe y el botón quedaba fuera de vista. */}
+          <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t border-border bg-background px-6 py-4">
             <Button type="button" variant="outline" onClick={onClose} disabled={guardando}>
               Cancelar
             </Button>
