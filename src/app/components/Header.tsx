@@ -6,9 +6,7 @@
  *  - La campana de notificaciones entre usuarios (CampanaNotificaciones).
  *  - El menú de usuario: nombre, rol, email y opción de cerrar sesión.
  */
-import { User, LogOut, ChevronDown, Menu, KeyRound } from "lucide-react";
-import { useState } from "react";
-import MiPinDialog from "./entregas/MiPinDialog";
+import { User, LogOut, ChevronDown, Menu } from "lucide-react";
 import BuscadorGlobal from "./BuscadorGlobal";
 import CampanaNotificaciones from "./notificaciones/CampanaNotificaciones";
 import ThemeToggle from "./ThemeToggle";
@@ -28,7 +26,6 @@ import { useNavigate } from "react-router";
 /** onAbrirMenu: en pantallas chicas el menú lateral se oculta y este botón lo abre. */
 export default function Header({ onAbrirMenu }: { onAbrirMenu?: () => void } = {}) {
   const { user, logout } = useAuth();
-  const [pinAbierto, setPinAbierto] = useState(false);
   const navigate = useNavigate();
 
   // El header solo tiene sentido con un usuario autenticado.
@@ -103,18 +100,12 @@ export default function Header({ onAbrirMenu }: { onAbrirMenu?: () => void } = {
                 <p className="text-xs">{user.email}</p>
               </div>
               <DropdownMenuSeparator />
-              {/* PIN para confirmar entregas y recepciones de pedidos (bitácora de entregas) */}
-              <DropdownMenuItem onClick={() => setPinAbierto(true)} className="cursor-pointer">
-                <KeyRound className="w-4 h-4 mr-2" />
-                Mi PIN
-              </DropdownMenuItem>
               <DropdownMenuItem onClick={handleLogout} className="text-red-600 dark:text-red-400 cursor-pointer">
                 <LogOut className="w-4 h-4 mr-2" />
                 Cerrar Sesión
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <MiPinDialog abierto={pinAbierto} onClose={() => setPinAbierto(false)} />
         </div>
       </div>
     </header>

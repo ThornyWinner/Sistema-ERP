@@ -182,18 +182,6 @@ export async function registrarMovimiento(m: NuevoMovimiento): Promise<Resultado
   return data as ResultadoMovimiento;
 }
 
-export async function tengoPin(): Promise<boolean> {
-  const { data, error } = await supabase.rpc("tengo_pin");
-  lanzar(error);
-  return !!data;
-}
-
-export async function cambiarMiPin(actual: string, nuevo: string): Promise<{ ok: boolean; error?: string }> {
-  const { data, error } = await supabase.rpc("cambiar_mi_pin", { p_actual: actual || null, p_nuevo: nuevo });
-  lanzar(error);
-  return data as { ok: boolean; error?: string };
-}
-
 // ---------------------------------------------------------------- Textos
 
 export const fechaHora = (iso: string) =>

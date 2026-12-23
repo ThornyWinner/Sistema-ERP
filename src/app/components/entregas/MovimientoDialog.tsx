@@ -224,7 +224,7 @@ export default function MovimientoDialog({
   const avisoSinPin = (p: PersonaFirma | undefined) =>
     p && !p.soy_yo && !p.tiene_pin ? (
       <p className="text-xs text-status-pending-text">
-        {p.nombre} no tiene PIN. Puede ponerlo en su cuenta (menú con su nombre → «Mi PIN») o pedírselo al administrador.
+        {p.nombre} no tiene PIN. Pídele al administrador principal que se lo asigne.
       </p>
     ) : null;
 

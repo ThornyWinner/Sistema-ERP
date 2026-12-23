@@ -564,7 +564,9 @@ function PestanaPersonal({
         <CardContent>
           <p className="text-sm text-muted-foreground mb-4">
             Las personas se dan de alta en <a href="/vacaciones" className="text-primary hover:underline">Permisos Vacacionales</a>{" "}
-            (no necesitan usuario del ERP). Aquí se les asigna su taller y su PIN de 4 números.
+            (no necesitan usuario del ERP). Aquí se les asigna su taller y su PIN de 4 números. El PIN sirve
+            para reportar en la tableta del taller y para firmar en la bitácora de entregas, así que también lo
+            necesitan vendedores y administradores aunque no tengan taller.
           </p>
           <Table>
             <TableHeader>
@@ -609,7 +611,7 @@ function PestanaPersonal({
                       )}
                     </TableCell>
                     <TableCell className="text-right whitespace-nowrap">
-                      <Button variant="outline" size="sm" onClick={() => setPinPara(e)} disabled={!e.taller_id}>
+                      <Button variant="outline" size="sm" onClick={() => setPinPara(e)}>
                         <KeyRound /> {tiene ? "Cambiar PIN" : "Asignar PIN"}
                       </Button>
                       {tiene && (

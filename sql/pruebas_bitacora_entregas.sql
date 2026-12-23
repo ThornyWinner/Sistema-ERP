@@ -5,7 +5,7 @@
 -- (taller → vendedor → otro vendedor → cliente en dos entregas), los PIN (incorrecto,
 -- correcto, contador de intentos), las alertas de la bitácora (entregó otra persona,
 -- llegaron menos piezas), los límites de piezas, las firmas inválidas, que la orden pase
--- a Entregada al completar y «Mi PIN».
+-- a Entregada al completar y que solo el administrador principal asigna PIN.
 --
 -- Usa una orden real «Lista para Entrega» y personas reales (con PIN temporal).
 -- NO deja cambios: el escenario se deshace al final.
@@ -69,8 +69,11 @@ begin
 
   select count(*) into v_n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname in ('empleados_para_firma', 'sedes_entrega', 'registrar_movimiento_orden',
-         'bitacora_orden', 'buscar_pedido_entrega', 'pedidos_en_resguardo', 'cambiar_mi_pin', 'tengo_pin');
-  perform pg_temp.registrar('B2. Existen las 8 funciones', v_n = 8, format('%s de 8', v_n));
+         'bitacora_orden', 'buscar_pedido_entrega', 'pedidos_en_resguardo');
+  select count(*) into v_total from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname in ('cambiar_mi_pin', 'tengo_pin');
+  perform pg_temp.registrar('B2. Existen las 6 funciones y ya no está «Mi PIN»', v_n = 6 and v_total = 0,
+    format('%s de 6; %s función(es) de Mi PIN', v_n, v_total));
 
   v_ok := not has_table_privilege('authenticated', 'public.orden_movimientos', 'INSERT')
       and not has_table_privilege('authenticated', 'public.orden_movimientos', 'UPDATE')
@@ -274,15 +277,14 @@ begin
     end;
     v_res := v_res || jsonb_build_object('p', 'B17. Nadie edita un movimiento firmado (ni el admin)', 'ok', v_ok, 'd', v_det);
 
-    -- B18. Mi PIN: rechaza uno fácil y uno con el actual equivocado; acepta el bueno.
+    -- B18. Un vendedor no puede ponerse ni cambiarse el PIN: solo el administrador principal.
     perform pg_temp.como_usuario(v_k_usr);
-    v_resp := public.cambiar_mi_pin('4826', '1234');
-    v_ok := not (v_resp ->> 'ok')::boolean;
-    v_resp := public.cambiar_mi_pin('9999', '7319');
-    v_ok := v_ok and not (v_resp ->> 'ok')::boolean;
-    v_resp := public.cambiar_mi_pin('4826', '7319');
-    v_res := v_res || jsonb_build_object('p', 'B18. Mi PIN: rechaza fácil y actual equivocado; acepta el bueno',
-      'ok', v_ok and (v_resp ->> 'ok')::boolean and public.tengo_pin(), 'd', v_resp::text);
+    begin
+      perform public.asignar_pin_empleado(private.mi_empleado_id(), '7319');
+      v_ok := false; v_det := 'el vendedor cambió su PIN (no debía)';
+    exception when insufficient_privilege then v_ok := true; v_det := sqlerrm;
+    end;
+    v_res := v_res || jsonb_build_object('p', 'B18. Solo el administrador principal asigna PIN', 'ok', v_ok, 'd', v_det);
 
     raise exception using errcode = 'P0099';
   exception

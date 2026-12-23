@@ -26,7 +26,9 @@
 --   public.bitacora_orden(orden)            la bitácora completa con alertas
 --   public.buscar_pedido_entrega(folio)     datos mínimos para entregar una orden ajena
 --   public.pedidos_en_resguardo()           qué pedidos terminados hay y quién los tiene
---   public.cambiar_mi_pin(actual, nuevo)    cada quien pone o cambia su PIN
+--
+-- Los PIN solo los asigna el administrador principal (Producción → Personal y PIN,
+-- public.asignar_pin_empleado); nadie pone ni cambia el suyo por su cuenta.
 --
 -- Correr una sola vez en el SQL Editor de Supabase (se puede volver a correr).
 -- =====================================================================
@@ -593,52 +595,10 @@ as $$
     ) t
 $$;
 
--- ----- Mi PIN -----------------------------------------------------------------------------------
--- Cada quien pone su PIN (si no tiene) o lo cambia con el actual. Mismas reglas que el
--- PIN que asigna el administrador para la tableta.
-create or replace function public.cambiar_mi_pin(p_actual text, p_nuevo text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_yo uuid := private.mi_empleado_id();
-  v_error text;
-begin
-  if v_yo is null then
-    return jsonb_build_object('ok', false, 'error', 'Tu usuario no está ligado a un empleado. Pídeselo al administrador.');
-  end if;
-  if exists (select 1 from public.empleado_pin where empleado_id = v_yo) then
-    v_error := private.revisar_pin(v_yo, p_actual);
-    if v_error is not null then
-      return jsonb_build_object('ok', false, 'error', v_error);
-    end if;
-  end if;
-  if p_nuevo is null or p_nuevo !~ '^[0-9]{4}$' then
-    return jsonb_build_object('ok', false, 'error', 'El PIN debe ser de 4 números.');
-  end if;
-  if p_nuevo in ('0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321') then
-    return jsonb_build_object('ok', false, 'error', 'Ese PIN es muy fácil de adivinar; elige otro.');
-  end if;
-  insert into public.empleado_pin (empleado_id, pin_hash)
-  values (v_yo, extensions.crypt(p_nuevo, extensions.gen_salt('bf', 8)))
-  on conflict (empleado_id) do update
-    set pin_hash = excluded.pin_hash, intentos = 0, bloqueado_hasta = null, actualizado = now();
-  return jsonb_build_object('ok', true);
-end;
-$$;
-
--- ¿Tengo PIN? (para avisar en pantalla)
-create or replace function public.tengo_pin()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select exists (select 1 from public.empleado_pin where empleado_id = private.mi_empleado_id())
-$$;
+-- ----- PIN: solo el administrador principal -----------------------------------------------------
+-- Una versión anterior dejaba que cada quien pusiera o cambiara su PIN; ya no.
+drop function if exists public.cambiar_mi_pin(text, text);
+drop function if exists public.tengo_pin();
 
 -- ----- Permisos de ejecución -------------------------------------------------------------------
 revoke execute on function public.empleados_para_firma() from public, anon;
@@ -646,15 +606,11 @@ revoke execute on function public.registrar_movimiento_orden(jsonb) from public,
 revoke execute on function public.bitacora_orden(uuid) from public, anon;
 revoke execute on function public.buscar_pedido_entrega(text) from public, anon;
 revoke execute on function public.pedidos_en_resguardo() from public, anon;
-revoke execute on function public.cambiar_mi_pin(text, text) from public, anon;
-revoke execute on function public.tengo_pin() from public, anon;
 grant execute on function public.empleados_para_firma() to authenticated;
 grant execute on function public.registrar_movimiento_orden(jsonb) to authenticated;
 grant execute on function public.bitacora_orden(uuid) to authenticated;
 grant execute on function public.buscar_pedido_entrega(text) to authenticated;
 grant execute on function public.pedidos_en_resguardo() to authenticated;
-grant execute on function public.cambiar_mi_pin(text, text) to authenticated;
-grant execute on function public.tengo_pin() to authenticated;
 
 -- ----- La entrega al cliente pasa solo por la bitácora --------------------------------------------
 -- Antes la app marcaba la orden como Entregada con marcar_orden_entregada (sin firmas).
