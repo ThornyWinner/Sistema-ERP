@@ -147,7 +147,10 @@ export default function MovimientoDialog({
       return "Escribe el nombre de quien recibe por parte del cliente.";
     }
     if (totalPiezas <= 0) return "Indica cuántas piezas se entregan.";
-    if (excedidas.length) return "Hay partidas con más piezas de las que tiene la orden.";
+    if (excedidas.length) {
+      const p = excedidas[0];
+      return `${p.producto}${p.talla ? ` talla ${p.talla}` : ""}: se pueden entregar como máximo ${maximo(p)} pieza(s).`;
+    }
     if (!firmaEntrega) return "Falta la firma de quien entrega.";
     if (!firmaRecibe) return "Falta la firma de quien recibe.";
     return null;
@@ -440,10 +443,16 @@ export default function MovimientoDialog({
                             value={valor}
                             onChange={(e) => setCantidades((c) => ({ ...c, [p.orden_detalle_id]: e.target.value }))}
                             aria-invalid={excede}
+                            aria-describedby={excede ? `max-${p.orden_detalle_id}` : undefined}
                             className={`h-9 w-20 rounded-md border bg-input-background px-2 text-right tabular-nums ${
                               excede ? "border-destructive" : "border-border"
                             }`}
                           />
+                          {excede && (
+                            <span id={`max-${p.orden_detalle_id}`} className="mt-1 block text-xs font-medium text-destructive">
+                              Máximo {max}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -451,6 +460,13 @@ export default function MovimientoDialog({
                 </tbody>
               </table>
             </div>
+            {excedidas.length > 0 && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {tipo === "entrega_cliente"
+                  ? "No se pueden entregar más piezas de las que faltan por entregar al cliente. Corrige las cantidades en rojo."
+                  : "No se pueden entregar más piezas de las que tiene la orden. Corrige las cantidades en rojo."}
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               Cuenten las prendas antes de firmar: si llegan menos que en el paso anterior, la bitácora lo marca.
             </p>
