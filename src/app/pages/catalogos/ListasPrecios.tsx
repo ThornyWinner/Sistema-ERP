@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Calculator, Pencil, Plus, Search, Tag, Trash2, Users, X } from "lucide-react";
+import { Calculator, ChevronRight, Pencil, Plus, Search, Tag, Trash2, Users, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useErpData } from "../../context/ErpDataContext";
 import type { Producto } from "../../data/modelo";
@@ -146,9 +146,14 @@ export default function ListasPrecios() {
         </Card>
       )}
 
+      {/* Plegada por defecto: en laptops de 1366x768 la explicación abierta llenaba la primera pantalla. */}
       <Card>
-        <CardContent className="p-4 text-sm text-muted-foreground space-y-2">
-          <p className="font-medium text-foreground">¿Cómo se calcula el precio?</p>
+        <details className="group p-4 text-sm text-muted-foreground">
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-foreground [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+            ¿Cómo se calcula el precio?
+          </summary>
+          <div className="mt-2 space-y-2">
           <ol className="list-decimal pl-5 space-y-1">
             <li>
               Si el cliente tiene <b className="text-foreground">precio fijo</b> para el producto, se usa ese.
@@ -164,7 +169,8 @@ export default function ListasPrecios() {
             </li>
           </ol>
           <p className="text-xs">El precio del rango aplica a todas las tallas; sin rango se usa el precio de lista de cada talla.</p>
-        </CardContent>
+          </div>
+        </details>
       </Card>
 
       <Simulador listas={listas} productos={productos} clientes={clientes} />
