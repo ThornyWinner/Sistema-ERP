@@ -12,7 +12,6 @@
  *  - actualizarProgresoTaller: cambia el estado de producción de un producto en un taller.
  *  - registrarPago:            registra un abono (pago a plazos) de una orden.
  *  - editarOrden:              aplica los cambios que pidió el cliente (función editar_orden de la BD).
- *  - marcarEntregada:          entrega al cliente una orden sin producción pendiente (marcar_orden_entregada).
  *
  * Cada partida guarda su descripción, talla y color (sql/historial_clientes.sql) y las piezas
  * devueltas (sql/devoluciones.sql): `cantidad` es lo neto. Sin esos scripts se usa la consulta
@@ -76,7 +75,6 @@ type ErpData = {
    * Marca la orden como entregada al cliente (sql/avance_produccion.sql). La BD exige
    * que no tenga producción pendiente y que quien la entrega pueda editarla.
    */
-  marcarEntregada: (ordenId: string, comentario?: string) => Promise<void>;
 };
 
 /** Partida tal como la recibe editar_orden (id null = partida nueva). */
@@ -242,7 +240,7 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const userId = user?.id;
   // Estado con las cuatro colecciones de datos (las funciones y banderas van aparte).
-  const [data, setData] = useState<Omit<ErpData, 'loading' | 'error' | 'refresh' | 'crearOrden' | 'actualizarProgresoTaller' | 'registrarPago' | 'editarOrden' | 'marcarEntregada'>>(SIN_DATOS);
+  const [data, setData] = useState<Omit<ErpData, 'loading' | 'error' | 'refresh' | 'crearOrden' | 'actualizarProgresoTaller' | 'registrarPago' | 'editarOrden'>>(SIN_DATOS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Número de la carga más reciente: si llega tarde la respuesta de una carga anterior
@@ -740,19 +738,6 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
     [refresh]
   );
 
-  /** Llama a marcar_orden_entregada y recarga los datos. */
-  const marcarEntregada = useCallback(
-    async (ordenId: string, comentario?: string) => {
-      const { error } = await supabase.rpc('marcar_orden_entregada', {
-        p_orden: ordenId,
-        p_comentario: comentario?.trim() || null,
-      });
-      if (error) throw error;
-      await refresh();
-    },
-    [refresh]
-  );
-
   // Al cambiar de usuario se descartan los datos del anterior y se cargan los del
   // nuevo; sin sesión no se carga nada (RLS no devolvería filas).
   useEffect(() => {
@@ -789,8 +774,8 @@ export function ErpDataProvider({ children }: { children: React.ReactNode }) {
   // Memorizado: el proveedor se vuelve a dibujar cada vez que cambia la sesión (useAuth),
   // y sin esto cada página que usa useErpData se redibujaría aunque los datos sigan iguales.
   const value = useMemo(
-    () => ({ ...data, loading, error, refresh, crearOrden, actualizarProgresoTaller, registrarPago, editarOrden, marcarEntregada }),
-    [data, loading, error, refresh, crearOrden, actualizarProgresoTaller, registrarPago, editarOrden, marcarEntregada]
+    () => ({ ...data, loading, error, refresh, crearOrden, actualizarProgresoTaller, registrarPago, editarOrden }),
+    [data, loading, error, refresh, crearOrden, actualizarProgresoTaller, registrarPago, editarOrden]
   );
 
   return (

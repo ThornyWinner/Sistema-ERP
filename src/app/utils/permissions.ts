@@ -89,6 +89,14 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
       permission: noPermission,
     },
     {
+      // Bitácora de entregas: pedidos terminados, en qué sede están y quién los tiene.
+      // Todo el personal registra entregas y recepciones (ver al final).
+      route: '/entregas',
+      label: 'Entregas y resguardo',
+      icon: 'PackageCheck',
+      permission: noPermission,
+    },
+    {
       // Devoluciones y cambios de talla (se registran desde la orden; aquí, el registro).
       route: '/devoluciones',
       label: 'Devoluciones',
@@ -372,8 +380,10 @@ const calcularPermisos = (role: UserRole): RoutePermission[] => {
     },
   ];
 
+  // Checar asistencia y la bitácora de entregas son para todo el personal (los pedidos
+  // terminados pasan por talleres, vendedores y administradores; diseño no los maneja).
   return permisosPorRol(role, routes).map(r =>
-    r.route === '/checar' ? { ...r, permission: fullPermission } : r
+    r.route === '/checar' || (r.route === '/entregas' && role !== 'disenador') ? { ...r, permission: fullPermission } : r
   );
 };
 

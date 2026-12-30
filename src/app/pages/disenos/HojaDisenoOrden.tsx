@@ -15,7 +15,10 @@
  *    abiertos reportados por los talleres y si faltan archivos finales.
  * Al final, los nombres y números a estampar (lista de tallas ligada a la orden).
  *
- * Solo consulta: el trabajo (subir boceto, archivos, completar) se hace en el tablero.
+ * Debajo del título de cada prenda está su mesa de trabajo (components/disenos/useMesaDiseno.tsx,
+ * la misma lógica del tablero): la acción que toca, el cronómetro y todas las herramientas
+ * (solicitud, logos, ficha, archivos finales, comparar, conversación, nombres y números,
+ * plantillas, calcular bordado, maqueta, nueva versión…). El tablero solo muestra el paso.
  * Lo pueden abrir quienes ven el tablero de Diseño (misma regla de permisos por prefijo).
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -25,13 +28,13 @@ import {
   ArrowLeft,
   CalendarDays,
   CheckCircle2,
+  Circle,
   Download,
   ExternalLink,
   FileText,
   ImageOff,
   LayoutGrid,
   Loader2,
-  Images,
   Paperclip,
   Printer,
   Shirt,
@@ -44,21 +47,20 @@ import { Button } from "../../components/ui/button";
 import BocetoMiniatura from "../../components/disenos/BocetoMiniatura";
 import CalificacionDiseno from "../../components/disenos/CalificacionDiseno";
 import LogoMiniatura from "../../components/disenos/LogoMiniatura";
-import { ESTADO_PROPUESTA, textoRespuesta, usePropuestasDiseno, type PropuestaDiseno } from "../../lib/disenos";
-import { TECNICAS, resumenMedidas, useLogosOrden, type LogoCliente } from "../../lib/logosCliente";
+import { ESTADO_PROPUESTA, textoRespuesta, type PropuestaDiseno } from "../../lib/disenos";
+import { TECNICAS, resumenMedidas, type LogoCliente } from "../../lib/logosCliente";
 import {
   CALIDADES,
   FALTANTES,
   cargarReferencias,
   enlaceReferencia,
-  useSolicitudesDiseno,
   type ReferenciaDiseno,
   type SolicitudDiseno,
 } from "../../lib/solicitudDiseno";
 import { cargarFicha, type FichaTecnica } from "../../lib/fichaTecnica";
 import { cargarDirectorio } from "../../lib/notificaciones";
-import { NOMBRE_TALLER_ERROR, textoTipoError, useErroresDiseno, type ErrorDiseno } from "../../lib/erroresDiseno";
-import { talleresSinArchivoFinal, textoTalleres, useArchivosProduccion } from "../../lib/archivosProduccion";
+import { NOMBRE_TALLER_ERROR, textoTipoError, type ErrorDiseno } from "../../lib/erroresDiseno";
+import { talleresSinArchivoFinal, textoTalleres } from "../../lib/archivosProduccion";
 import {
   cargarEstampadoOrden,
   csvPrenda,
@@ -73,13 +75,12 @@ import {
   type ListaEstampado,
 } from "../../lib/estampado";
 import EstampadoDialog from "../../components/disenos/EstampadoDialog";
-import { useConversacionPartidas } from "../../components/disenos/ConversacionPartida";
-import { ElegirBaseDialog, type DestinoBase } from "../../components/disenos/GaleriaTrabajos";
-import { SEMAFORO, diasParaEntrega, semaforoEntrega, useDisenadores } from "../../lib/asignacionDiseno";
+import { SEMAFORO, diasParaEntrega, semaforoEntrega } from "../../lib/asignacionDiseno";
 import { formatFecha } from "../../lib/fechas";
 import { estadoGrupoDiseno, gruposDisenoOrden, primeroConDatos, todosDelGrupo } from "../../lib/grupoDiseno";
 import { puedeAbrirRuta } from "../../utils/permissions";
 import { useCambiosEnVivo } from "../../lib/enVivo";
+import { useMesaDiseno, type ItemMesa } from "../../components/disenos/useMesaDiseno";
 import type { Orden, ProductoOrden, Taller } from "../../data/modelo";
 
 const TALLER_TEXTO: Record<Taller, string> = {
@@ -202,18 +203,18 @@ export default function HojaDisenoOrden() {
   const { ordenes, loading } = useErpData();
   const orden = ordenes.find((o) => o.id === id);
 
-  const propuestas = usePropuestasDiseno(id, !!id);
-  const logos = useLogosOrden(id, !!id);
-  const solicitudes = useSolicitudesDiseno(id, !!id);
-  const archivos = useArchivosProduccion(id, !!id);
-  const errores = useErroresDiseno(!!id);
-  // Conversación interna de cada prenda (mejora #6).
-  const conversacion = useConversacionPartidas(ordenes, id, !!id);
-  // «Partir de un diseño anterior»: copia un diseño aprobado a las referencias del producto.
-  const [base, setBase] = useState<DestinoBase | null>(null);
+  // Mesa de trabajo de Diseño de esta orden (lo mismo que hacía el tablero): bocetos, logos,
+  // solicitudes, archivos finales, errores, conversación y todos los diálogos.
   const [recargaReferencias, setRecargaReferencias] = useState(0);
-  const { disenadores } = useDisenadores();
-  const nombreDisenador = useMemo(() => new Map(disenadores.map((d) => [d.id, d.nombre])), [disenadores]);
+  const deLaOrden = useMemo(() => (orden ? [orden] : []), [orden]);
+  const mesa = useMesaDiseno(deLaOrden, {
+    canal: "hoja-diseno-trabajo",
+    ordenId: id,
+    // «Partir de un diseño anterior» copia el diseño a las referencias del producto.
+    onReferencias: () => setRecargaReferencias((n) => n + 1),
+    onEstampado: () => setRecargaEstampado((n) => n + 1),
+  });
+  const { propuestas, logosOrden: logos, solicitudes, archivosFinales: archivos, erroresTaller: errores, nombreDisenador } = mesa;
 
   // El diseñador no puede leer la tabla de usuarios (RLS), así que la orden llega sin el
   // nombre del vendedor; se busca en el directorio (solo usuarios activos).
@@ -276,17 +277,12 @@ export default function HojaDisenoOrden() {
     };
   }, [id, recargaEstampado]);
 
-  // En vivo: propuestas, logos, solicitudes, archivos, errores, referencias y nombres que
-  // otros cambian se ven sin recargar (sql/sistema_en_vivo.sql).
+  // En vivo: referencias y nombres que otros cambian se ven sin recargar; bocetos, logos,
+  // solicitudes, archivos y errores los sigue la mesa de trabajo (sql/sistema_en_vivo.sql).
   useCambiosEnVivo(
     "hoja-diseno",
-    [{ tabla: "propuestas_diseno" }, { tabla: "orden_detalle_logos" }, { tabla: "solicitudes_diseno" }, { tabla: "archivos_produccion" }, { tabla: "errores_diseno" }, { tabla: "referencias_diseno" }, { tabla: "listas_tallas_respuestas" }],
+    [{ tabla: "referencias_diseno" }, { tabla: "listas_tallas_respuestas" }],
     (tablas) => {
-      if (tablas.has("propuestas_diseno")) void propuestas.recargar();
-      if (tablas.has("orden_detalle_logos")) void logos.recargar();
-      if (tablas.has("solicitudes_diseno")) void solicitudes.recargar();
-      if (tablas.has("archivos_produccion")) void archivos.recargar();
-      if (tablas.has("errores_diseno")) void errores.recargar();
       if (tablas.has("referencias_diseno")) setRecargaReferencias((n) => n + 1);
       if (tablas.has("listas_tallas_respuestas")) setRecargaEstampado((n) => n + 1);
     },
@@ -340,7 +336,7 @@ export default function HojaDisenoOrden() {
         <Button variant="outline" asChild>
           <Link to={`/talleres/diseno?buscar=${encodeURIComponent(orden.numero)}`}>
             <LayoutGrid className="w-4 h-4" />
-            Trabajar en el tablero
+            Ver en el tablero
           </Link>
         </Button>
         {puedeVerOrden && (
@@ -409,30 +405,14 @@ export default function HojaDisenoOrden() {
                 : []
             }
             disenador={nombreDisenador.get(prenda.principal.responsables?.diseno ?? "")}
-            conversacion={
-              <>
-                {conversacion.boton(orden, prenda.principal)}
-                {user?.rol !== "admin_secundario" &&
-                  !(propuestas.porDetalle.get(prenda.principal.id) ?? []).some((v) => v.estado === "aprobada") && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 gap-1.5 text-xs"
-                    title="Copiar un diseño aprobado como referencia de esta prenda"
-                    onClick={() =>
-                      setBase({
-                        ordenId: orden.id,
-                        detalleId: prenda.principal.id,
-                        clienteId: orden.clienteId,
-                        titulo: `${orden.numero} · ${prenda.principal.nombre} · ${orden.cliente}`,
-                      })
-                    }
-                  >
-                    <Images className="w-3.5 h-3.5" /> Partir de un diseño anterior
-                  </Button>
-                )}
-              </>
-            }
+            trabajo={(() => {
+              const item = mesa.items.find((x) => x.producto.id === prenda.principal.id);
+              return item ? <MesaPrenda item={item} mesa={mesa} /> : null;
+            })()}
+            onArchivosFinales={(() => {
+              const item = mesa.items.find((x) => x.producto.id === prenda.principal.id);
+              return item && mesa.puedeSubir ? () => mesa.abrirFinales(item) : undefined;
+            })()}
           />
         ))
       )}
@@ -556,8 +536,7 @@ export default function HojaDisenoOrden() {
           </CardContent>
         </Card>
       )}
-      {conversacion.dialogo}
-      <ElegirBaseDialog destino={base} onClose={() => setBase(null)} onUsado={() => setRecargaReferencias((n) => n + 1)} />
+      {mesa.dialogos}
       <EstampadoDialog
         datos={editandoEstampado && orden.productos[0] ? { orden, producto: orden.productos[0] } : null}
         onClose={() => {
@@ -603,7 +582,8 @@ function FilaPrenda({
   errores,
   sinFinal,
   disenador,
-  conversacion,
+  trabajo,
+  onArchivosFinales,
 }: {
   indice: number;
   prenda: Prenda;
@@ -615,7 +595,10 @@ function FilaPrenda({
   errores: ErrorDiseno[];
   sinFinal: ReturnType<typeof talleresSinArchivoFinal>;
   disenador?: string;
-  conversacion?: React.ReactNode;
+  /** Mesa de trabajo de la prenda: acción, cronómetro y herramientas. */
+  trabajo?: React.ReactNode;
+  /** Abre los archivos finales (si quien mira puede subirlos). */
+  onArchivosFinales?: () => void;
 }) {
   const p = prenda.principal;
   const aprobada = versiones.find((v) => v.estado === "aprobada");
@@ -651,8 +634,8 @@ function FilaPrenda({
             {[prenda.color && `Color ${prenda.color}`, prenda.marca].filter(Boolean).join(" · ")}
           </span>
           <span className={`ml-auto rounded-full px-3 py-1 text-sm font-medium ${proceso.clase}`}>{proceso.texto}</span>
-          {conversacion}
         </div>
+        {trabajo}
 
         <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,15rem)]">
           {/* LOGOTIPO: boceto y logos ligados */}
@@ -783,7 +766,14 @@ function FilaPrenda({
               {sinFinal.length > 0 && (p.progreso.diseno || "pending") !== "completed" && (
                 <div>
                   <dt className="text-muted-foreground">Archivos finales</dt>
-                  <dd className="text-status-pending-text">Faltan para {textoTalleres(sinFinal)}</dd>
+                  <dd className="text-status-pending-text">
+                    Faltan para {textoTalleres(sinFinal)}
+                    {onArchivosFinales && (
+                      <button type="button" onClick={onArchivosFinales} className="ml-2 font-medium text-primary underline-offset-2 hover:underline">
+                        Subir o registrar
+                      </button>
+                    )}
+                  </dd>
                 </div>
               )}
               {sinFinal.length === 0 && aprobada && (
@@ -889,6 +879,45 @@ function Referencias({ referencias }: { referencias: ReferenciaDiseno[] }) {
           {r.nombre}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** La mesa de trabajo de una prenda: lo que toca hacer, el cronómetro y las herramientas. */
+function MesaPrenda({ item, mesa }: { item: ItemMesa; mesa: ReturnType<typeof useMesaDiseno> }) {
+  const accion = mesa.accionPrincipal(item);
+  const reloj = mesa.cronometro(item);
+  const situacion = mesa.situacion(item);
+  const avisos = mesa.avisos(item);
+  const pasos = item.etapa === "produccion" ? mesa.pasosProduccion(item) : [];
+  return (
+    <div className="space-y-3 border-b border-border bg-secondary/30 px-5 py-4">
+      {situacion}
+      {pasos.length > 0 && (
+        <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {pasos.map((p) => {
+            const Icono = p.listo ? CheckCircle2 : Circle;
+            return (
+              <li key={p.texto} className="flex items-center gap-1.5">
+                <Icono className={`h-4 w-4 shrink-0 ${p.listo ? "text-status-completed-text" : "text-muted-foreground"}`} />
+                <span className={p.listo ? "text-muted-foreground" : "font-medium"}>{p.texto}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {(accion || reloj) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {accion && <div className="w-full sm:w-72">{accion}</div>}
+          {reloj && <div className="min-w-0 flex-1 sm:max-w-md">{reloj}</div>}
+        </div>
+      )}
+      {avisos}
+      <div>
+        <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Herramientas</p>
+        {mesa.herramientas(item)}
+      </div>
+      {mesa.asignacion(item)}
     </div>
   );
 }

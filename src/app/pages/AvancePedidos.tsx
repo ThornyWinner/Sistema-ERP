@@ -21,7 +21,8 @@ import { useBusquedaUrl } from "../hooks/useBusquedaUrl";
 import StatCard from "../components/StatCard";
 import ContactarClienteDialog from "../components/ContactarClienteDialog";
 import WorkflowStepper from "../components/WorkflowStepper";
-import EntregarOrdenDialog from "../components/EntregarOrdenDialog";
+import MovimientoDialog, { type PedidoMovimiento } from "../components/entregas/MovimientoDialog";
+import { buscarPedidoEntrega } from "../lib/bitacoraEntregas";
 import { Button } from "../components/ui/button";
 import {
   ETAPAS_TABLERO,
@@ -40,7 +41,7 @@ import { enlaceSeguimiento, obtenerTokenSeguimiento } from "../lib/seguimientoPu
 export default function AvancePedidos() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { ordenes, loading, marcarEntregada } = useErpData();
+  const { ordenes, loading, refresh } = useErpData();
   const [busqueda, setBusqueda] = useBusquedaUrl();
   const [vendedor, setVendedor] = useState("todos");
   const [soloAtrasadas, setSoloAtrasadas] = useState(false);
@@ -58,7 +59,17 @@ export default function AvancePedidos() {
     setEnlace(url);
     setContactar(o);
   };
-  const [entregar, setEntregar] = useState<AvanceOrden | null>(null);
+  // Entrega al cliente con la bitácora (firmas de quien entrega y de quien recibe).
+  const [entregar, setEntregar] = useState<{ a: AvanceOrden; pedido: PedidoMovimiento } | null>(null);
+  const abrirEntrega = async (a: AvanceOrden) => {
+    try {
+      const pedido = await buscarPedidoEntrega(a.orden.numero);
+      if (!pedido) return toast.error("No se encontró la orden");
+      setEntregar({ a, pedido });
+    } catch (err: any) {
+      toast.error("No se pudo abrir la entrega", { description: err?.message });
+    }
+  };
 
   const esAdmin = user?.rol === "admin_primario" || user?.rol === "admin_secundario";
   const puedeModificar = (o: Orden) =>
@@ -213,7 +224,7 @@ export default function AvancePedidos() {
                         mostrarVendedor={esAdmin}
                         onAbrir={() => navigate(`/ordenes/${a.orden.id}`)}
                         onContactar={() => void abrirContacto(a.orden)}
-                        onEntregar={a.etapa === "lista" && puedeModificar(a.orden) ? () => setEntregar(a) : undefined}
+                        onEntregar={a.etapa === "lista" && puedeModificar(a.orden) ? () => void abrirEntrega(a) : undefined}
                       />
                     ))}
                   </div>
@@ -239,19 +250,21 @@ export default function AvancePedidos() {
         />
       )}
 
-      <EntregarOrdenDialog
-        orden={entregar?.orden ?? null}
+      <MovimientoDialog
+        pedido={entregar?.pedido ?? null}
+        tipoInicial="entrega_cliente"
         onClose={() => setEntregar(null)}
-        onConfirmar={async (comentario) => {
+        onRegistrado={({ ordenEntregada }) => {
           if (!entregar) return;
-          await marcarEntregada(entregar.orden.id, comentario);
-          const entregada = { ...entregar.orden, estadoNombre: "Entregada" };
-          toast.success(`Orden ${entregar.orden.numero} entregada`, {
-            description: "Mándale al cliente la encuesta de satisfacción.",
-            duration: 10000,
-            action: { label: "Pedir calificación", onClick: () => void abrirContacto(entregada) },
-          });
-          setEntregar(null);
+          refresh({ silencioso: true });
+          if (ordenEntregada) {
+            const entregada = { ...entregar.a.orden, estadoNombre: "Entregada" };
+            toast.success(`Orden ${entregar.a.orden.numero} entregada`, {
+              description: "Mándale al cliente la encuesta de satisfacción.",
+              duration: 10000,
+              action: { label: "Pedir calificación", onClick: () => void abrirContacto(entregada) },
+            });
+          }
         }}
       />
     </div>

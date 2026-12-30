@@ -29,6 +29,7 @@ import {
   Droplet,
   Eye,
   Factory,
+  PackageCheck,
   FileText,
   Gauge,
   HandCoins,
@@ -130,6 +131,7 @@ const MENU: GrupoMenu[] = [
     icon: Wrench,
     items: [
       { route: "/avance", icon: Factory },
+      { route: "/entregas", icon: PackageCheck },
       { route: "/seguimiento", icon: TrendingUp, label: "Seguimiento global" },
       { route: "/talleres/sublimacion", icon: Droplet },
       { route: "/talleres/corte", icon: Scissors },
@@ -341,19 +343,20 @@ export default function Sidebar({ abiertoMovil = false }: { abiertoMovil?: boole
         abiertoMovil ? "translate-x-0 shadow-xl" : "-translate-x-full"
       }`}
     >
-      {/* Logotipo y nombre del sistema */}
-      <div className="px-6 py-4 border-b border-border">
+      {/* Logotipo y nombre del sistema. En pantallas bajas (laptops de 1366x768)
+          se achica para que quepan más opciones del menú sin desplazarse. */}
+      <div className="px-6 py-4 bajo:py-2 border-b border-border">
         <Link to="/" className="flex flex-col items-center gap-1" aria-label="Ir al Dashboard">
           <img
             src="/logo-uis.png"
             alt="Uniformes Industriales de Saltillo"
-            className="w-full max-w-[160px] h-auto dark:hidden print:block!"
+            className="w-full max-w-[160px] bajo:max-w-[104px] h-auto dark:hidden print:block!"
           />
           {/* Versión con letras blancas para modo oscuro */}
           <img
             src="/logo-uis-dark.png"
             alt="Uniformes Industriales de Saltillo"
-            className="w-full max-w-[160px] h-auto hidden dark:block print:hidden!"
+            className="w-full max-w-[160px] bajo:max-w-[104px] h-auto hidden dark:block print:hidden!"
           />
           <span className="text-xs font-medium text-muted-foreground tracking-wide">Sistema ERP</span>
         </Link>

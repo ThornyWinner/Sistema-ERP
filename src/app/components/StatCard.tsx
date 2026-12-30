@@ -7,6 +7,9 @@
  * Si recibe `to` (enlace) u `onClick` (p. ej. para filtrar la lista de abajo) se vuelve
  * un botón/enlace con foco visible y `activo` la marca como el filtro elegido. Las
  * tarjetas que no hacen nada no cambian al pasar el mouse, para no parecer clicables.
+ *
+ * En pantallas bajas (variante `bajo`, laptops de 1366x768) se compacta: menos relleno,
+ * valor e icono más chicos y el pie en máximo dos renglones, para que la tabla de abajo se vea.
  */
 import { LucideIcon } from "lucide-react";
 import { ReactNode } from "react";
@@ -67,7 +70,7 @@ export default function StatCard({
 }: StatCardProps) {
   const interactiva = !!(to || onClick);
   const cero = value === 0 || value === "0" || value === "$0";
-  const clase = `flex flex-col justify-start w-full h-full text-left bg-card rounded-lg border p-5 transition-[box-shadow,border-color] ${
+  const clase = `flex flex-col justify-start w-full h-full text-left bg-card rounded-lg border p-5 bajo:px-4 bajo:py-2.5 transition-[box-shadow,border-color] ${
     activo ? "border-primary ring-2 ring-primary/30" : "border-border"
   } ${
     interactiva
@@ -78,9 +81,9 @@ export default function StatCard({
   const contenido = (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-muted-foreground">{title}</p>
+        <p className="text-sm text-muted-foreground bajo:truncate">{title}</p>
         <p
-          className={`mt-1 text-2xl font-semibold tabular-nums ${
+          className={`mt-1 bajo:mt-0 text-2xl bajo:text-xl font-semibold tabular-nums ${
             resaltar && !cero ? colorValor[color] : cero ? "text-muted-foreground" : "text-foreground"
           }`}
         >
@@ -96,11 +99,11 @@ export default function StatCard({
             {trend.isPositive ? "↑" : "↓"} {Math.abs(trend.value)}%
           </p>
         )}
-        {footer && <div className="mt-1 text-xs text-muted-foreground">{footer}</div>}
+        {footer && <div className="mt-1 bajo:mt-0 text-xs text-muted-foreground bajo:line-clamp-2">{footer}</div>}
       </div>
       {/* Icono a la derecha con el color elegido */}
-      <div className={`shrink-0 p-2 rounded-lg ${colorConfig[color]}`} aria-hidden>
-        <Icon className="w-5 h-5" />
+      <div className={`shrink-0 p-2 bajo:p-1.5 rounded-lg ${colorConfig[color]}`} aria-hidden>
+        <Icon className="w-5 h-5 bajo:w-4 bajo:h-4" />
       </div>
     </div>
   );

@@ -36,7 +36,7 @@ import DevolucionesCard from "../components/devoluciones/DevolucionesCard";
 import CosteoOrdenCard from "../components/costos/CosteoOrdenCard";
 import { CalificacionOrden } from "../components/encuestas/CalificacionesCard";
 import ComprobantesOrdenCard from "../components/comprobantes/ComprobantesCard";
-import EntregarOrdenDialog from "../components/EntregarOrdenDialog";
+import BitacoraOrdenCard from "../components/entregas/BitacoraOrdenCard";
 import NuevaOrdenMultiProducto, { type CapturaInicial } from "../components/NuevaOrdenMultiProducto";
 import { avanceOrden, claseEtapa, textoEtapa } from "../lib/avanceProduccion";
 import { capturaDesdeOrden } from "../lib/clientesCrm";
@@ -87,7 +87,7 @@ import {
 } from "lucide-react";
 
 export default function OrdenDetalle() {
-  const { ordenes: mockOrdenes, productos: catalogo, crearOrden, marcarEntregada } = useErpData();
+  const { ordenes: mockOrdenes, productos: catalogo, crearOrden, refresh } = useErpData();
   // Id de la orden tomado de la URL.
   const { id } = useParams();
   const navigate = useNavigate();
@@ -165,21 +165,18 @@ export default function OrdenDetalle() {
 
   // Etapa de producción (en qué taller va) y si ya se puede entregar.
   const avance = avanceOrden(orden);
-  const puedeEntregar = puedeModificar && avance.etapa === "lista";
+  // La entrega al cliente se registra en la bitácora (quién entrega, quién recibe, firmas).
+  const puedeEntregar = ordenAbierta && avance.etapa === "lista";
   const puedeRepetir = !!user && hasPermission(user.rol, "/ordenes", "canCreate");
 
-  const entregar = async (comentario: string) => {
-    try {
-      await marcarEntregada(orden.id, comentario);
-      toast.success("Orden entregada", {
-        description: `${orden.numero}: mándale al cliente la encuesta de satisfacción.`,
-        duration: 10000,
-        action: { label: "Pedir calificación", onClick: () => setContactoAbierto(true) },
-      });
-      setEntregarAbierto(false);
-    } catch (err: any) {
-      toast.error("No se pudo marcar como entregada", { description: err?.message });
-    }
+  // La bitácora avisa cuando el cliente ya recibió todas las piezas.
+  const alEntregarCompleta = () => {
+    refresh({ silencioso: true });
+    toast.success("Orden entregada", {
+      description: `${orden.numero}: mándale al cliente la encuesta de satisfacción.`,
+      duration: 10000,
+      action: { label: "Pedir calificación", onClick: () => setContactoAbierto(true) },
+    });
   };
 
   const guardarRepeticion = async (nueva: Orden): Promise<boolean> => {
@@ -302,14 +299,17 @@ export default function OrdenDetalle() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center gap-4">
+      {/* El título se queda con al menos 28rem; si no caben los botones al lado
+          (p. ej. en laptops de 1366 px), bajan a su propio renglón. */}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <button
           onClick={() => navigate("/ordenes")}
           className="p-2 hover:bg-secondary rounded-lg transition-colors"
+          aria-label="Volver a órdenes"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div className="flex-1">
+        <div className="flex-1 min-w-[min(100%,28rem)]">
           <div className="flex items-center gap-3 flex-wrap">
             <h1>{orden.numero}</h1>
             <StatusBadge status={orden.estado} size="md" />
@@ -333,6 +333,7 @@ export default function OrdenDetalle() {
             Detalles de la orden de producción
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
         {/* Lo que ve Diseño de esta orden (sin precios ni pagos) */}
         {user && puedeAbrirRuta(user.rol, `/talleres/diseno/orden/${orden.id}`) && orden.productos?.some((p) => p.talleres.includes("diseno")) && (
           <Button variant="outline" asChild>
@@ -380,10 +381,20 @@ export default function OrdenDetalle() {
             Editar orden
           </Button>
         )}
+        </div>
       </div>
 
       {/* Calificación del cliente al recibir (encuesta del enlace de seguimiento) */}
       {orden.estadoNombre === "Entregada" && <CalificacionOrden ordenId={orden.id} />}
+
+      {/* Bitácora de entregas: quién tiene el pedido terminado y cada entrega firmada */}
+      <BitacoraOrdenCard
+        ordenId={orden.id}
+        cerrada={!ordenAbierta}
+        onOrdenEntregada={alEntregarCompleta}
+        abrirEntrega={entregarAbierto}
+        onEntregaAbierta={() => setEntregarAbierto(false)}
+      />
 
       {/* Comprobantes de transferencia que subió el cliente desde su enlace */}
       <ComprobantesOrdenCard
@@ -1035,13 +1046,6 @@ export default function OrdenDetalle() {
         onGuardarPdf={() => imprimirNotaOrden(orden)}
         textoPdf="Guardar nota en PDF"
       />
-      {puedeEntregar && (
-        <EntregarOrdenDialog
-          orden={entregarAbierto ? orden : null}
-          onClose={() => setEntregarAbierto(false)}
-          onConfirmar={entregar}
-        />
-      )}
       {puedeRepetir && (
         <NuevaOrdenMultiProducto
           isOpen={!!repetir}
